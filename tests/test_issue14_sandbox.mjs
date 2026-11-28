@@ -106,6 +106,8 @@ describe('Issue #14: tabs and popups', () => {
       const answer = popupDecision({ url }, 'https://a.example/');
       assert.equal(answer.action, 'allow', url);
       assert.equal(answer.overrideBrowserWindowOptions.webPreferences.nodeIntegration, false);
+      // #12's preload must keep reaching frames: this handler replaces the one #12 sets
+      assert.equal(answer.overrideBrowserWindowOptions.webPreferences.nodeIntegrationInSubFrames, true);
     }
     for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,x', 'chrome://gpu', 'ms-msdt:x']) {
       assert.equal(popupDecision({ url }, 'https://a.example/').action, 'deny', url);

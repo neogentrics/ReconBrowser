@@ -50,7 +50,8 @@ function popupDecision({ url }, openerUrl) {
   const allowed = isWebLink(url) || url === '' || url === 'about:blank' || scheme === 'blob:' ||
     (scheme === 'file:' && schemeOf(openerUrl) === 'file:');
   return allowed
-    ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { ...LOCKED_DOWN } } }
+    // Frames in a popup get the session preloads too. That does not give them Node.
+    ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { ...LOCKED_DOWN, nodeIntegrationInSubFrames: true } } }
     : { action: 'deny' };
 }
 

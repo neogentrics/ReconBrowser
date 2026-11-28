@@ -1,4 +1,9 @@
-const { ipcRenderer } = require('electron');
+// The window has no Node access; src/preload/ui.js provides this bridge
+const ipcRenderer = window.recon;
+const { internalPageName, isAllowedTabMessage, isZapMessage, hasScheme } = window.tabMessages;
+
+// The browser's own pages sit next to this one
+const pageURL = (name) => new URL(name, window.location.href).href;
 
 const browserContainer = document.getElementById('browser-container');
 const tabsContainer = document.getElementById('tabs-container');
@@ -144,12 +149,12 @@ let ttsPaused = false;
 
 // Helper to resolve startpage URL
 function getStartPageURL() {
-  return `file://${__dirname}/startpage.html`;
+  return pageURL('startpage.html');
 }
 
 // Helper to resolve history page URL (v1.8.0 dedicated tab)
 function getHistoryPageURL() {
-  return `file://${__dirname}/history.html`;
+  return pageURL('history.html');
 }
 
 function openHistoryTab() {
@@ -165,7 +170,7 @@ function openHistoryTab() {
 // Helper to resolve Gemini viewer URL (v1.9.0 Decentralized Gateway)
 function getGeminiViewerURL(url) {
   const target = url || 'gemini://geminispace.info';
-  return `file://${__dirname}/gemini-viewer.html?url=${encodeURIComponent(target)}`;
+  return `${pageURL('gemini-viewer.html')}?url=${encodeURIComponent(target)}`;
 }
 
 function openGeminiTab(url) {
@@ -389,6 +394,7 @@ function wireWebviewEvents(tabData, webviewEl) {
 
   // Attach webview lifecycle events
   webviewEl.addEventListener('did-navigate', (e) => {
+    tabData.zapperArmed = false;
     onTabNavigated(id, e.url);
   });
   webviewEl.addEventListener('did-navigate-in-page', (e) => {
@@ -409,6 +415,9 @@ function wireWebviewEvents(tabData, webviewEl) {
   // Webview console bridge for startpage, zapper, history, and gemini
   webviewEl.addEventListener('console-message', (e) => {
     const msg = e.message;
+    if (!msg.startsWith('RECON_')) return;
+    if (!isAllowedTabMessage(msg, webviewAddress(webviewEl), window.location.href, tabData)) return;
+    if (isZapMessage(msg)) tabData.zapperArmed = false; // one zap each time it is started
     if (msg === 'RECON_ACTION:TOGGLE_SHIELDS') {
       if (tabData && tabData.shieldsPaused) {
         tabData.shieldsPaused = false;
@@ -455,18 +464,18 @@ function wireWebviewEvents(tabData, webviewEl) {
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
-        webviewEl.executeJavaScript(`if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`).catch(() => {});
+        replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
     } else if (msg.startsWith('RECON_HISTORY_NAV:')) {
       const targetUrl = msg.replace('RECON_HISTORY_NAV:', '').trim();
-      if (targetUrl) createTab(targetUrl, true);
+      if (hasScheme(targetUrl, ['http:', 'https:', 'file:'])) createTab(targetUrl, true);
     } else if (msg.startsWith('RECON_HISTORY_DEL:')) {
       const delId = msg.replace('RECON_HISTORY_DEL:', '').trim();
       if (delId) {
         ipcRenderer.invoke('history:delete', delId).then(() => {
           showToast('Entry removed from history');
           ipcRenderer.invoke('history:get-grouped', '').then(groups => {
-            webviewEl.executeJavaScript(`if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, '');`).catch(() => {});
+            replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, '');`);
           });
         });
       }
@@ -476,7 +485,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         ipcRenderer.invoke('history:clear', range).then(() => {
           showToast('Browsing history cleared');
           ipcRenderer.invoke('history:get-grouped', '').then(groups => {
-            webviewEl.executeJavaScript(`if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, '');`).catch(() => {});
+            replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, '');`);
           });
         });
       }
@@ -489,21 +498,36 @@ function wireWebviewEvents(tabData, webviewEl) {
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
       ipcRenderer.invoke('gemini:fetch', { url: gUrl }).then(res => {
-        webviewEl.executeJavaScript(`if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse(${JSON.stringify(res)});`).catch(() => {});
+        replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse(${JSON.stringify(res)});`);
       }).catch(err => {
-        webviewEl.executeJavaScript(`if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse({ error: ${JSON.stringify(err.message)}, status: 50, url: ${JSON.stringify(gUrl)} });`).catch(() => {});
+        replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse({ error: ${JSON.stringify(err.message)}, status: 50, url: ${JSON.stringify(gUrl)} });`);
       });
     } else if (msg.startsWith('RECON_GEMINI_NAV:')) {
       const targetUrl = msg.replace('RECON_GEMINI_NAV:', '').trim();
       if (targetUrl) {
         if (targetUrl.startsWith('gemini://')) {
           webviewEl.loadURL(getGeminiViewerURL(targetUrl));
-        } else {
+        } else if (hasScheme(targetUrl, ['http:', 'https:'])) {
           createTab(targetUrl, true);
         }
       }
     }
   });
+}
+
+/** The address showing in a tab, or '' before its page is ready. */
+function webviewAddress(webviewEl) {
+  try {
+    return webviewEl.getURL();
+  } catch {
+    return '';
+  }
+}
+
+// Answers can arrive after the tab has moved on, so the page is checked again
+function replyToPage(webviewEl, page, code) {
+  if (internalPageName(webviewAddress(webviewEl), window.location.href) !== page) return;
+  webviewEl.executeJavaScript(code).catch(() => {});
 }
 
 function sleepTab(id) {
@@ -1240,7 +1264,8 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
     if (!tab) tab = tabs.get(activeTabId);
   }
 
-  if (!webviewEl) return;
+  // Settings go to the browser's own pages only, never to websites
+  if (!webviewEl || !internalPageName(webviewAddress(webviewEl), window.location.href)) return;
 
   const activeTheme = theme || localStorage.getItem('recon_theme') || 'cyber';
   const activeAspect = aspect || localStorage.getItem('recon_aspect') || 'solid';
@@ -1485,7 +1510,7 @@ async function toggleReaderView() {
     readerByline.textContent = article.byline ? `By ${article.byline}` : `From ${new URL(activeTab.url).hostname}`;
     readerSiteName.textContent = new URL(activeTab.url).hostname;
     readerTimeEst.textContent = `${Math.max(1, Math.ceil(article.words / 200))} min read (${article.words} words)`;
-    readerBody.innerHTML = article.contentHtml;
+    readerBody.replaceChildren(window.sanitizeArticle(article.contentHtml, activeTab.url, document, new DOMParser()));
 
     activeTab.readerActive = true;
     readerOverlay.classList.remove('reader-overlay-hidden');
@@ -3815,6 +3840,7 @@ function startElementZapper() {
     })();
   `;
 
+  tab.zapperArmed = true;
   tab.webviewEl.executeJavaScript(zapperCode).catch(err => {
     console.error('Failed to inject zapper code:', err);
   });

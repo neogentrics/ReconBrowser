@@ -1140,12 +1140,22 @@ function updateShieldsPopoverDisplay() {
 }
 
 // Track blocked items from main process
+// The tab whose page made a request. A webview has no id until it is attached.
+function tabByWebContentsId(webContentsId) {
+  for (const tab of tabs.values()) {
+    try {
+      if (tab.webviewEl && tab.webviewEl.getWebContentsId() === webContentsId) return tab;
+    } catch {}
+  }
+  return null;
+}
+
 ipcRenderer.on('shield-blocked-update', (event, data) => {
   totalBlockedCount++;
-  const activeTab = tabs.get(activeTabId);
-  if (activeTab && !activeTab.shieldsPaused && shieldsGlobalActive) {
-    activeTab.blockedCount = (activeTab.blockedCount || 0) + 1;
-    updateShieldsPopoverDisplay();
+  const tab = tabByWebContentsId(data?.webContentsId);
+  if (tab && !tab.shieldsPaused && shieldsGlobalActive) {
+    tab.blockedCount = (tab.blockedCount || 0) + 1;
+    if (tab.id === activeTabId) updateShieldsPopoverDisplay();
   }
 });
 
@@ -1202,6 +1212,27 @@ bindProtectionSwitch(popoverOptAdblock, toggleAdblock, 'recon_opt_adblock');
 bindProtectionSwitch(popoverOptFingerprint, toggleFingerprint, 'recon_opt_fingerprint');
 bindProtectionSwitch(popoverOptWebrtc, toggleWebrtc, 'recon_opt_webrtc');
 bindProtectionSwitch(popoverOptParams, toggleStripParams, 'recon_opt_params');
+
+// The main process enforces these. Sent before the first tab opens, and on change.
+const PRIVACY_SWITCHES = {
+  recon_opt_fingerprint: [popoverOptFingerprint, toggleFingerprint],
+  recon_opt_webrtc: [popoverOptWebrtc, toggleWebrtc],
+  recon_opt_params: [popoverOptParams, toggleStripParams]
+};
+
+function sendPrivacyOptions() {
+  const on = (key) => localStorage.getItem(key) !== 'false';
+  ipcRenderer.send('set-privacy-options', {
+    fingerprint: on('recon_opt_fingerprint'),
+    webrtc: on('recon_opt_webrtc'),
+    params: on('recon_opt_params')
+  });
+}
+
+for (const switches of Object.values(PRIVACY_SWITCHES)) {
+  switches.forEach(el => el.addEventListener('change', sendPrivacyOptions));
+}
+sendPrivacyOptions();
 
 // ==========================================================================
 // Themes & Aspects Management
@@ -3515,12 +3546,13 @@ async function saveCurrentPageToArchive() {
   showToast('📦 Preserving page into Offline Research Archive (.reconarchive)...');
   try {
     const res = await ipcRenderer.invoke('archive:save-active-tab', {
+      webContentsId: tab.webviewEl.getWebContentsId(),
       url: tab.url,
       title: tab.title || tab.url,
       tags: ['research']
     });
     if (res && res.success) {
-      showToast(`✓ Page preserved offline (${(res.archive.sizeBytes / 1024).toFixed(1)} KB)`);
+      showToast(`✓ Page preserved offline (${(res.archive.fileSizeBytes / 1024).toFixed(1)} KB)`);
       loadAndRenderArchives();
     } else {
       showToast(`Archive failed: ${res && res.error ? res.error : 'Unknown error'}`);
@@ -3528,6 +3560,16 @@ async function saveCurrentPageToArchive() {
   } catch (err) {
     showToast(`Archive failed: ${err.message}`);
   }
+}
+
+async function openArchive(id) {
+  const res = await ipcRenderer.invoke('archive:open', id);
+  if (res && res.success) {
+    createTab(res.url, true);
+    return true;
+  }
+  showToast(`Could not open archive: ${res?.error || 'Unknown error'}`);
+  return false;
 }
 
 async function loadAndRenderArchives(query = '') {
@@ -3547,14 +3589,16 @@ async function loadAndRenderArchives(query = '') {
     }
 
     archiveListContainer.innerHTML = archives.map(item => {
-      const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—';
-      const sizeKb = (item.sizeBytes / 1024).toFixed(1);
+      const dateStr = item.savedAt ? new Date(item.savedAt).toLocaleDateString() : '—';
+      const sizeKb = ((item.fileSizeBytes || 0) / 1024).toFixed(1);
+      let domain = '';
+      try { domain = new URL(item.url).hostname; } catch {}
       return `
         <div class="archive-card" data-archive-id="${escapeHtml(item.id)}">
           <div class="archive-card-left">
             <div class="archive-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
             <div class="archive-card-meta">
-              <span class="archive-card-domain">${escapeHtml(item.domain)}</span>
+              <span class="archive-card-domain">${escapeHtml(domain)}</span>
               <span>•</span>
               <span>${dateStr}</span>
               <span>•</span>
@@ -3562,7 +3606,7 @@ async function loadAndRenderArchives(query = '') {
             </div>
           </div>
           <div class="archive-card-actions">
-            <button class="btn-primary btn-open-archive" data-path="${escapeHtml(item.filePath)}" style="font-size: 11px; padding: 4px 10px;">📖 Open</button>
+            <button class="btn-primary btn-open-archive" data-id="${escapeHtml(item.id)}" style="font-size: 11px; padding: 4px 10px;">📖 Open</button>
             <button class="btn-subtle btn-delete-archive" data-id="${escapeHtml(item.id)}" style="font-size: 11px; padding: 4px 8px;" title="Delete Archive">🗑️</button>
           </div>
         </div>
@@ -3570,13 +3614,8 @@ async function loadAndRenderArchives(query = '') {
     }).join('');
 
     archiveListContainer.querySelectorAll('.btn-open-archive').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const p = btn.getAttribute('data-path');
-        if (p) {
-          const fileUrl = 'file:///' + p.replace(/\\/g, '/');
-          createTab(fileUrl, true);
-          closeSettingsModal();
-        }
+      btn.addEventListener('click', async () => {
+        if (await openArchive(btn.getAttribute('data-id'))) closeSettingsModal();
       });
     });
 
@@ -5595,8 +5634,8 @@ function executeSpotlightItem(index) {
     createTab(item.url, true);
   } else if (item.type === 'history' && item.url) {
     createTab(item.url, true);
-  } else if (item.type === 'archive' && item.archivePath) {
-    createTab(`file://${item.archivePath}`, true);
+  } else if (item.type === 'archive' && item.archiveId) {
+    openArchive(item.archiveId);
   } else if (item.type === 'command' && item.action) {
     executeCommandAction(item.action);
   }
@@ -5818,6 +5857,9 @@ const sharedSettingAppliers = {
     if (toggleDoh) toggleDoh.checked = value !== 'false';
     tabs.forEach(tab => syncThemeToWebview(tab));
   },
+  // The main process already has the new value; only the switches here are stale
+  ...Object.fromEntries(Object.entries(PRIVACY_SWITCHES).map(([key, switches]) =>
+    [key, (value) => switches.forEach(el => { el.checked = value !== 'false'; })])),
   recon_bookmarks: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),

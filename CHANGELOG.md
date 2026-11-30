@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Claude link** (off by default, read-only): Claude Code, Claude Desktop and your own terminal can read the tabs you share, over a local socket or pipe. Share one tab at a time; sharing pauses if the tab changes site. A signed-out Claude container is emptied on quit. Private tabs, the browser's own pages and local-network addresses are never available, and an activity log shows every call. For now the setup commands need Node.js installed. What Claude reads goes to Claude. See [docs/CLAUDE-LINK.md](docs/CLAUDE-LINK.md).
+
 ## [1.10.7] - 2026-11-30
 
 This release contains the patches built as 1.10.2 to 1.10.7. They were not published separately.

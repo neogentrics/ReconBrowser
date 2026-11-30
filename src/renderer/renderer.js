@@ -134,6 +134,19 @@ let readerFontSize = 17;
 let currentClipContext = null;
 let selectedDestAppId = null;
 
+// Claude link: sharing tabs with connected programs (local-control.js)
+const claudeLink = window.localControlUI;
+const localControl = claudeLink.createLocalControlUI({
+  bridge: ipcRenderer,
+  document,
+  tabs,
+  activeTabId: () => activeTabId,
+  openClaudeTab: () => createTab(null, true, claudeLink.CONTAINER.id),
+  closeTab: (id) => closeTab(id),
+  showRefused: (tab, failure) => setLoadError(tab, failure),
+  toast: (message, duration) => showToast(message, duration)
+});
+
 function escapeHtml(str) {
   if (!str) return '';
   return String(str)
@@ -229,9 +242,13 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     containerId = 'ephemeral';
   }
 
+  const isClaude = containerId === claudeLink.CONTAINER.id && !isEphemeral;
+
   // Determine container metadata
   let containerObj;
-  if (isEphemeral) {
+  if (isClaude) {
+    containerObj = claudeLink.CONTAINER;
+  } else if (isEphemeral) {
     containerObj = { id: 'ephemeral', name: 'Ephemeral (Burn on Close)', icon: '🔥', color: '#ef4444', isEphemeral: true };
   } else {
     const list = activeContainers.length > 0 ? activeContainers : DEFAULT_CONTAINERS_CLIENT;
@@ -240,7 +257,9 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
 
   // Generate partition key
   let partitionKey;
-  if (isEphemeral) {
+  if (isClaude) {
+    partitionKey = claudeLink.PARTITION;
+  } else if (isEphemeral) {
     const ephemRand = Math.random().toString(36).substring(2, 8);
     partitionKey = `recon_ephemeral_${Date.now()}_${ephemRand}`;
   } else if (!containerId || containerId === 'default') {
@@ -394,6 +413,8 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     }
   });
+
+  localControl.wire(tabData, webviewEl);
 
   // Clicks inside a page do not reach this window, but the tab takes the focus
   webviewEl.addEventListener('focus', () => toolbarMenus.closeAll());
@@ -619,6 +640,7 @@ function sleepTab(id) {
     titleEl.prepend(badge);
   }
 
+  localControl.tabAsleep(tab);
   if (tab.webviewEl && tab.webviewEl.parentNode) {
     tab.webviewEl.parentNode.removeChild(tab.webviewEl);
     tab.webviewEl = null;
@@ -710,6 +732,7 @@ function switchTab(id) {
   updateShieldsPopoverDisplay();
   updateOmnibarContainerBadge(activeTab.containerObj);
   updateSuspenderStats();
+  localControl.tabShown(id);
   
   if (activeTab.readerActive) {
     readerOverlay.classList.remove('reader-overlay-hidden');
@@ -735,6 +758,7 @@ function closeTab(id) {
     });
   }
 
+  localControl.tabClosed(id);
   tab.tabEl.remove();
   if (tab.webviewEl) tab.webviewEl.remove();
   tabs.delete(id);
@@ -1002,6 +1026,8 @@ function closeSettingsModal() {
 
 function switchSettingsTab(tabId) {
   if (tabId === 'applink') checkAppVersions();
+  if (tabId === 'claudelink') localControl.openSettings();
+  else localControl.closeSettings();
   const navBtns = document.querySelectorAll('.settings-nav-btn');
   const panels = document.querySelectorAll('.settings-panel');
   navBtns.forEach(btn => {
@@ -4828,7 +4854,7 @@ function updateOmnibarContainerBadge(container) {
     badgeEl.classList.remove('badge-ephemeral');
     badgeEl.style.borderColor = `${container.color}66`;
     badgeEl.style.color = 'var(--text-main)';
-    badgeEl.title = `Container: ${container.name} · Click to switch persona or manage jars`;
+    badgeEl.title = container.hint || `Container: ${container.name} · Click to switch persona or manage jars`;
   }
 }
 

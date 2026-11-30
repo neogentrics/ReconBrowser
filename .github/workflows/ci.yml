@@ -29,3 +29,23 @@ jobs:
       - name: Validate Configurations
         run: |
           python -c "import json; json.load(open('config/shields-config.json')); json.load(open('config/search-engines.json'))"
+
+  local-control:
+    name: Claude link tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # No packages needed: these use only Node
+      - name: Release, scope and tool tests
+        run: node --test --test-timeout=60000 tests/test_local_control_release.mjs tests/test_local_control_scope.mjs tests/test_local_control_tools.mjs
+      - name: Windows named-pipe access control
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: node tests/windows/pipe-access.mjs --second-user
+

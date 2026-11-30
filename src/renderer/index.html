@@ -602,7 +602,8 @@
               </select>
             </div>
             <div style="margin: 6px 0 12px;">
-              <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH Status (Cloudflare)...</button>
+              <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH</button>
+              <div id="doh-test-result" class="doh-test-result" role="status" hidden></div>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Global Shield Protections</h5>
@@ -1679,6 +1680,7 @@
   <script src="reader-sanitize.js"></script>
   <script src="page-loading.js"></script>
   <script src="menus.js"></script>
+  <script src="bookmark-folders.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

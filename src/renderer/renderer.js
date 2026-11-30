@@ -1505,11 +1505,12 @@ if (toggleDoh) {
 
 // The provider is held by the main process, so every window shows the same one
 let dnsState = null;
-// Pages that say whether lookups reach a provider. Google has none.
+// The providers' own pages that say whether lookups reach them. Google has none.
 const DOH_CHECK_PAGES = {
   cloudflare: { name: 'Cloudflare', url: 'https://one.one.one.one/help' },
   quad9: { name: 'Quad9', url: 'https://on.quad9.net/' }
 };
+const dohTestResult = document.getElementById('doh-test-result');
 const selectDohProvider = document.getElementById('select-doh-provider');
 
 function dohMessage(enabled) {
@@ -1521,12 +1522,34 @@ function showDnsState(state) {
   dnsState = state;
   selectDohProvider.value = state.provider;
   document.getElementById('doh-provider-note').textContent = state.description;
-  if (btnVerifyDoh) {
-    const check = DOH_CHECK_PAGES[state.main];
-    btnVerifyDoh.disabled = !check;
-    btnVerifyDoh.textContent = check ? `🔍 Test DoH Status (${check.name})...` : '🔍 Test DoH Status';
-    btnVerifyDoh.title = check ? '' : 'Google has no status page';
+  if (btnVerifyDoh) btnVerifyDoh.textContent = `🔍 Test DoH (${state.label})`;
+  // A result belongs to the choice it was made for
+  if (dohTestResult.dataset.provider !== state.provider) dohTestResult.hidden = true;
+}
+
+function showDohTest({ provider, lines }) {
+  const parts = lines.map(text => {
+    const line = document.createElement('div');
+    line.textContent = text;
+    return line;
+  });
+  // The providers' status pages are still one click away
+  for (const id of provider.split('-')) {
+    const page = DOH_CHECK_PAGES[id];
+    if (!page) continue;
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn-subtle doh-status-page';
+    open.textContent = `Open ${page.name}’s status page`;
+    open.addEventListener('click', () => {
+      createTab(page.url, true);
+      closeSettingsModal();
+    });
+    parts.push(open);
   }
+  dohTestResult.replaceChildren(...parts);
+  dohTestResult.dataset.provider = provider;
+  dohTestResult.hidden = false;
 }
 
 ipcRenderer.invoke('dns:get').then(showDnsState);
@@ -1537,11 +1560,19 @@ selectDohProvider.addEventListener('change', async (e) => {
 });
 
 if (btnVerifyDoh) {
-  btnVerifyDoh.addEventListener('click', () => {
-    const check = DOH_CHECK_PAGES[dnsState?.main];
-    if (!check) return;
-    createTab(check.url, true);
-    closeSettingsModal();
+  btnVerifyDoh.addEventListener('click', async () => {
+    btnVerifyDoh.disabled = true;
+    dohTestResult.textContent = 'Testing…';
+    dohTestResult.dataset.provider = dnsState?.provider || '';
+    dohTestResult.hidden = false;
+    try {
+      const outcome = await ipcRenderer.invoke('dns:test');
+      if (outcome.provider === dnsState?.provider) showDohTest(outcome);
+    } catch {
+      dohTestResult.textContent = 'The test could not be run.';
+    } finally {
+      btnVerifyDoh.disabled = false;
+    }
   });
 }
 
@@ -2498,7 +2529,36 @@ function loadBookmarks() {
   return [];
 }
 
+function loadFolders() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folders'));
+}
+
+function saveFolders(names) {
+  try {
+    localStorage.setItem('recon_bookmark_folders', JSON.stringify(names));
+  } catch (err) {}
+}
+
+const allFolders = () => bookmarkFolders.folderNames(loadFolders(), loadBookmarks());
+
+/** Adds an empty folder. No bookmark is touched. */
+function createFolder(typed) {
+  const { name, problem } = bookmarkFolders.newFolderName(typed, allFolders());
+  if (problem) {
+    showToast(problem);
+    return null;
+  }
+  saveFolders([...bookmarkFolders.keepFolders(loadFolders(), loadBookmarks()), name]);
+  renderBookmarks();
+  showToast(`📁 Created folder: ${name}`);
+  return name;
+}
+
 function saveBookmarks(bms) {
+  // A folder stays when its last bookmark is deleted or moved out of it
+  const saved = loadFolders();
+  const folders = bookmarkFolders.keepFolders(saved, loadBookmarks(), bms);
+  if (folders.length !== saved.length) saveFolders(folders);
   try {
     localStorage.setItem('recon_bookmarks', JSON.stringify(bms));
   } catch (err) {}
@@ -2543,7 +2603,7 @@ function renderBookmarks() {
   // Populate folder select filter
   if (selectBookmarkFolder) {
     const currentFolder = selectBookmarkFolder.value || 'all';
-    const folders = Array.from(new Set(bms.map(b => b.folder || 'Favorites'))).sort();
+    const folders = bookmarkFolders.folderNames(loadFolders(), bms);
     selectBookmarkFolder.innerHTML = `<option value="all">All Folders</option>` +
       folders.map(f => `<option value="${escapeHtml(f)}" ${currentFolder === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`).join('');
   }
@@ -2568,7 +2628,8 @@ function renderBookmarks() {
   // 1. Render Dropdown List
   if (bookmarksList) {
     if (filtered.length === 0) {
-      bookmarksList.innerHTML = `<div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">No bookmarks in this view. Press + or Ctrl+D to bookmark.</div>`;
+      const nothing = folderFilter === 'all' ? 'No bookmarks in this view.' : 'This folder is empty.';
+      bookmarksList.innerHTML = `<div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">${nothing} Press + or Ctrl+D to bookmark.</div>`;
     } else {
       let lastFolder = null;
       let html = '';
@@ -2654,16 +2715,12 @@ if (selectBookmarkSort) selectBookmarkSort.addEventListener('change', renderBook
 if (selectBookmarkFolder) selectBookmarkFolder.addEventListener('change', renderBookmarks);
 if (btnNewBookmarkFolder) {
   btnNewBookmarkFolder.addEventListener('click', async () => {
-    // The page to save is the one showing when the button was pressed
-    const activeTab = tabs.get(activeTabId);
-    if (!activeTab) return;
-    const { url, title } = activeTab;
-    const fName = await askForText(inputDlg, {
+    const typed = await askForText(inputDlg, {
       title: 'New bookmark folder',
-      label: 'Folder name. The current page is saved in it.',
+      label: 'Folder name',
       confirmLabel: 'Create folder'
     });
-    if (fName) addBookmark(url, title, fName);
+    if (typed) createFolder(typed);
   });
 }
 if (settingsToggleBookmarksBar) {
@@ -3477,6 +3534,7 @@ async function executeFolderSyncNow() {
   try {
     const localData = {
       bookmarks: loadBookmarks(),
+      bookmarkFolders: loadFolders(),
       vault: await ipcRenderer.invoke('vault:get-all'),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
@@ -3516,6 +3574,14 @@ function applySyncedData(data = {}) {
     }
     if (added) {
       saveBookmarks(mine);
+      renderBookmarks();
+    }
+  }
+  if (Array.isArray(data.bookmarkFolders)) {
+    const saved = loadFolders();
+    const folders = [...new Set([...saved, ...data.bookmarkFolders.filter(f => typeof f === 'string' && f)])];
+    if (folders.length !== saved.length) {
+      saveFolders(folders);
       renderBookmarks();
     }
   }
@@ -3624,6 +3690,7 @@ async function createSystemBackup() {
   try {
     const localData = {
       bookmarks: loadBookmarks(),
+      bookmarkFolders: loadFolders(),
       vault: await ipcRenderer.invoke('vault:get-all'),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
@@ -6022,6 +6089,7 @@ const sharedSettingAppliers = {
   ...Object.fromEntries(Object.entries(PRIVACY_SWITCHES).map(([key, switches]) =>
     [key, (value) => switches.forEach(el => { el.checked = value !== 'false'; })])),
   recon_bookmarks: () => renderBookmarks(),
+  recon_bookmark_folders: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),
   recon_show_navbar_apps: (value) => {

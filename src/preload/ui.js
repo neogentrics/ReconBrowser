@@ -18,7 +18,7 @@ const INVOKE = [
   'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save',
   'containers:wipe-ephemeral',
   'default-browser:set', 'default-browser:status', 'gemini:fetch', 'get-app-info',
-  'dns:explain-failure', 'dns:get', 'dns:set-provider',
+  'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
   'history:clear', 'history:delete', 'history:get-all', 'history:get-grouped',
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
   'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',

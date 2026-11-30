@@ -40,7 +40,7 @@ const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link')
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, parseFilterList, isPaused } = require('./shields-guard');
-const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES } = require('./doh');
+const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 
@@ -616,21 +616,37 @@ ipcMain.handle('dns:set-provider', (event, id) => {
   return dnsSettings.state();
 });
 
-// A page failed. If a lookup through the same resolver fails too, the DNS provider
-// is what cannot be reached, and the window should say that.
-ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
-  if (!dnsSettings.enabled) return null;
+/** True when the browser can look a name up right now, the way a page load would. */
+async function ownLookupWorks() {
   let timer;
   try {
     await Promise.race([
       session.defaultSession.resolveHost('example.com', { cacheUsage: 'disallowed' }),
       new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), 6000); })
     ]);
+    return true;
   } catch {
-    return { reason: unreachableMessage(dnsSettings.provider) };
+    return false;
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Settings → Test DoH: asks each provider of the choice, and tries the browser's own lookup
+ipcMain.handle('dns:test', async () => {
+  const { provider, enabled } = dnsSettings;
+  const [results, ownLookup] = await Promise.all([
+    checkChoice(provider, { fetchIt: (url, options) => require('electron').net.fetch(url, options) }),
+    ownLookupWorks()
+  ]);
+  return { provider, label: labelOf(provider), lines: checkReport({ results, enabled, ownLookup }) };
+});
+
+// A page failed. If a lookup through the same resolver fails too, the DNS provider
+// is what cannot be reached, and the window should say that.
+ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
+  if (!dnsSettings.enabled) return null;
+  if (!await ownLookupWorks()) return { reason: unreachableMessage(dnsSettings.provider) };
   // Quad9 answers "no such address" for the domains it blocks
   return errorCode === -105 && CHOICES[dnsSettings.provider][0] === 'quad9'
     ? { note: 'Quad9 also blocks known malware domains, which look like this.' }
@@ -850,7 +866,7 @@ function takeIn(data = {}) {
   return {
     added: { logins: logins.added, history: visits.added },
     updatedLogins: logins.updated,
-    forWindow: { bookmarks: data.bookmarks, settings: data.settings }
+    forWindow: { bookmarks: data.bookmarks, bookmarkFolders: data.bookmarkFolders, settings: data.settings }
   };
 }
 

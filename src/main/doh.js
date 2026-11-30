@@ -128,6 +128,103 @@ class DnsSettings {
   }
 }
 
+// ==========================================================================
+// Test DoH: one real lookup sent to each provider of the choice (RFC 8484)
+// ==========================================================================
+const TEST_NAME = 'example.com';
+const TEST_TIMEOUT_MS = 5000;
+
+/** A DNS question for the IPv4 address of `name`. */
+function buildQuery(name) {
+  const header = Buffer.from([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]); // id 0, recursion wanted, 1 question
+  const labels = name.split('.').map(label => Buffer.concat([Buffer.from([label.length]), Buffer.from(label, 'ascii')]));
+  return Buffer.concat([header, ...labels, Buffer.from([0, 0, 1, 0, 1])]); // type A, class IN
+}
+
+/** The byte after a name in a DNS message. A pointer to an earlier name is 2 bytes. */
+function skipName(message, at) {
+  while (at < message.length) {
+    const length = message[at];
+    if (length === 0) return at + 1;
+    if ((length & 0xc0) === 0xc0) return at + 2;
+    at += length + 1;
+  }
+  throw new Error('the answer was cut short');
+}
+
+/** The IPv4 addresses in a DNS answer. Throws when it is not a usable answer. */
+function readAnswer(message) {
+  if (message.length < 12 || !(message[2] & 0x80)) throw new Error('the reply was not a DNS answer');
+  const code = message[3] & 0x0f;
+  if (code !== 0) throw new Error(`it answered with DNS error ${code}`);
+  let at = 12;
+  for (let q = message.readUInt16BE(4); q > 0; q--) at = skipName(message, at) + 4;
+  const addresses = [];
+  for (let a = message.readUInt16BE(6); a > 0; a--) {
+    at = skipName(message, at);
+    if (at + 10 > message.length) throw new Error('the answer was cut short');
+    const type = message.readUInt16BE(at);
+    const length = message.readUInt16BE(at + 8);
+    at += 10;
+    if (at + length > message.length) throw new Error('the answer was cut short');
+    if (type === 1 && length === 4) addresses.push([...message.subarray(at, at + 4)].join('.'));
+    at += length;
+  }
+  if (!addresses.length) throw new Error('the answer had no address in it');
+  return addresses;
+}
+
+async function askServer(server, fetchIt, timeoutMs) {
+  const started = Date.now();
+  const response = await fetchIt(`${server}?dns=${buildQuery(TEST_NAME).toString('base64url')}`, {
+    headers: { accept: 'application/dns-message' },
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  if (!response.ok) throw new Error(`HTTP status ${response.status}`);
+  const addresses = readAnswer(Buffer.from(await response.arrayBuffer()));
+  return { addresses, ms: Date.now() - started };
+}
+
+/**
+ * Asks each provider in a choice, trying its second address if the first does not
+ * answer. Returns, for each: { name, answered, server, ms, addresses } or
+ * { name, answered: false, tried: [{ server, reason }] }.
+ */
+async function checkChoice(id, { fetchIt, timeoutMs = TEST_TIMEOUT_MS }) {
+  const providers = CHOICES[isChoice(id) ? id : DEFAULT_CHOICE].map(key => PROVIDERS[key]);
+  return Promise.all(providers.map(async ({ name, servers }) => {
+    const tried = [];
+    for (const url of servers) {
+      const server = new URL(url).hostname;
+      try {
+        return { name, answered: true, server, ...await askServer(url, fetchIt, timeoutMs) };
+      } catch (err) {
+        tried.push({ server, reason: err.name === 'TimeoutError' ? 'no answer in time' : err.message });
+      }
+    }
+    return { name, answered: false, tried };
+  }));
+}
+
+/** The result in words, one line each. */
+function checkReport({ results, enabled, ownLookup }) {
+  const lines = results.map(r => r.answered
+    ? `✓ ${r.name} answered from ${r.server} in ${r.ms} ms: ${TEST_NAME} is ${r.addresses.join(', ')}`
+    : `✗ ${r.name} did not answer (${r.tried.map(t => `${t.server}: ${t.reason}`).join('; ')})`);
+  if (!enabled) {
+    lines.push('DNS-over-HTTPS is switched off, so the browser is using your system’s DNS, not these providers.');
+  } else if (ownLookup) {
+    // Secure mode never falls back, so a lookup that works went through DNS-over-HTTPS.
+    // Chromium does not say which provider of a pair answered it.
+    lines.push('✓ The browser’s own lookup worked over DNS-over-HTTPS.');
+  } else {
+    lines.push('✗ The browser’s own lookup failed, so pages may not load.');
+  }
+  return lines;
+}
+
 /** The options for app.configureHostResolver. */
 function resolverConfig({ enabled, provider }) {
   return enabled
@@ -138,5 +235,6 @@ function resolverConfig({ enabled, provider }) {
 
 module.exports = {
   DnsSettings, resolverConfig, serversFor, describe, unreachableMessage, labelOf,
+  buildQuery, readAnswer, checkChoice, checkReport,
   PROVIDERS, CHOICES, DEFAULT_CHOICE
 };

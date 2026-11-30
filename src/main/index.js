@@ -40,6 +40,7 @@ const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./
 const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, parseFilterList } = require('./shields-guard');
 const { createPrivacy } = require('./privacy');
+const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -427,13 +428,17 @@ function createWindow() {
     title: 'Recon Browser',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, '../preload/ui.js'),
       webviewTag: true
     }
   });
 
   windows.add(win);
+  lockBrowserWindow(win.webContents, (url) => windows.send(win, 'open-link-new-tab', { url }));
+  win.webContents.on('will-attach-webview', (_event, webPreferences) => lockWebviewPreferences(webPreferences));
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   return win;
 }
@@ -1249,6 +1254,8 @@ ipcMain.handle('workspaces:set-active', (event, { id }) => {
 // Context menu & history logging on web contents
 app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
+    controlPopups(contents);
+
     contents.on('did-navigate', (event, url) => {
       const title = contents.getTitle() || url;
       historyManager.add({ url, title });

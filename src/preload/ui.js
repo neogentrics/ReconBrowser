@@ -18,6 +18,7 @@ const INVOKE = [
   'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save',
   'containers:wipe-ephemeral',
   'default-browser:set', 'default-browser:status', 'gemini:fetch', 'get-app-info',
+  'dns:explain-failure', 'dns:get', 'dns:set-provider',
   'history:clear', 'history:delete', 'history:get-all', 'history:get-grouped',
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
   'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
@@ -39,7 +40,7 @@ const SEND = [
 const RECEIVE = [
   'archive-active-page', 'audio-grabber-open', 'bookmark-active-tab', 'bookmark-link',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
-  'copy-clip-as-markdown', 'media-detected-update', 'menu-close-tab', 'menu-new-container-tab',
+  'copy-clip-as-markdown', 'dns-changed', 'media-detected-update', 'menu-close-tab', 'menu-new-container-tab',
   'menu-new-ephemeral-tab', 'menu-new-tab', 'menu-next-tab', 'menu-open-clip',
   'menu-open-history', 'menu-open-settings', 'menu-open-spotlight', 'menu-prev-tab',
   'menu-read-aloud', 'menu-reload', 'menu-set-aspect', 'menu-set-theme', 'menu-shortcuts',

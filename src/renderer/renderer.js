@@ -401,7 +401,9 @@ function wireWebviewEvents(tabData, webviewEl) {
   });
   webviewEl.addEventListener('did-fail-load', (e) => {
     const failure = describeLoadFailure(e);
-    if (failure) setLoadError(tabData, failure);
+    if (!failure) return;
+    setLoadError(tabData, failure);
+    explainDnsFailure(tabData, failure, e.errorCode);
   });
 
   // Attach webview lifecycle events
@@ -460,7 +462,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       if (toggleDoh) toggleDoh.checked = next;
       ipcRenderer.send('toggle-doh', next);
       tabs.forEach(tab => syncThemeToWebview(tab));
-      showToast(next ? 'DNS-over-HTTPS: Encrypted (Cloudflare & Google)' : 'DNS-over-HTTPS: Standard (System DNS)');
+      showToast(dohMessage(next));
     } else if (msg === 'RECON_ACTION:SHOW_TELEMETRY_INFO') {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
@@ -554,6 +556,19 @@ function setLoadError(tab, failure) {
   if (tab.id !== activeTabId) return;
   showLoadError(tab);
   if (failure) updateOmnibar(failure.url);
+}
+
+// Offline, proxy, certificate and file errors are not about looking an address up
+function couldBeDns(code) {
+  return ![-6, -106, -111, -120, -130, -336].includes(code) && !(code <= -200 && code > -300);
+}
+
+async function explainDnsFailure(tab, failure, code) {
+  if (!couldBeDns(code)) return;
+  const dns = await ipcRenderer.invoke('dns:explain-failure', code);
+  if (!dns || tab.loadError !== failure) return; // the tab has moved on
+  failure.reason = dns.reason || `${failure.reason} ${dns.note}`;
+  if (tab.id === activeTabId) showLoadError(tab);
 }
 
 function showLoadError(tab) {
@@ -1466,13 +1481,48 @@ if (toggleDoh) {
     localStorage.setItem('recon_doh_enabled', String(enabled));
     ipcRenderer.send('toggle-doh', enabled);
     tabs.forEach(tab => syncThemeToWebview(tab.webviewEl));
-    showToast(enabled ? 'DNS-over-HTTPS: Encrypted (Cloudflare & Google)' : 'DNS-over-HTTPS: Standard (System DNS)');
+    showToast(dohMessage(enabled));
   });
 }
 
+// The provider is held by the main process, so every window shows the same one
+let dnsState = null;
+// Pages that say whether lookups reach a provider. Google has none.
+const DOH_CHECK_PAGES = {
+  cloudflare: { name: 'Cloudflare', url: 'https://one.one.one.one/help' },
+  quad9: { name: 'Quad9', url: 'https://on.quad9.net/' }
+};
+const selectDohProvider = document.getElementById('select-doh-provider');
+
+function dohMessage(enabled) {
+  if (!enabled) return 'DNS-over-HTTPS: Standard (System DNS)';
+  return `DNS-over-HTTPS: Encrypted${dnsState ? ` (${dnsState.label})` : ''}`;
+}
+
+function showDnsState(state) {
+  dnsState = state;
+  selectDohProvider.value = state.provider;
+  document.getElementById('doh-provider-note').textContent = state.description;
+  if (btnVerifyDoh) {
+    const check = DOH_CHECK_PAGES[state.main];
+    btnVerifyDoh.disabled = !check;
+    btnVerifyDoh.textContent = check ? `🔍 Test DoH Status (${check.name})...` : '🔍 Test DoH Status';
+    btnVerifyDoh.title = check ? '' : 'Google has no status page';
+  }
+}
+
+ipcRenderer.invoke('dns:get').then(showDnsState);
+ipcRenderer.on('dns-changed', (_event, state) => showDnsState(state));
+selectDohProvider.addEventListener('change', async (e) => {
+  showDnsState(await ipcRenderer.invoke('dns:set-provider', e.target.value));
+  showToast(`DNS-over-HTTPS provider: ${dnsState.label}`);
+});
+
 if (btnVerifyDoh) {
   btnVerifyDoh.addEventListener('click', () => {
-    createTab('https://one.one.one.one/help', true);
+    const check = DOH_CHECK_PAGES[dnsState?.main];
+    if (!check) return;
+    createTab(check.url, true);
     closeSettingsModal();
   });
 }

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **DNS-over-HTTPS now defaults to Cloudflare + Quad9. This is a visible change for existing users:** if you never chose a provider, which until now nobody could, your lookups can no longer go to Google. Cloudflare answers them, and Quad9 takes over only if Cloudflare stops answering. Pick another option under *Settings → Privacy & Shields → DNS-over-HTTPS provider*: Cloudflare only, Google only, Quad9 only (blocks known malware domains), Cloudflare + Quad9, or Cloudflare + Google ([#36](https://github.com/neogentrics/ReconBrowser/issues/36)).
+- The DNS providers are now contacted by IP address, so no unencrypted lookup is needed to find them. When none can be reached, pages say so; nothing falls back to unencrypted DNS.
+
 ## [1.10.1] - 2026-11-30
 
 ### Added

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.1] - not yet released
+
 ### Added
 - **Multiple windows**: File &rarr; New Window (`Ctrl+N` / `Cmd+N`), and File &rarr; Close Window (`Ctrl+Shift+W` / `Cmd+Shift+W`). Menu commands act on the window they are used in, and theme, finish, bookmarks and global shield settings stay in step across windows. Each window keeps its own tabs and active workspace.
 
@@ -15,14 +17,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The About item in the Help menu now includes the version number.
+- **DNS wording corrected** (#16): DNS-over-HTTPS uses Cloudflare and Google. The README and Settings now say so.
 
 ### Security
 - Removed the updater that downloaded an installer from GitHub into the temp folder and ran it without checking it. Updates now go through `electron-updater`, which checks each download against the hash published with the release.
+- **Security hardening** (#14): the browser window runs sandboxed without Node access, its pages have a Content-Security-Policy, and what web pages and popups can ask the browser to do is much more limited. Recommended for all users.
 
 ### Fixed
 - **Self-update never ran**: `electron-updater` was missing from the app's dependencies, so every copy fell back to the updater above. This takes effect from the first release that includes it; version 1.10.0 still updates the old way.
 - Scheduled update checks no longer show a &ldquo;Checking GitHub for updates&hellip;&rdquo; message.
 - **Starting Recon Browser while it is already running** ([#18](https://github.com/neogentrics/ReconBrowser/issues/18)) now opens another window from the running app, offset from the current one. Before, it started a second process on the same profile, which came up without your saved settings, in a window placed over the first one.
+- **Recon Shields now block trackers in tabs** (#9), including container and private tabs. Pages you open yourself are never cancelled, a site may load its own files, and rules with a path block only that path.
+- **Clean user agent now reaches tabs** (#10): sites see a plain Chrome user agent, with no `Electron` or `ReconBrowser` tokens.
+- **Save to Offline Archive works** (#11), saved pages open again as pages instead of raw text, show their date, size and site, and appear in Spotlight.
+- **The fingerprint, WebRTC and tracking-parameter switches now work** (#12). Each stands down when Shields are off or the site is paused. Anti-fingerprinting covers canvas, offline audio and the core count, not web workers, WebGL or empty frames a page creates itself.
+- **New bookmark folder** and **Add workspace** work again (#13), with an in-app dialog in place of `prompt()`.
+- **History stays clean** (#15): the browser's own pages and bot-check addresses are no longer recorded, frames no longer add entries, and entries show page titles.
+- **Interrupted loads no longer raise errors** (#17). A page that fails to load now says why, with a Try again button, where it used to be blank.
 
 ## [1.10.0] - 2026-11-19
 

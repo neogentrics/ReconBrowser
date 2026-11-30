@@ -3411,6 +3411,7 @@ async function executeFolderSyncNow() {
     return;
   }
 
+  await saveSyncSettings(); // what is ticked on screen is what gets synced
   showToast('🔄 Running zero-knowledge folder sync...');
   try {
     const localData = {
@@ -3426,26 +3427,56 @@ async function executeFolderSyncNow() {
 
     const res = await ipcRenderer.invoke('sync:execute-now', { passphrase, localData });
     if (res && res.success) {
-      if (res.mergedData) {
-        if (Array.isArray(res.mergedData.bookmarks)) {
-          saveBookmarks(res.mergedData.bookmarks);
-          renderBookmarks();
-        }
-        if (res.mergedData.settings) {
-          if (res.mergedData.settings.theme) localStorage.setItem('recon_theme', res.mergedData.settings.theme);
-          if (res.mergedData.settings.aspect) localStorage.setItem('recon_aspect', res.mergedData.settings.aspect);
-          applyThemeAndAspect(localStorage.getItem('recon_theme') || 'cyber', localStorage.getItem('recon_aspect') || 'solid');
-        }
-        if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-      }
+      const bookmarks = applySyncedData(res.mergedData);
       if (syncLastTime) syncLastTime.textContent = new Date().toLocaleTimeString();
-      showToast(`✓ Zero-Knowledge Sync complete (${res.mergedCount || 'all'} records synced)`);
+      showToast(`✓ Sync complete. Added here: ${describeAdded(bookmarks, res)}`, 5000);
     } else {
       showToast(`Sync failed: ${res && res.error ? res.error : 'Check sync folder and passphrase'}`);
     }
   } catch (err) {
     showToast(`Sync error: ${err.message}`);
   }
+}
+
+/**
+ * Takes in the bookmarks and settings from a backup or sync (logins and history
+ * are added by the main process). Bookmarks here are never removed.
+ */
+function applySyncedData(data = {}) {
+  let added = 0;
+  if (Array.isArray(data.bookmarks)) {
+    const mine = loadBookmarks();
+    const known = new Set(mine.map(b => b.url));
+    for (const bookmark of data.bookmarks) {
+      if (!bookmark || !bookmark.url || known.has(bookmark.url)) continue;
+      known.add(bookmark.url);
+      mine.push(bookmark);
+      added++;
+    }
+    if (added) {
+      saveBookmarks(mine);
+      renderBookmarks();
+    }
+  }
+  const settings = data.settings || {};
+  if (settings.theme || settings.aspect) {
+    applyThemeAndAspect(settings.theme || localStorage.getItem('recon_theme') || 'cyber',
+      settings.aspect || localStorage.getItem('recon_aspect') || 'solid');
+  }
+  if (settings.engine) setEngine(settings.engine);
+  if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
+  return added;
+}
+
+function describeAdded(bookmarks, { added = {}, updatedLogins = 0 }) {
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    count(bookmarks, 'bookmark', 'bookmarks'),
+    count(added.logins || 0, 'login', 'logins'),
+    count(added.history || 0, 'history entry', 'history entries')
+  ];
+  if (updatedLogins) parts.push(`${count(updatedLogins, 'newer password', 'newer passwords')}`);
+  return parts.join(', ');
 }
 
 // Universal Import & Export (Brave, Chrome, Firefox, Edge, Safari, Opera, Bitwarden, 1Password)
@@ -3566,19 +3597,8 @@ async function restoreSystemBackup() {
     const res = await ipcRenderer.invoke('sync:restore-backup', { passphrase });
     if (res.canceled) return;
     if (res.success && res.data) {
-      const d = res.data;
-      if (Array.isArray(d.bookmarks)) {
-        saveBookmarks(d.bookmarks);
-        renderBookmarks();
-      }
-      if (d.settings) {
-        if (d.settings.theme) localStorage.setItem('recon_theme', d.settings.theme);
-        if (d.settings.aspect) localStorage.setItem('recon_aspect', d.settings.aspect);
-        if (d.settings.engine) localStorage.setItem('recon_default_engine', d.settings.engine);
-        applyThemeAndAspect(localStorage.getItem('recon_theme') || 'cyber', localStorage.getItem('recon_aspect') || 'solid');
-      }
-      if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-      showToast('✓ Successfully restored environment from encrypted backup');
+      const bookmarks = applySyncedData(res.data);
+      showToast(`✓ Backup restored. Added: ${describeAdded(bookmarks, res)}. Nothing was removed.`, 6000);
     } else {
       showToast(`Restore failed: ${res.error || 'Wrong passphrase or corrupted backup'}`);
     }

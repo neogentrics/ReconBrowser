@@ -62,6 +62,7 @@ class HistoryManager {
     this.historyPath = path.join(app.getPath('userData'), 'recon_history.json');
     this.memoryCache = null;
     this.lastAdded = null;
+    this.loadFailed = false;
   }
 
   load() {
@@ -83,6 +84,7 @@ class HistoryManager {
     } catch (err) {
       console.error('[Recon History] Failed to parse history file:', err);
       this.memoryCache = [];
+      this.loadFailed = true;
     }
 
     return this.memoryCache;
@@ -163,6 +165,33 @@ class HistoryManager {
 
   getAll() {
     return this.load();
+  }
+
+  /** Adds visits from a backup or another device. Nothing already here is changed. */
+  merge(visits) {
+    const all = this.load();
+    if (this.loadFailed) {
+      throw new Error('The history on this computer could not be read, so it was left as it is.');
+    }
+    const key = (v) => `${v.url}\n${v.timestamp}`;
+    const have = new Set(all.map(key));
+    const fresh = [];
+    for (const visit of Array.isArray(visits) ? visits : []) {
+      if (!visit || !Number.isFinite(visit.timestamp) || !recordableAddress(visit.url, this.internalDirs)) continue;
+      if (have.has(key(visit))) continue;
+      have.add(key(visit));
+      fresh.push({
+        id: visit.id || `hist_${visit.timestamp}_${Math.random().toString(36).substr(2, 4)}`,
+        url: visit.url,
+        title: visit.title || visit.url,
+        timestamp: visit.timestamp
+      });
+    }
+    if (fresh.length === 0) return { added: 0 };
+    const combined = [...all, ...fresh].sort((a, b) => b.timestamp - a.timestamp).slice(0, 5000);
+    const kept = new Set(combined);
+    if (!this.save(combined)) throw new Error('The history could not be saved.');
+    return { added: fresh.filter(v => kept.has(v)).length };
   }
 
   search(query) {

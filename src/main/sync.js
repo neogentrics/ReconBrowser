@@ -153,9 +153,13 @@ class SyncManager {
       throw new Error('Backup file does not exist');
     }
 
-    const raw = fs.readFileSync(sourcePath, 'utf8');
-    const payload = JSON.parse(raw);
-    const decrypted = this.decryptPayload(payload, passphrase);
+    let decrypted;
+    try {
+      decrypted = this.decryptPayload(JSON.parse(fs.readFileSync(sourcePath, 'utf8')), passphrase);
+    } catch (err) {
+      console.warn('[Recon Sync] Could not open the backup:', err.message);
+      throw new Error('The backup could not be opened. Check the passphrase. Nothing was changed.');
+    }
 
     if (!decrypted || !decrypted.data) {
       throw new Error('Invalid Recon Browser backup structure');
@@ -168,7 +172,24 @@ class SyncManager {
   // Accountless Folder-Based Sync
   // ==========================================================================
 
+  /** The categories ticked on the Sync tab. History is off unless chosen. */
+  chosenCategories() {
+    return {
+      bookmarks: this.config.syncBookmarks !== false,
+      vault: this.config.syncVault !== false,
+      history: this.config.syncHistory === true,
+      settings: this.config.syncSettings !== false
+    };
+  }
+
+  only(data, chosen) {
+    return Object.fromEntries(Object.entries(data || {}).filter(([name]) => chosen[name]));
+  }
+
   executeFolderSync(passphrase, localData) {
+    if (!passphrase || passphrase.length < 6) {
+      throw new Error('Passphrase must be at least 6 characters long');
+    }
     const syncDir = this.config.syncFolderPath;
     if (!syncDir || !fs.existsSync(syncDir)) {
       throw new Error('Sync folder path is invalid or does not exist');
@@ -183,20 +204,26 @@ class SyncManager {
     const dataPath = path.join(reconSyncDir, 'sync_payload.enc');
 
     let remoteData = null;
-    let remoteManifest = null;
+    let remoteDevice = null;
 
-    if (fs.existsSync(manifestPath) && fs.existsSync(dataPath)) {
+    // Data that cannot be opened must never be written over: a mistyped passphrase
+    // would otherwise replace everything the other devices put there
+    if (fs.existsSync(dataPath)) {
       try {
-        remoteManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        const encData = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
-        remoteData = this.decryptPayload(encData, passphrase);
+        const payload = this.decryptPayload(JSON.parse(fs.readFileSync(dataPath, 'utf8')), passphrase);
+        if (!payload || !payload.data) throw new Error('no data inside');
+        remoteData = payload.data;
+        remoteDevice = payload.deviceName;
       } catch (err) {
-        console.warn('[Recon Sync] Could not decrypt existing remote sync payload:', err);
+        console.warn('[Recon Sync] Could not open the existing sync data:', err.message);
+        throw new Error('The data in the sync folder could not be opened. Check the passphrase. Nothing was changed.');
       }
     }
 
-    // Merge remote with local
-    const merged = this.mergeData(localData, remoteData);
+    // Merge remote with local. What is not ticked is neither sent nor taken, and
+    // whatever is already in the folder stays there.
+    const chosen = this.chosenCategories();
+    const merged = this.mergeData(this.only(localData, chosen), remoteData);
 
     // Save encrypted merged data back to folder
     const payloadToSave = {
@@ -223,15 +250,14 @@ class SyncManager {
 
     return {
       success: true,
-      mergedData: merged,
+      mergedData: this.only(merged, chosen),
       timestamp: payloadToSave.updatedAt,
-      deviceName: remoteManifest?.deviceName || this.config.deviceName
+      deviceName: remoteDevice || this.config.deviceName
     };
   }
 
   mergeData(local, remote) {
-    if (!remote) return local;
-    const r = remote.data || remote;
+    const r = (remote && (remote.data || remote)) || {};
     const l = local || {};
 
     // Merge Bookmarks (Union by URL)
@@ -281,7 +307,11 @@ class SyncManager {
       bookmarks: mergedBookmarks,
       vault: mergedVault,
       history: mergedHistory,
-      settings: { ...(r.settings || {}), ...(l.settings || {}) }
+      // This device's settings win, but one it has never set does not
+      settings: {
+        ...(r.settings || {}),
+        ...Object.fromEntries(Object.entries(l.settings || {}).filter(([, value]) => value != null))
+      }
     };
   }
 }

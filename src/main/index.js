@@ -772,6 +772,7 @@ ipcMain.handle('vault:is-available', () => vault.isAvailable());
 // Browsing History IPC Handlers (v1.4.0)
 // ==========================================================================
 let historyClearOnQuit = false;
+ipcMain.handle('history:get-all', () => historyManager.getAll());
 ipcMain.handle('history:get-grouped', (event, query) => historyManager.getGroupedByDay(query));
 ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));
@@ -819,9 +820,24 @@ ipcMain.handle('sync:select-folder', async (event) => {
   return null;
 });
 
+// Logins and history from a backup or another device are added here. Bookmarks
+// and settings live in the window, so only those are handed back to it.
+function takeIn(data = {}) {
+  const logins = vault.mergeIn(data.vault);
+  const visits = historyManager.merge(data.history);
+  return {
+    added: { logins: logins.added, history: visits.added },
+    updatedLogins: logins.updated,
+    forWindow: { bookmarks: data.bookmarks, settings: data.settings }
+  };
+}
+
 ipcMain.handle('sync:execute-now', async (event, { passphrase, localData }) => {
   try {
-    return syncManager.executeFolderSync(passphrase, localData);
+    if (syncManager.chosenCategories().vault) vault.assertReadable();
+    const result = syncManager.executeFolderSync(passphrase, localData);
+    const { forWindow, ...counts } = takeIn(result.mergedData);
+    return { ...result, ...counts, mergedData: forWindow };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -829,6 +845,7 @@ ipcMain.handle('sync:execute-now', async (event, { passphrase, localData }) => {
 
 ipcMain.handle('sync:create-backup', async (event, { passphrase, data }) => {
   try {
+    vault.assertReadable(); // not a "complete" backup without the logins
     const today = new Date().toISOString().slice(0, 10);
     const res = await dialog.showSaveDialog(dialogParent(event), {
       title: 'Save Encrypted Recon Browser Backup',
@@ -851,8 +868,8 @@ ipcMain.handle('sync:restore-backup', async (event, { passphrase }) => {
       properties: ['openFile']
     });
     if (res.canceled || res.filePaths.length === 0) return { canceled: true };
-    const data = syncManager.restoreBackup(res.filePaths[0], passphrase);
-    return { success: true, data };
+    const { forWindow, ...counts } = takeIn(syncManager.restoreBackup(res.filePaths[0], passphrase));
+    return { success: true, ...counts, data: forWindow };
   } catch (err) {
     return { success: false, error: err.message };
   }

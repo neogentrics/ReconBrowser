@@ -183,7 +183,9 @@ class SyncManager {
   }
 
   only(data, chosen) {
-    return Object.fromEntries(Object.entries(data || {}).filter(([name]) => chosen[name]));
+    // Empty folders travel with the bookmarks
+    return Object.fromEntries(Object.entries(data || {})
+      .filter(([name]) => chosen[name === 'bookmarkFolders' ? 'bookmarks' : name]));
   }
 
   executeFolderSync(passphrase, localData) {
@@ -305,6 +307,7 @@ class SyncManager {
 
     return {
       bookmarks: mergedBookmarks,
+      bookmarkFolders: [...new Set([...(l.bookmarkFolders || []), ...(r.bookmarkFolders || [])])],
       vault: mergedVault,
       history: mergedHistory,
       // This device's settings win, but one it has never set does not

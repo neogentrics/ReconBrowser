@@ -88,6 +88,12 @@ class PasswordVault {
     return this.load();
   }
 
+  /** The password of one login, or null. */
+  passwordFor(id) {
+    const item = this.load().find(login => login.id === id);
+    return item && typeof item.password === 'string' ? item.password : null;
+  }
+
   getForDomain(domainOrUrl) {
     if (!domainOrUrl) return [];
     let host = domainOrUrl.toLowerCase().trim();
@@ -243,4 +249,7 @@ class PasswordVault {
   }
 }
 
-module.exports = { PasswordVault };
+/** Logins as the window lists them: without their passwords. */
+const withoutPasswords = (logins) => logins.map(({ password, ...login }) => login);
+
+module.exports = { PasswordVault, withoutPasswords };

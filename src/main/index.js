@@ -14,7 +14,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { Updater, RELEASES_URL } = require('./updater');
 const { Versions, updatesFor } = require('./versions');
-const { PasswordVault } = require('./vault');
+const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
@@ -40,9 +40,11 @@ const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link')
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, parseFilterList, isPaused } = require('./shields-guard');
-const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES } = require('./doh');
+const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
+const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
+const { launchTargets } = require('./launch-targets');
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -460,6 +462,31 @@ function openWindow() {
   return win;
 }
 
+/** Opens addresses the system passed in, once the window's page can take them. */
+function showTargets(win, urls, { fresh }) {
+  const send = () => {
+    if (!win.isDestroyed()) win.webContents.send('open-external-links', { urls, replaceStartTab: fresh });
+  };
+  if (fresh || win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+  else send();
+}
+
+/** A second launch that named something to open. False when it named nothing. */
+function openAsked(argv, cwd) {
+  const urls = launchTargets(argv, { cwd });
+  if (!urls.length) return false;
+  const current = windows.active();
+  if (!current) {
+    showTargets(openWindow(), urls, { fresh: true });
+    return true;
+  }
+  if (current.isMinimized()) current.restore();
+  current.show();
+  current.focus();
+  showTargets(current, urls, { fresh: false });
+  return true;
+}
+
 // App Launching / Detection Logic & Ecosystem Catalog
 const RECON_APP_CATALOG = [
   {
@@ -616,21 +643,37 @@ ipcMain.handle('dns:set-provider', (event, id) => {
   return dnsSettings.state();
 });
 
-// A page failed. If a lookup through the same resolver fails too, the DNS provider
-// is what cannot be reached, and the window should say that.
-ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
-  if (!dnsSettings.enabled) return null;
+/** True when the browser can look a name up right now, the way a page load would. */
+async function ownLookupWorks() {
   let timer;
   try {
     await Promise.race([
       session.defaultSession.resolveHost('example.com', { cacheUsage: 'disallowed' }),
       new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), 6000); })
     ]);
+    return true;
   } catch {
-    return { reason: unreachableMessage(dnsSettings.provider) };
+    return false;
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Settings → Test DoH: asks each provider of the choice, and tries the browser's own lookup
+ipcMain.handle('dns:test', async () => {
+  const { provider, enabled } = dnsSettings;
+  const [results, ownLookup] = await Promise.all([
+    checkChoice(provider, { fetchIt: (url, options) => require('electron').net.fetch(url, options) }),
+    ownLookupWorks()
+  ]);
+  return { provider, label: labelOf(provider), lines: checkReport({ results, enabled, ownLookup }) };
+});
+
+// A page failed. If a lookup through the same resolver fails too, the DNS provider
+// is what cannot be reached, and the window should say that.
+ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
+  if (!dnsSettings.enabled) return null;
+  if (!await ownLookupWorks()) return { reason: unreachableMessage(dnsSettings.provider) };
   // Quad9 answers "no such address" for the domains it blocks
   return errorCode === -105 && CHOICES[dnsSettings.provider][0] === 'quad9'
     ? { note: 'Quad9 also blocks known malware domains, which look like this.' }
@@ -783,9 +826,17 @@ ipcMain.handle('app-versions:check', async (event, { force } = {}) => {
 // ==========================================================================
 // Password Vault IPC Handlers (v1.4.0)
 // ==========================================================================
-ipcMain.handle('vault:get-all', () => vault.getAll());
-ipcMain.handle('vault:get-for-domain', (event, domain) => vault.getForDomain(domain));
-ipcMain.handle('vault:save', (event, cred) => vault.addOrUpdate(cred));
+// The window lists logins without passwords. It asks for one only when it is used.
+ipcMain.handle('vault:get-all', () => withoutPasswords(vault.getAll()));
+ipcMain.handle('vault:get-for-domain', (event, domain) => withoutPasswords(vault.getForDomain(domain)));
+ipcMain.handle('vault:get-password', (event, id) => vault.passwordFor(id));
+ipcMain.handle('vault:copy-password', (event, id) => {
+  const password = vault.passwordFor(id);
+  if (password === null) return false;
+  clipboard.writeText(password);
+  return true;
+});
+ipcMain.handle('vault:save', (event, cred) => withoutPasswords([vault.addOrUpdate(cred)])[0]);
 ipcMain.handle('vault:delete', (event, id) => vault.delete(id));
 ipcMain.handle('vault:generate-password', (event, options) => vault.generatePassword(options));
 ipcMain.handle('vault:is-available', () => vault.isAvailable());
@@ -850,14 +901,15 @@ function takeIn(data = {}) {
   return {
     added: { logins: logins.added, history: visits.added },
     updatedLogins: logins.updated,
-    forWindow: { bookmarks: data.bookmarks, settings: data.settings }
+    forWindow: { bookmarks: data.bookmarks, bookmarkFolders: data.bookmarkFolders, settings: data.settings }
   };
 }
 
 ipcMain.handle('sync:execute-now', async (event, { passphrase, localData }) => {
   try {
     if (syncManager.chosenCategories().vault) vault.assertReadable();
-    const result = syncManager.executeFolderSync(passphrase, localData);
+    // The window does not hold the passwords: the vault is added here
+    const result = syncManager.executeFolderSync(passphrase, { ...localData, vault: vault.getAll() });
     const { forWindow, ...counts } = takeIn(result.mergedData);
     return { ...result, ...counts, mergedData: forWindow };
   } catch (err) {
@@ -875,7 +927,7 @@ ipcMain.handle('sync:create-backup', async (event, { passphrase, data }) => {
       filters: [{ name: 'Recon Browser Backup', extensions: ['reconbackup'] }]
     });
     if (res.canceled || !res.filePath) return { canceled: true };
-    const r = syncManager.createBackup(res.filePath, passphrase, data);
+    const r = syncManager.createBackup(res.filePath, passphrase, { ...data, vault: vault.getAll() });
     return { success: true, path: r.path };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1036,9 +1088,18 @@ ipcMain.handle('audio-grabber:record-detected', (event, { tabId, mediaItem }) =>
   audioGrabberManager.recordDetectedMedia(tabId, mediaItem);
   return true;
 });
+/** The tab with this id, when it is one of the asking window's. */
+const askedTab = (event, contentsId) =>
+  tabOfWindow(Number.isInteger(contentsId) ? electronWebContents.fromId(contentsId) : null, event.sender.id);
+
+ipcMain.handle('audio-grabber:can-preview', async (event, contentsId) => {
+  await containerManager.proxiesApplied();
+  return previewAllowed(askedTab(event, contentsId), containerManager);
+});
 ipcMain.handle('audio-grabber:download-clip', async (event, params) => {
   try {
-    const saved = await audioGrabberManager.downloadClip(params);
+    await containerManager.proxiesApplied();
+    const saved = await audioGrabberManager.downloadClip(params, fetchAsTab(askedTab(event, params?.contentsId)));
     return { success: true, clip: saved };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1259,7 +1320,10 @@ ipcMain.handle('ipfs:check-local', async (event, { port }) => {
 ipcMain.handle('ipfs:get-gateways', () => {
   return ipfsManager.getGatewayList();
 });
-ipcMain.handle('gemini:fetch', async (event, { url }) => {
+ipcMain.handle('gemini:fetch', async (event, { url, contentsId }) => {
+  await containerManager.proxiesApplied();
+  const refusal = geminiRefusal(askedTab(event, contentsId), containerManager);
+  if (refusal) return { status: 53, error: refusal, url };
   return await geminiManager.fetch(url);
 });
 ipcMain.handle('migration:audit', async () => {
@@ -1301,18 +1365,22 @@ app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
     controlPopups(contents);
 
-    contents.on('did-navigate', (event, url) => {
-      const title = contents.getTitle() || url;
-      historyManager.add({ url, title });
-    });
-    contents.on('did-navigate-in-page', (event, url, isMainFrame) => {
-      if (!isMainFrame) return; // a frame moving within itself is not a visit
-      const title = contents.getTitle() || url;
-      historyManager.add({ url, title });
-    });
-    contents.on('page-title-updated', (event, title) => {
-      historyManager.setTitle(contents.getURL(), title);
-    });
+    // A private tab's session is kept in memory only, and its visits are not
+    // written anywhere either. Not even to retitle an entry made by another tab.
+    if (contents.session.isPersistent()) {
+      contents.on('did-navigate', (event, url) => {
+        const title = contents.getTitle() || url;
+        historyManager.add({ url, title });
+      });
+      contents.on('did-navigate-in-page', (event, url, isMainFrame) => {
+        if (!isMainFrame) return; // a frame moving within itself is not a visit
+        const title = contents.getTitle() || url;
+        historyManager.add({ url, title });
+      });
+      contents.on('page-title-updated', (event, title) => {
+        historyManager.setTitle(contents.getURL(), title);
+      });
+    }
 
     // Elements the filter lists hide. A user style sheet, so the page cannot override it.
     contents.on('dom-ready', () => {
@@ -1349,7 +1417,7 @@ app.on('web-contents-created', (event, contents) => {
           {
             label: 'Open Link in New Tab',
             click: () => {
-              sendToHost('open-link-new-tab', { url: params.linkURL });
+              sendToHost('open-link-new-tab', { url: params.linkURL, contentsId: contents.id });
             }
           },
           {
@@ -1540,17 +1608,21 @@ const startup = app.whenReady().then(async () => {
   // Before the first window, so a container's first page already uses its proxy
   await containerManager.applyAllProxies();
   buildMenu();
-  createWindow();
+  const first = createWindow();
+  // A link or an HTML file the system started the browser with
+  const asked = launchTargets(process.argv);
+  if (asked.length) showTargets(first, asked, { fresh: true });
   filterLists.refreshStale();
   setInterval(() => filterLists.refreshStale(), 24 * 60 * 60 * 1000).unref();
   startUpdater();
   checkAppVersions().catch(() => {});
 });
 
-// Launched again while running: leave open windows alone and add one. Waiting on
-// `startup` covers a second launch that arrives before the first has finished.
-app.on('second-instance', () => {
-  startup.then(() => openWindow());
+// Launched again while running: a link or file it names opens as a tab. Otherwise
+// leave open windows alone and add one. Waiting on `startup` covers a second launch
+// that arrives before the first has finished.
+app.on('second-instance', (_event, argv, cwd) => {
+  startup.then(() => openAsked(argv, cwd) || openWindow());
 });
 
 app.on('will-quit', async () => {

@@ -126,7 +126,10 @@ describe('Issue #36: wiring', () => {
   it('blames the provider only when a lookup through it also fails', () => {
     const handler = main.slice(main.indexOf("ipcMain.handle('dns:explain-failure'"));
     assert.match(handler, /if \(!dnsSettings\.enabled\) return null;/);
-    assert.match(handler.slice(0, handler.indexOf('\n});')), /resolveHost\('example\.com', \{ cacheUsage: 'disallowed' \}\)[\s\S]*catch \{\s*return \{ reason: unreachableMessage/);
+    assert.match(handler.slice(0, handler.indexOf('\n});')), /if \(!await ownLookupWorks\(\)\) return \{ reason: unreachableMessage/);
+    // The lookup goes to the resolver itself, not to a cached answer, and only a failure counts
+    const lookup = main.slice(main.indexOf('async function ownLookupWorks()'));
+    assert.match(lookup.slice(0, lookup.indexOf('\n}')), /resolveHost\('example\.com', \{ cacheUsage: 'disallowed' \}\)[\s\S]*return true;\s*\} catch \{\s*return false;/);
     assert.match(renderer, /if \(!dns \|\| tab\.loadError !== failure\) return;/);
   });
 });

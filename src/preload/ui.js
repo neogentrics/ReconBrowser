@@ -11,14 +11,14 @@ const INVOKE = [
   'app-link:clean-html', 'app-link:format-clip', 'app-link:get-status', 'app-link:pair-with',
   'app-link:send-clip', 'app-link:unlink', 'app-versions:check',
   'archive:delete', 'archive:get-all', 'archive:open', 'archive:save-active-tab', 'archive:search',
-  'audio-grabber:delete-clip', 'audio-grabber:download-clip', 'audio-grabber:get-detected',
+  'audio-grabber:can-preview', 'audio-grabber:delete-clip', 'audio-grabber:download-clip', 'audio-grabber:get-detected',
   'audio-grabber:get-saved-clips', 'audio-grabber:record-detected',
   'companion:append-snippet', 'companion:delete-note', 'companion:export-note-md',
   'companion:get-notes', 'companion:save-note',
   'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save',
   'containers:wipe-ephemeral',
   'default-browser:set', 'default-browser:status', 'gemini:fetch', 'get-app-info',
-  'dns:explain-failure', 'dns:get', 'dns:set-provider',
+  'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
   'history:clear', 'history:delete', 'history:get-all', 'history:get-grouped',
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
   'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
@@ -27,7 +27,8 @@ const INVOKE = [
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
   'sync:save-config', 'sync:select-folder', 'update:get-status',
-  'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain', 'vault:save',
+  'vault:copy-password', 'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain',
+  'vault:get-password', 'vault:save',
   'workspaces:create', 'workspaces:delete', 'workspaces:get-all',
   'zapper:add-rule', 'zapper:get-rules', 'zapper:remove-rule'
 ];
@@ -45,7 +46,7 @@ const RECEIVE = [
   'menu-open-history', 'menu-open-settings', 'menu-open-spotlight', 'menu-prev-tab',
   'menu-read-aloud', 'menu-reload', 'menu-set-aspect', 'menu-set-theme', 'menu-shortcuts',
   'menu-stop-reading', 'menu-toggle-reader', 'open-about-dialog', 'open-clip-dialog',
-  'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'shield-blocked-update',
+  'open-external-links', 'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'shield-blocked-update',
   'tab-reopen-container', 'tab-reopen-ephemeral', 'trigger-element-zapper', 'updater-status',
   'workspaces-changed'
 ];

@@ -55,6 +55,7 @@ class ContainerManager {
     this.containers = this.loadContainers();
     // Sessions cannot be used until the app is ready: see applyAllProxies()
     this.proxyWork = Promise.resolve();
+    this.proxied = new WeakSet(); // sessions a container's proxy has been put on
   }
 
   loadContainers() {
@@ -192,6 +193,14 @@ class ContainerManager {
     return this.proxiesApplied();
   }
 
+  /**
+   * True when this session is on a container's proxy. It stays true for tabs left
+   * open after their container is deleted, because their session keeps the proxy.
+   */
+  hasProxy(ses) {
+    return this.proxied.has(ses);
+  }
+
   /** Resolves when every proxy asked for so far is in place. */
   proxiesApplied() {
     return this.proxyWork;
@@ -215,6 +224,8 @@ class ContainerManager {
     const rules = (proxyRules || '').trim();
     try {
       const ses = session.fromPartition(partitionKey);
+      if (rules) this.proxied.add(ses);
+      else this.proxied.delete(ses);
       if (!rules) {
         // Not { proxyRules: '' }, which means "connect directly" and skips the system proxy
         await ses.setProxy({ mode: 'system' });

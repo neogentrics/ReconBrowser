@@ -514,7 +514,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       ipcRenderer.invoke('history:set-clear-on-quit', val);
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
-      ipcRenderer.invoke('gemini:fetch', { url: gUrl }).then(res => {
+      ipcRenderer.invoke('gemini:fetch', { url: gUrl, contentsId: webviewEl.getWebContentsId() }).then(res => {
         replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse(${JSON.stringify(res)});`);
       }).catch(err => {
         replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse({ error: ${JSON.stringify(err.message)}, status: 50, url: ${JSON.stringify(gUrl)} });`);
@@ -525,7 +525,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         if (targetUrl.startsWith('gemini://')) {
           navigate(webviewEl, getGeminiViewerURL(targetUrl));
         } else if (hasScheme(targetUrl, ['http:', 'https:'])) {
-          createTab(targetUrl, true);
+          openLinkLike(tabData, targetUrl);
         }
       }
     }
@@ -1001,6 +1001,7 @@ function closeSettingsModal() {
 }
 
 function switchSettingsTab(tabId) {
+  maskAllPasswords();
   if (tabId === 'applink') checkAppVersions();
   const navBtns = document.querySelectorAll('.settings-nav-btn');
   const panels = document.querySelectorAll('.settings-panel');
@@ -1048,6 +1049,7 @@ settingsNavBtns.forEach(btn => {
 });
 
 if (settingsModal) {
+  settingsModal.addEventListener('close', () => maskAllPasswords()); // however it was closed
   settingsModal.addEventListener('click', (e) => {
     if (e.target === settingsModal) {
       closeSettingsModal();
@@ -1505,11 +1507,12 @@ if (toggleDoh) {
 
 // The provider is held by the main process, so every window shows the same one
 let dnsState = null;
-// Pages that say whether lookups reach a provider. Google has none.
+// The providers' own pages that say whether lookups reach them. Google has none.
 const DOH_CHECK_PAGES = {
   cloudflare: { name: 'Cloudflare', url: 'https://one.one.one.one/help' },
   quad9: { name: 'Quad9', url: 'https://on.quad9.net/' }
 };
+const dohTestResult = document.getElementById('doh-test-result');
 const selectDohProvider = document.getElementById('select-doh-provider');
 
 function dohMessage(enabled) {
@@ -1521,12 +1524,34 @@ function showDnsState(state) {
   dnsState = state;
   selectDohProvider.value = state.provider;
   document.getElementById('doh-provider-note').textContent = state.description;
-  if (btnVerifyDoh) {
-    const check = DOH_CHECK_PAGES[state.main];
-    btnVerifyDoh.disabled = !check;
-    btnVerifyDoh.textContent = check ? `🔍 Test DoH Status (${check.name})...` : '🔍 Test DoH Status';
-    btnVerifyDoh.title = check ? '' : 'Google has no status page';
+  if (btnVerifyDoh) btnVerifyDoh.textContent = `🔍 Test DoH (${state.label})`;
+  // A result belongs to the choice it was made for
+  if (dohTestResult.dataset.provider !== state.provider) dohTestResult.hidden = true;
+}
+
+function showDohTest({ provider, lines }) {
+  const parts = lines.map(text => {
+    const line = document.createElement('div');
+    line.textContent = text;
+    return line;
+  });
+  // The providers' status pages are still one click away
+  for (const id of provider.split('-')) {
+    const page = DOH_CHECK_PAGES[id];
+    if (!page) continue;
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn-subtle doh-status-page';
+    open.textContent = `Open ${page.name}’s status page`;
+    open.addEventListener('click', () => {
+      createTab(page.url, true);
+      closeSettingsModal();
+    });
+    parts.push(open);
   }
+  dohTestResult.replaceChildren(...parts);
+  dohTestResult.dataset.provider = provider;
+  dohTestResult.hidden = false;
 }
 
 ipcRenderer.invoke('dns:get').then(showDnsState);
@@ -1537,11 +1562,19 @@ selectDohProvider.addEventListener('change', async (e) => {
 });
 
 if (btnVerifyDoh) {
-  btnVerifyDoh.addEventListener('click', () => {
-    const check = DOH_CHECK_PAGES[dnsState?.main];
-    if (!check) return;
-    createTab(check.url, true);
-    closeSettingsModal();
+  btnVerifyDoh.addEventListener('click', async () => {
+    btnVerifyDoh.disabled = true;
+    dohTestResult.textContent = 'Testing…';
+    dohTestResult.dataset.provider = dnsState?.provider || '';
+    dohTestResult.hidden = false;
+    try {
+      const outcome = await ipcRenderer.invoke('dns:test');
+      if (outcome.provider === dnsState?.provider) showDohTest(outcome);
+    } catch {
+      dohTestResult.textContent = 'The test could not be run.';
+    } finally {
+      btnVerifyDoh.disabled = false;
+    }
   });
 }
 
@@ -2498,7 +2531,36 @@ function loadBookmarks() {
   return [];
 }
 
+function loadFolders() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folders'));
+}
+
+function saveFolders(names) {
+  try {
+    localStorage.setItem('recon_bookmark_folders', JSON.stringify(names));
+  } catch (err) {}
+}
+
+const allFolders = () => bookmarkFolders.folderNames(loadFolders(), loadBookmarks());
+
+/** Adds an empty folder. No bookmark is touched. */
+function createFolder(typed) {
+  const { name, problem } = bookmarkFolders.newFolderName(typed, allFolders());
+  if (problem) {
+    showToast(problem);
+    return null;
+  }
+  saveFolders([...bookmarkFolders.keepFolders(loadFolders(), loadBookmarks()), name]);
+  renderBookmarks();
+  showToast(`📁 Created folder: ${name}`);
+  return name;
+}
+
 function saveBookmarks(bms) {
+  // A folder stays when its last bookmark is deleted or moved out of it
+  const saved = loadFolders();
+  const folders = bookmarkFolders.keepFolders(saved, loadBookmarks(), bms);
+  if (folders.length !== saved.length) saveFolders(folders);
   try {
     localStorage.setItem('recon_bookmarks', JSON.stringify(bms));
   } catch (err) {}
@@ -2543,7 +2605,7 @@ function renderBookmarks() {
   // Populate folder select filter
   if (selectBookmarkFolder) {
     const currentFolder = selectBookmarkFolder.value || 'all';
-    const folders = Array.from(new Set(bms.map(b => b.folder || 'Favorites'))).sort();
+    const folders = bookmarkFolders.folderNames(loadFolders(), bms);
     selectBookmarkFolder.innerHTML = `<option value="all">All Folders</option>` +
       folders.map(f => `<option value="${escapeHtml(f)}" ${currentFolder === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`).join('');
   }
@@ -2568,7 +2630,8 @@ function renderBookmarks() {
   // 1. Render Dropdown List
   if (bookmarksList) {
     if (filtered.length === 0) {
-      bookmarksList.innerHTML = `<div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">No bookmarks in this view. Press + or Ctrl+D to bookmark.</div>`;
+      const nothing = folderFilter === 'all' ? 'No bookmarks in this view.' : 'This folder is empty.';
+      bookmarksList.innerHTML = `<div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">${nothing} Press + or Ctrl+D to bookmark.</div>`;
     } else {
       let lastFolder = null;
       let html = '';
@@ -2654,16 +2717,12 @@ if (selectBookmarkSort) selectBookmarkSort.addEventListener('change', renderBook
 if (selectBookmarkFolder) selectBookmarkFolder.addEventListener('change', renderBookmarks);
 if (btnNewBookmarkFolder) {
   btnNewBookmarkFolder.addEventListener('click', async () => {
-    // The page to save is the one showing when the button was pressed
-    const activeTab = tabs.get(activeTabId);
-    if (!activeTab) return;
-    const { url, title } = activeTab;
-    const fName = await askForText(inputDlg, {
+    const typed = await askForText(inputDlg, {
       title: 'New bookmark folder',
-      label: 'Folder name. The current page is saved in it.',
+      label: 'Folder name',
       confirmLabel: 'Create folder'
     });
-    if (fName) addBookmark(url, title, fName);
+    if (typed) createFolder(typed);
   });
 }
 if (settingsToggleBookmarksBar) {
@@ -2718,10 +2777,28 @@ ipcRenderer.on('bookmark-link', (event, { url, title }) => {
   }
 });
 
-ipcRenderer.on('open-link-new-tab', (event, { url }) => {
-  if (url) {
-    createTab(url, true);
+/** A tab like the one a link was on: same container, so the same proxy; private stays private. */
+function openLinkLike(tab, url) {
+  return createTab(url, true, tab.containerId, tab.isEphemeral);
+}
+
+ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
+  if (!url) return;
+  if (contentsId === undefined) {
+    createTab(url, true); // a link in the browser window itself
+    return;
   }
+  const from = tabByWebContentsId(contentsId);
+  if (from) openLinkLike(from, url);
+});
+
+// Links and files the system asked the browser to open
+ipcRenderer.on('open-external-links', (_event, { urls, replaceStartTab }) => {
+  // A window opened only for these doesn't also need its untouched start tab
+  const [first] = tabs.values();
+  const spare = replaceStartTab && tabs.size === 1 && first.url.includes('startpage.html') ? first : null;
+  for (const url of urls) createTab(url, true);
+  if (spare && urls.length) closeTab(spare.id);
 });
 
 ipcRenderer.on('open-link-ephemeral', (event, { url }) => {
@@ -2993,6 +3070,19 @@ if (btnGeneratorCopy) {
   });
 }
 
+const MASKED_PASSWORD = '••••••••••••';
+
+function maskPassword(passSpan) {
+  passSpan.textContent = MASKED_PASSWORD;
+  const button = passSpan.closest('.vault-login-row')?.querySelector('.btn-reveal-pass');
+  if (button) button.textContent = '👁️';
+}
+
+/** Takes every shown password back out of the page. */
+function maskAllPasswords() {
+  document.querySelectorAll('.vault-pass-masked').forEach(maskPassword);
+}
+
 async function loadAndRenderVault(query = '') {
   if (!vaultLoginsContainer) return;
   try {
@@ -3034,11 +3124,11 @@ async function loadAndRenderVault(query = '') {
         <div class="vault-login-row">
           <div class="vault-login-field-val">
             <span style="color: var(--text-muted); width: 65px;">Password:</span>
-            <span class="vault-pass-masked" data-pass="${escapeHtml(item.password)}">••••••••••••</span>
+            <span class="vault-pass-masked">${MASKED_PASSWORD}</span>
           </div>
           <div style="display: flex; gap: 4px;">
-            <button class="vault-action-btn btn-reveal-pass" title="Reveal/Mask password">👁️</button>
-            <button class="vault-action-btn btn-copy-pass" data-pass="${escapeHtml(item.password)}" title="Copy password">📋 Copy</button>
+            <button class="vault-action-btn btn-reveal-pass" data-id="${item.id}" title="Reveal/Mask password">👁️</button>
+            <button class="vault-action-btn btn-copy-pass" data-id="${item.id}" title="Copy password">📋 Copy</button>
           </div>
         </div>
         ${item.notes ? `<div style="font-size: 11px; color: var(--text-muted); font-style: italic; padding: 2px 4px;">Note: ${escapeHtml(item.notes)}</div>` : ''}
@@ -3054,25 +3144,25 @@ async function loadAndRenderVault(query = '') {
     });
 
     vaultLoginsContainer.querySelectorAll('.btn-copy-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        ipcRenderer.send('copy-to-clipboard', btn.getAttribute('data-pass') || '');
-        showToast('Password copied to clipboard');
+      btn.addEventListener('click', async () => {
+        // Copied by the main process: the password does not come to the window
+        const copied = await ipcRenderer.invoke('vault:copy-password', btn.getAttribute('data-id'));
+        showToast(copied ? 'Password copied to clipboard' : 'That login is no longer in the vault');
       });
     });
 
     vaultLoginsContainer.querySelectorAll('.btn-reveal-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.vault-login-row');
-        const passSpan = row?.querySelector('.vault-pass-masked');
+      btn.addEventListener('click', async () => {
+        const passSpan = btn.closest('.vault-login-row')?.querySelector('.vault-pass-masked');
         if (!passSpan) return;
-        const realPass = passSpan.getAttribute('data-pass') || '';
-        if (passSpan.textContent === '••••••••••••') {
-          passSpan.textContent = realPass;
-          btn.textContent = '🙈';
-        } else {
-          passSpan.textContent = '••••••••••••';
-          btn.textContent = '👁️';
+        if (passSpan.textContent !== MASKED_PASSWORD) {
+          maskPassword(passSpan);
+          return;
         }
+        const password = await ipcRenderer.invoke('vault:get-password', btn.getAttribute('data-id'));
+        if (password === null) return;
+        passSpan.textContent = password;
+        btn.textContent = '🙈';
       });
     });
 
@@ -3118,7 +3208,7 @@ function openAddLoginModal(editItem = null) {
     if (vaultFormId) vaultFormId.value = editItem.id || '';
     if (vaultFormDomain) vaultFormDomain.value = editItem.domain || '';
     if (vaultFormUsername) vaultFormUsername.value = editItem.username || '';
-    if (vaultFormPassword) vaultFormPassword.value = editItem.password || '';
+    if (vaultFormPassword) vaultFormPassword.value = '';
     if (vaultFormNotes) vaultFormNotes.value = editItem.notes || '';
   } else {
     if (vaultModalTitle) vaultModalTitle.textContent = 'Save Login Credential';
@@ -3134,7 +3224,22 @@ function openAddLoginModal(editItem = null) {
     if (vaultFormNotes) vaultFormNotes.value = '';
   }
   modalAddLogin.showModal();
+  // The one password being edited, put in the form until it is closed
+  if (editItem) {
+    ipcRenderer.invoke('vault:get-password', editItem.id).then(password => {
+      if (modalAddLogin.open && vaultFormId?.value === editItem.id && vaultFormPassword && !vaultFormPassword.value) {
+        vaultFormPassword.value = password || '';
+      }
+    });
+  }
 }
+
+modalAddLogin?.addEventListener('close', () => {
+  if (!vaultFormPassword) return;
+  vaultFormPassword.value = '';
+  vaultFormPassword.type = 'password';
+  if (btnVaultFormTogglePass) btnVaultFormTogglePass.textContent = '👁️';
+});
 
 if (btnVaultAddLogin) btnVaultAddLogin.addEventListener('click', () => openAddLoginModal());
 if (btnVaultQuickAdd) {
@@ -3229,22 +3334,45 @@ async function renderVaultDropdown() {
           <strong style="color: var(--text-main); display: block;">${escapeHtml(cred.username)}</strong>
           <span style="font-size: 10.5px; color: var(--text-muted);">••••••••</span>
         </div>
-        <button class="vault-autofill-btn" data-user="${escapeHtml(cred.username)}" data-pass="${escapeHtml(cred.password)}">Autofill</button>
+        <button class="vault-autofill-btn" data-id="${escapeHtml(cred.id)}" data-user="${escapeHtml(cred.username)}">Autofill</button>
       </div>
     `).join('');
 
     vaultDropdownLoginsList.querySelectorAll('.vault-autofill-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const u = btn.getAttribute('data-user') || '';
-        const p = btn.getAttribute('data-pass') || '';
-        injectAutofillCredentials(u, p);
+        autofillLogin(btn.getAttribute('data-id'), btn.getAttribute('data-user') || '', domain);
         vaultDropdown.style.display = 'none';
       });
     });
   } catch (err) {
     console.error('[Recon Vault] Error rendering dropdown:', err);
   }
+}
+
+/** The hostname showing in a tab, or ''. */
+function tabHost(tab) {
+  try {
+    return new URL(webviewAddress(tab.webviewEl) || tab.url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** Fetches the chosen password and puts it in the page it was offered for. */
+async function autofillLogin(id, username, offeredFor) {
+  const tab = tabs.get(activeTabId);
+  const password = await ipcRenderer.invoke('vault:get-password', id);
+  if (password === null) {
+    showToast('That login is no longer in the vault');
+    return;
+  }
+  // Not if the tab changed, or its page moved to another site, since the list was drawn
+  if (!tab || tab.id !== activeTabId || !tab.webviewEl || tabHost(tab) !== offeredFor) {
+    showToast('The page changed, so nothing was filled in');
+    return;
+  }
+  injectAutofillCredentials(username, password);
 }
 
 function injectAutofillCredentials(username, password) {
@@ -3315,7 +3443,7 @@ if (btnVaultQuickGenerate) {
   btnVaultQuickGenerate.addEventListener('click', async () => {
     const pw = await ipcRenderer.invoke('vault:generate-password', { length: 18 });
     ipcRenderer.send('copy-to-clipboard', pw);
-    showToast(`⚡ Generated & copied password: ${pw.slice(0, 4)}••••`);
+    showToast('⚡ Generated a password and copied it');
   });
 }
 
@@ -3477,7 +3605,7 @@ async function executeFolderSyncNow() {
   try {
     const localData = {
       bookmarks: loadBookmarks(),
-      vault: await ipcRenderer.invoke('vault:get-all'),
+      bookmarkFolders: loadFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -3516,6 +3644,14 @@ function applySyncedData(data = {}) {
     }
     if (added) {
       saveBookmarks(mine);
+      renderBookmarks();
+    }
+  }
+  if (Array.isArray(data.bookmarkFolders)) {
+    const saved = loadFolders();
+    const folders = [...new Set([...saved, ...data.bookmarkFolders.filter(f => typeof f === 'string' && f)])];
+    if (folders.length !== saved.length) {
+      saveFolders(folders);
       renderBookmarks();
     }
   }
@@ -3624,7 +3760,7 @@ async function createSystemBackup() {
   try {
     const localData = {
       bookmarks: loadBookmarks(),
-      vault: await ipcRenderer.invoke('vault:get-all'),
+      bookmarkFolders: loadFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -4574,17 +4710,20 @@ async function refreshAudioDetection() {
   if (audioGrabberDomainBadge) audioGrabberDomainBadge.textContent = domain;
 
   let detected = [];
+  let canPreview = false;
   if (wcId) {
     detected = await ipcRenderer.invoke('audio-grabber:get-detected', wcId) || [];
+    canPreview = await ipcRenderer.invoke('audio-grabber:can-preview', wcId);
   }
 
   if (audioCountDetected) audioCountDetected.textContent = String(detected.length);
   if (railMediaCountBadge) railMediaCountBadge.textContent = `${detected.length} streams`;
 
-  renderDetectedAudioStreams(detected);
+  renderDetectedAudioStreams(detected, { contentsId: wcId, canPreview });
 }
 
-function renderDetectedAudioStreams(streams) {
+/** `from` is the tab the list was found in: Save downloads through that tab, whichever is showing. */
+function renderDetectedAudioStreams(streams, from = { contentsId: null, canPreview: false }) {
   const html = (!streams || streams.length === 0)
     ? `<div style="text-align: center; color: var(--text-muted); padding: 18px; font-size: 11.5px;">No audio streams detected yet on this page. Click <strong>🔍 Scan Page</strong> or play audio.</div>`
     : streams.map(s => `
@@ -4595,7 +4734,9 @@ function renderDetectedAudioStreams(streams) {
         </div>
         <div class="audio-stream-url" title="${escapeHtml(s.url)}">${escapeHtml(s.url)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>
+          ${from.canPreview
+            ? `<audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>`
+            : '<small class="audio-no-preview" title="A preview would play outside this tab’s proxy or private session">No preview for this tab</small>'}
           <button class="btn-primary btn-save-audio" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.title)}" style="font-size: 10.5px; padding: 3px 8px;">📥 Save to Audio Studio</button>
         </div>
       </div>
@@ -4608,10 +4749,11 @@ function renderDetectedAudioStreams(streams) {
     btn.addEventListener('click', async () => {
       const url = btn.getAttribute('data-url');
       const title = btn.getAttribute('data-title');
-      const tab = tabs.get(activeTabId);
+      const tab = tabByWebContentsId(from.contentsId);
       showToast('📥 Downloading audio clip for RT Audio Studio...');
       try {
         const res = await ipcRenderer.invoke('audio-grabber:download-clip', {
+          contentsId: from.contentsId,
           url,
           title: title || 'Audio Sample',
           pageUrl: tab ? tab.url : '',
@@ -6022,6 +6164,7 @@ const sharedSettingAppliers = {
   ...Object.fromEntries(Object.entries(PRIVACY_SWITCHES).map(([key, switches]) =>
     [key, (value) => switches.forEach(el => { el.checked = value !== 'false'; })])),
   recon_bookmarks: () => renderBookmarks(),
+  recon_bookmark_folders: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),
   recon_show_navbar_apps: (value) => {

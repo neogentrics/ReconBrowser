@@ -29,3 +29,55 @@ jobs:
       - name: Validate Configurations
         run: |
           python -c "import json; json.load(open('config/shields-config.json')); json.load(open('config/search-engines.json'))"
+
+  packaged:
+    name: Packaged app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      # No signing certificate: nothing here is signed or published
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Node tests
+        if: runner.os == 'Linux'
+        run: node --test tests/*.mjs
+      - name: Node tests for startup, privacy and hardening
+        if: runner.os != 'Linux'
+        shell: bash
+        run: node --test tests/test_issue5[4-8]_*.mjs tests/test_issue6[01]_*.mjs
+      - name: Build the unpacked app
+        run: npx electron-builder --dir --publish never
+      - name: Fuses
+        run: node tests/packaged/fuses.mjs
+      - name: Start the packaged app (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: xvfb-run -a node tests/packaged/launch.mjs
+      - name: Start the packaged app
+        if: runner.os != 'Linux'
+        timeout-minutes: 12
+        run: node tests/packaged/launch.mjs
+      - name: Build the Windows installer
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Installer, installed for one user
+        if: runner.os == 'Windows'
+        run: node tests/packaged/windows-installer.mjs
+        env:
+          RB_ALLOW_INSTALL: '1'
+      - name: Installer, installed for all users
+        if: runner.os == 'Windows'
+        run: node tests/packaged/windows-installer.mjs --all-users
+        env:
+          RB_ALLOW_INSTALL: '1'

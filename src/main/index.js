@@ -19,6 +19,7 @@ const { HistoryManager } = require('./history');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
 const { ShieldsManager } = require('./shields2');
+const { FilterSubscriptions } = require('./filter-subscriptions');
 const { CompanionRailManager } = require('./companion-rail');
 const { AudioGrabberManager } = require('./audio-grabber');
 const { ContainerManager } = require('./containers');
@@ -38,7 +39,7 @@ const { exportBookmarksToHtml, parseBookmarksHtml, exportVaultToCsv, parseVaultC
 const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
-const { createShieldsGuard, parseFilterList } = require('./shields-guard');
+const { createShieldsGuard, parseFilterList, isPaused } = require('./shields-guard');
 const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
@@ -61,6 +62,11 @@ const historyManager = new HistoryManager({
 const syncManager = new SyncManager();
 const archiveManager = new ArchiveManager();
 const shieldsManager = new ShieldsManager();
+// Downloaded filter lists. Off until the user turns one on.
+const filterLists = new FilterSubscriptions({
+  dir: app.getPath('userData'),
+  fetch: (address, options) => require('electron').net.fetch(address, options) // usable after 'ready'
+});
 const companionRailManager = new CompanionRailManager();
 const audioGrabberManager = new AudioGrabberManager();
 const containerManager = new ContainerManager();
@@ -90,7 +96,7 @@ function protectSession(ses) {
   shieldsGuard.attach(ses);
   if (!protectedSessions.has(ses)) {
     protectedSessions.add(ses);
-    ses.setPreloads([...ses.getPreloads(), fingerprintPreload]);
+    ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
   }
 }
 
@@ -140,6 +146,7 @@ app.on('web-contents-created', (_event, contents) => {
 const shieldsGuard = createShieldsGuard({
   rules: trackerRules,
   isDomainBlocked: (host) => shieldsManager.isDomainBlocked(host),
+  isListed: (request) => filterLists.engine.blocks(request),
   isEnabled: () => shieldsEnabled,
   pausedHosts,
   pageUrlOf: (id) => {
@@ -787,6 +794,7 @@ ipcMain.handle('vault:is-available', () => vault.isAvailable());
 // Browsing History IPC Handlers (v1.4.0)
 // ==========================================================================
 let historyClearOnQuit = false;
+ipcMain.handle('history:get-all', () => historyManager.getAll());
 ipcMain.handle('history:get-grouped', (event, query) => historyManager.getGroupedByDay(query));
 ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));
@@ -834,9 +842,24 @@ ipcMain.handle('sync:select-folder', async (event) => {
   return null;
 });
 
+// Logins and history from a backup or another device are added here. Bookmarks
+// and settings live in the window, so only those are handed back to it.
+function takeIn(data = {}) {
+  const logins = vault.mergeIn(data.vault);
+  const visits = historyManager.merge(data.history);
+  return {
+    added: { logins: logins.added, history: visits.added },
+    updatedLogins: logins.updated,
+    forWindow: { bookmarks: data.bookmarks, settings: data.settings }
+  };
+}
+
 ipcMain.handle('sync:execute-now', async (event, { passphrase, localData }) => {
   try {
-    return syncManager.executeFolderSync(passphrase, localData);
+    if (syncManager.chosenCategories().vault) vault.assertReadable();
+    const result = syncManager.executeFolderSync(passphrase, localData);
+    const { forWindow, ...counts } = takeIn(result.mergedData);
+    return { ...result, ...counts, mergedData: forWindow };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -844,6 +867,7 @@ ipcMain.handle('sync:execute-now', async (event, { passphrase, localData }) => {
 
 ipcMain.handle('sync:create-backup', async (event, { passphrase, data }) => {
   try {
+    vault.assertReadable(); // not a "complete" backup without the logins
     const today = new Date().toISOString().slice(0, 10);
     const res = await dialog.showSaveDialog(dialogParent(event), {
       title: 'Save Encrypted Recon Browser Backup',
@@ -866,8 +890,8 @@ ipcMain.handle('sync:restore-backup', async (event, { passphrase }) => {
       properties: ['openFile']
     });
     if (res.canceled || res.filePaths.length === 0) return { canceled: true };
-    const data = syncManager.restoreBackup(res.filePaths[0], passphrase);
-    return { success: true, data };
+    const { forWindow, ...counts } = takeIn(syncManager.restoreBackup(res.filePaths[0], passphrase));
+    return { success: true, ...counts, data: forWindow };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -973,8 +997,8 @@ ipcMain.handle('archive:delete', (event, id) => archiveManager.delete(id));
 // ==========================================================================
 // Shields 2.0 & Live Network Inspector IPC (v1.5.0)
 // ==========================================================================
-ipcMain.handle('shields:get-subscriptions', () => shieldsManager.getSubscriptions());
-ipcMain.handle('shields:save-subscriptions', (event, subs) => shieldsManager.saveSubscriptions(subs));
+ipcMain.handle('shields:get-subscriptions', () => filterLists.state());
+ipcMain.handle('shields:save-subscriptions', (event, choices) => filterLists.save(choices));
 ipcMain.handle('network-inspector:get-logs', (event, tabId) => shieldsManager.getTabLogs(tabId));
 ipcMain.handle('network-inspector:clear-logs', (event, tabId) => {
   shieldsManager.clearTabLogs(tabId);
@@ -1028,7 +1052,11 @@ ipcMain.handle('audio-grabber:delete-clip', (event, id) => audioGrabberManager.d
 // ==========================================================================
 ipcMain.handle('containers:get-all', () => containerManager.getAll());
 ipcMain.handle('containers:get', (event, id) => containerManager.getContainer(id));
-ipcMain.handle('containers:save', (event, data) => containerManager.saveContainer(data));
+ipcMain.handle('containers:save', async (event, data) => {
+  const saved = containerManager.saveContainer(data);
+  await containerManager.proxiesApplied(); // before the window opens a tab with it
+  return saved;
+});
 ipcMain.handle('containers:delete', (event, id) => containerManager.deleteContainer(id));
 ipcMain.handle('containers:clear-data', (event, id) => containerManager.clearContainerData(id));
 ipcMain.handle('containers:wipe-ephemeral', (event, key) => containerManager.wipeEphemeralPartition(key));
@@ -1286,6 +1314,16 @@ app.on('web-contents-created', (event, contents) => {
       historyManager.setTitle(contents.getURL(), title);
     });
 
+    // Elements the filter lists hide. A user style sheet, so the page cannot override it.
+    contents.on('dom-ready', () => {
+      try {
+        const u = new URL(contents.getURL());
+        if (!/^https?:$/.test(u.protocol) || !shieldsEnabled || isPaused(pausedHosts, [u.hostname])) return;
+        const css = filterLists.engine.cssFor(u.hostname);
+        if (css) contents.insertCSS(css, { cssOrigin: 'user' }).catch(() => {});
+      } catch {}
+    });
+
     contents.on('did-finish-load', () => {
       try {
         const u = contents.getURL();
@@ -1496,9 +1534,15 @@ const startup = app.whenReady().then(async () => {
   }
   applyDohConfig();
   await initAppLink();
+  // Saved copies of the lists that are on, so the first page is already filtered
+  filterLists.loadSaved();
   setupDefaultSession();
+  // Before the first window, so a container's first page already uses its proxy
+  await containerManager.applyAllProxies();
   buildMenu();
   createWindow();
+  filterLists.refreshStale();
+  setInterval(() => filterLists.refreshStale(), 24 * 60 * 60 * 1000).unref();
   startUpdater();
   checkAppVersions().catch(() => {});
 });

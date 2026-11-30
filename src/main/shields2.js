@@ -20,69 +20,11 @@ class ShieldsManager {
     if (!fs.existsSync(baseDir)) {
       try { fs.mkdirSync(baseDir, { recursive: true }); } catch {}
     }
-    this.subscriptionsPath = path.join(baseDir, 'recon_filter_subscriptions.json');
     this.zapperPath = path.join(baseDir, 'recon_zapper_rules.json');
     this.customBlockedDomains = new Set();
     this.tabNetworkLogs = new Map(); // tabId -> array of requests
-    this.subscriptions = this.loadSubscriptions();
     this.zapperRules = this.loadZapperRules();
     this.compileFilterRules();
-  }
-
-  loadSubscriptions() {
-    const defaults = [
-      {
-        id: 'sub_default_trackers',
-        name: 'Recon Built-in Suffix Tracker Shield',
-        url: '',
-        enabled: true,
-        isBuiltin: true,
-        count: 50
-      },
-      {
-        id: 'sub_easyprivacy',
-        name: 'EasyPrivacy High-Impact Trackers',
-        url: 'https://v.firebog.net/hosts/Easyprivacy.txt',
-        enabled: true,
-        isBuiltin: true,
-        count: 120
-      },
-      {
-        id: 'sub_fanboy_annoyance',
-        name: "Fanboy's Annoyance & Cookie Notice Filter",
-        url: 'https://secure.fanboy.co.nz/fanboy-annoyance.txt',
-        enabled: false,
-        isBuiltin: true,
-        count: 0
-      }
-    ];
-
-    if (!fs.existsSync(this.subscriptionsPath)) {
-      return defaults;
-    }
-
-    try {
-      const data = fs.readFileSync(this.subscriptionsPath, 'utf8');
-      return JSON.parse(data || '[]');
-    } catch {
-      return defaults;
-    }
-  }
-
-  saveSubscriptions(items) {
-    this.subscriptions = items;
-    try {
-      fs.writeFileSync(this.subscriptionsPath, JSON.stringify(items, null, 2), 'utf8');
-      this.compileFilterRules();
-      return true;
-    } catch (err) {
-      console.error('[Recon Shields] Failed to save subscriptions:', err);
-      return false;
-    }
-  }
-
-  getSubscriptions() {
-    return this.subscriptions;
   }
 
   compileFilterRules() {

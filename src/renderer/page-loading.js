@@ -26,6 +26,7 @@
     if (code === -7 || code === -118) return 'The site took too long to answer.';
     if (code <= -200 && code > -300) return 'The site’s security certificate could not be trusted.';
     if (code === -130 || code === -111 || code === -120) return 'The proxy for this tab could not be reached.';
+    if (code === -336) return 'The proxy set for this tab can’t be used. Check it in Settings → Containers & Proxies.';
     if (code === -6) return 'The file could not be found.';
     return 'The page could not be loaded.';
   }

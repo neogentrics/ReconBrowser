@@ -60,6 +60,8 @@ When it starts, and when you open the App Link panel in Settings, Recon Browser 
 
 **If no chosen provider can be reached, pages don't load,** and the browser says why. It does not fall back to unencrypted DNS. The providers are contacted by IP address, so the browser never needs your system's DNS to find them. If you turn the DNS-over-HTTPS switch off, your system's own DNS is used instead (often your provider's or router's).
 
+**Filter lists.** Shields always use the list built into the app. EasyPrivacy, Fanboy's Annoyance List and lists you add yourself are off until you turn them on in Settings. A list that is on is downloaded from its publisher (`v.firebog.net`, `secure.fanboy.co.nz`, or your address) and again every few days, with no cookies. Domain rules, most Adblock-style rules that start with `||` and plain element-hiding rules are used; other kinds of rule are skipped.
+
 An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 
 ---
@@ -140,7 +142,8 @@ An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 - **Per-Container SOCKS5 / Tor Proxy Routing**:
   - Independent proxy configuration per container persona routed directly through Electron's partition session network stack.
   - 1-click **Tor SOCKS5 Preset** (`socks5://127.0.0.1:9050`) for onion darknet routing in dedicated containers without leaking traffic from your other normal tabs.
-  - Supports SOCKS5, HTTP, and HTTPS proxies with custom authentication endpoints.
+  - Supports SOCKS5, HTTP, and HTTPS proxies. Proxies that need a username and password aren't supported yet.
+  - If a container's proxy is down or its setting can't be used, its pages don't load. They are not sent directly instead.
 - **Container UI, Omnibar Badge & Switching Suite**:
   - **Omnibar Container Persona Pill**: interactive container badge in the address bar displaying active persona and privacy mode.
   - **Quick Container Switcher Dropdown**: switch current active tab into another container persona, open fresh container tabs, or launch disposable ephemeral tabs with a single click.
@@ -290,7 +293,7 @@ What is released, what is in progress and what is planned is in [ROADMAP.md](ROA
 git clone https://github.com/neogentrics/ReconBrowser.git
 cd ReconBrowser
 
-# Install dependencies and launch local build
+# Install dependencies and launch local build (needs Node.js 22.12 or newer)
 npm install
 npm start
 

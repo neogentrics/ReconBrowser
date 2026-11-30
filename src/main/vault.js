@@ -9,6 +9,15 @@ class PasswordVault {
   constructor() {
     this.vaultPath = path.join(app.getPath('userData'), 'recon_vault.enc');
     this.memoryCache = null;
+    this.loadFailed = false;
+  }
+
+  /** Throws when the saved vault exists but cannot be read. */
+  assertReadable() {
+    this.load();
+    if (this.loadFailed) {
+      throw new Error('The password vault on this computer could not be read, so it was left as it is.');
+    }
   }
 
   isAvailable() {
@@ -47,6 +56,7 @@ class PasswordVault {
     } catch (err) {
       console.error('[Recon Vault] Error reading vault file, starting fresh cache:', err);
       this.memoryCache = [];
+      this.loadFailed = true;
     }
 
     return this.memoryCache;
@@ -95,6 +105,34 @@ class PasswordVault {
       const itemHost = item.domain.toLowerCase().trim().replace(/^www\./, '');
       return cleanHost === itemHost || cleanHost.endsWith('.' + itemHost) || itemHost.endsWith('.' + cleanHost);
     });
+  }
+
+  /**
+   * Adds logins from a backup or another device. Nothing is removed. Where both
+   * have the same site and user name, the one changed more recently is kept.
+   */
+  mergeIn(logins) {
+    this.assertReadable();
+    const key = (l) => `${String(l.domain).toLowerCase().trim().replace(/^www\./, '')}\n${String(l.username).toLowerCase().trim()}`;
+    const all = this.load().map(l => ({ ...l }));
+    const index = new Map(all.map((l, i) => [key(l), i]));
+    let added = 0;
+    let updated = 0;
+    for (const login of Array.isArray(logins) ? logins : []) {
+      if (!login || !login.domain || !login.username || !login.password) continue;
+      const at = index.get(key(login));
+      if (at === undefined) {
+        const taken = all.some(l => l.id === login.id);
+        index.set(key(login), all.length);
+        all.push({ ...login, id: !login.id || taken ? `vault_${Date.now()}_${crypto.randomBytes(3).toString('hex')}` : login.id });
+        added++;
+      } else if ((login.updatedAt || 0) > (all[at].updatedAt || 0)) {
+        all[at] = { ...all[at], password: login.password, notes: login.notes ?? all[at].notes, updatedAt: login.updatedAt };
+        updated++;
+      }
+    }
+    if ((added || updated) && !this.save(all)) throw new Error('The password vault could not be saved.');
+    return { added, updated };
   }
 
   addOrUpdate({ domain, username, password, notes = '' }) {

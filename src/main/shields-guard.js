@@ -54,6 +54,7 @@ function isPaused(pausedHosts, hosts) {
  * @param {object} options
  * @param {{domain: string, path: string}[]} options.rules  from parseFilterList
  * @param {(host: string) => boolean} [options.isDomainBlocked]  the extra Shields 2.0 list
+ * @param {(request: object) => boolean} [options.isListed]  the downloaded filter lists
  * @param {() => boolean} options.isEnabled  the global switch
  * @param {Set<string>} options.pausedHosts  sites the user paused
  * @param {(webContentsId: number) => string} [options.pageUrlOf]  the page a tab is showing
@@ -61,6 +62,7 @@ function isPaused(pausedHosts, hosts) {
 function createShieldsGuard({
   rules,
   isDomainBlocked = () => false,
+  isListed = () => false,
   isEnabled,
   pausedHosts,
   pageUrlOf = () => '',
@@ -72,14 +74,15 @@ function createShieldsGuard({
   const attached = new WeakSet();
 
   /** Why a request should be blocked, or null to let it through. */
-  function blockReason(url, pageHost) {
+  function blockReason(url, pageHost, resourceType) {
     const host = url.hostname.toLowerCase();
     const rule = rules.find(r => isWithin(host, r.domain) && url.pathname.startsWith(r.path));
     if (rule) {
       // A site you are on may load its own files
       return isWithin(pageHost, rule.domain) ? null : 'Suffix Tracker Filter';
     }
-    return isDomainBlocked(host) && !isWithin(pageHost, host) ? 'Shields 2.0 Subscription' : null;
+    if (isDomainBlocked(host) && !isWithin(pageHost, host)) return 'Shields 2.0 Subscription';
+    return isListed({ url, resourceType, pageHost }) ? 'Filter List' : null;
   }
 
   function decide(details) {
@@ -117,7 +120,7 @@ function createShieldsGuard({
     const pageHost = hostOf(details.webContentsId ? pageUrlOf(details.webContentsId) : '') || hostOf(details.referrer);
     if (isPaused(pausedHosts, [entry.host, hostOf(details.referrer), pageHost])) return allow('Site Shield Paused');
 
-    const reason = blockReason(url, pageHost);
+    const reason = blockReason(url, pageHost, details.resourceType);
     if (!reason) return allow('Allowed');
 
     log(details.webContentsId, { ...entry, blocked: true, reason });

@@ -3461,6 +3461,7 @@ async function executeFolderSyncNow() {
     return;
   }
 
+  await saveSyncSettings(); // what is ticked on screen is what gets synced
   showToast('🔄 Running zero-knowledge folder sync...');
   try {
     const localData = {
@@ -3476,26 +3477,56 @@ async function executeFolderSyncNow() {
 
     const res = await ipcRenderer.invoke('sync:execute-now', { passphrase, localData });
     if (res && res.success) {
-      if (res.mergedData) {
-        if (Array.isArray(res.mergedData.bookmarks)) {
-          saveBookmarks(res.mergedData.bookmarks);
-          renderBookmarks();
-        }
-        if (res.mergedData.settings) {
-          if (res.mergedData.settings.theme) localStorage.setItem('recon_theme', res.mergedData.settings.theme);
-          if (res.mergedData.settings.aspect) localStorage.setItem('recon_aspect', res.mergedData.settings.aspect);
-          applyThemeAndAspect(localStorage.getItem('recon_theme') || 'cyber', localStorage.getItem('recon_aspect') || 'solid');
-        }
-        if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-      }
+      const bookmarks = applySyncedData(res.mergedData);
       if (syncLastTime) syncLastTime.textContent = new Date().toLocaleTimeString();
-      showToast(`✓ Zero-Knowledge Sync complete (${res.mergedCount || 'all'} records synced)`);
+      showToast(`✓ Sync complete. Added here: ${describeAdded(bookmarks, res)}`, 5000);
     } else {
       showToast(`Sync failed: ${res && res.error ? res.error : 'Check sync folder and passphrase'}`);
     }
   } catch (err) {
     showToast(`Sync error: ${err.message}`);
   }
+}
+
+/**
+ * Takes in the bookmarks and settings from a backup or sync (logins and history
+ * are added by the main process). Bookmarks here are never removed.
+ */
+function applySyncedData(data = {}) {
+  let added = 0;
+  if (Array.isArray(data.bookmarks)) {
+    const mine = loadBookmarks();
+    const known = new Set(mine.map(b => b.url));
+    for (const bookmark of data.bookmarks) {
+      if (!bookmark || !bookmark.url || known.has(bookmark.url)) continue;
+      known.add(bookmark.url);
+      mine.push(bookmark);
+      added++;
+    }
+    if (added) {
+      saveBookmarks(mine);
+      renderBookmarks();
+    }
+  }
+  const settings = data.settings || {};
+  if (settings.theme || settings.aspect) {
+    applyThemeAndAspect(settings.theme || localStorage.getItem('recon_theme') || 'cyber',
+      settings.aspect || localStorage.getItem('recon_aspect') || 'solid');
+  }
+  if (settings.engine) setEngine(settings.engine);
+  if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
+  return added;
+}
+
+function describeAdded(bookmarks, { added = {}, updatedLogins = 0 }) {
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    count(bookmarks, 'bookmark', 'bookmarks'),
+    count(added.logins || 0, 'login', 'logins'),
+    count(added.history || 0, 'history entry', 'history entries')
+  ];
+  if (updatedLogins) parts.push(`${count(updatedLogins, 'newer password', 'newer passwords')}`);
+  return parts.join(', ');
 }
 
 // Universal Import & Export (Brave, Chrome, Firefox, Edge, Safari, Opera, Bitwarden, 1Password)
@@ -3616,19 +3647,8 @@ async function restoreSystemBackup() {
     const res = await ipcRenderer.invoke('sync:restore-backup', { passphrase });
     if (res.canceled) return;
     if (res.success && res.data) {
-      const d = res.data;
-      if (Array.isArray(d.bookmarks)) {
-        saveBookmarks(d.bookmarks);
-        renderBookmarks();
-      }
-      if (d.settings) {
-        if (d.settings.theme) localStorage.setItem('recon_theme', d.settings.theme);
-        if (d.settings.aspect) localStorage.setItem('recon_aspect', d.settings.aspect);
-        if (d.settings.engine) localStorage.setItem('recon_default_engine', d.settings.engine);
-        applyThemeAndAspect(localStorage.getItem('recon_theme') || 'cyber', localStorage.getItem('recon_aspect') || 'solid');
-      }
-      if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-      showToast('✓ Successfully restored environment from encrypted backup');
+      const bookmarks = applySyncedData(res.data);
+      showToast(`✓ Backup restored. Added: ${describeAdded(bookmarks, res)}. Nothing was removed.`, 6000);
     } else {
       showToast(`Restore failed: ${res.error || 'Wrong passphrase or corrupted backup'}`);
     }
@@ -3982,37 +4002,63 @@ function startElementZapper() {
 
 if (btnPopoverZapElement) btnPopoverZapElement.addEventListener('click', startElementZapper);
 
+// What each built-in list's description says while it is off
+const FILTER_LIST_ROWS = {
+  easyprivacy: { toggle: () => toggleSubEasyprivacy, note: 'sub-note-easyprivacy', name: 'EasyPrivacy blocklist', about: 'Enhanced tracking prevention & analytics blocker' },
+  fanboyAnnoyances: { toggle: () => toggleSubFanboy, note: 'sub-note-fanboy', name: 'Fanboy Annoyances list', about: 'Blocks cookie consent overlays, in-page popups, and banners' }
+};
+
+function describeFilterList(status) {
+  if (!status || status.state === 'waiting') return 'Waiting to download';
+  if (status.state === 'downloading') return 'Downloading…';
+  if (status.state === 'failed') return `Not downloaded: ${status.error}`;
+  const updated = status.updatedAt ? `, updated ${new Date(status.updatedAt).toLocaleDateString()}` : '';
+  const problem = status.error ? ' (the last update failed)' : '';
+  return `On: ${status.rules.toLocaleString()} rules${updated}${problem}`;
+}
+
+function renderFilterLists(subs) {
+  for (const [name, row] of Object.entries(FILTER_LIST_ROWS)) {
+    if (row.toggle()) row.toggle().checked = subs[name] === true;
+    const note = document.getElementById(row.note);
+    if (note) {
+      note.textContent = subs[name] ? `${row.about}. ${describeFilterList(subs.status[subs.addresses[name]])}` : row.about;
+    }
+  }
+  if (!filterSubscriptionsContainer) return;
+  if (subs.customLists.length === 0) {
+    filterSubscriptionsContainer.innerHTML = '<div style="padding: 4px; font-style: italic;">No custom list subscriptions added.</div>';
+    return;
+  }
+  filterSubscriptionsContainer.innerHTML = subs.customLists.map(url => `
+    <div class="sub-list-item">
+      <span style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; max-width: 320px;" title="${escapeHtml(url)}">${escapeHtml(url)}</span>
+      <span>${escapeHtml(describeFilterList(subs.status[url]))}</span>
+      <button class="btn-subtle btn-remove-sub" data-url="${escapeHtml(url)}" style="font-size: 11px; padding: 2px 6px;">×</button>
+    </div>
+  `).join('');
+  filterSubscriptionsContainer.querySelectorAll('.btn-remove-sub').forEach(button => {
+    button.addEventListener('click', () => {
+      const address = button.getAttribute('data-url');
+      changeFilterLists(current => ({ customLists: current.customLists.filter(x => x !== address) }),
+        () => 'Removed custom filter list subscription');
+    });
+  });
+}
+
+/** Saves a change, shows the download while it runs, then says how it went. */
+async function changeFilterLists(change, message) {
+  const current = await ipcRenderer.invoke('shields:get-subscriptions');
+  const saving = ipcRenderer.invoke('shields:save-subscriptions', change(current));
+  renderFilterLists(await ipcRenderer.invoke('shields:get-subscriptions'));
+  const saved = await saving;
+  renderFilterLists(saved);
+  showToast(message(saved), 5000);
+}
+
 async function loadShields2Settings() {
   try {
-    const subs = await ipcRenderer.invoke('shields:get-subscriptions');
-    if (subs) {
-      if (toggleSubEasyprivacy) toggleSubEasyprivacy.checked = subs.easyprivacy !== false;
-      if (toggleSubFanboy) toggleSubFanboy.checked = subs.fanboyAnnoyances !== false;
-
-      if (filterSubscriptionsContainer) {
-        const custom = Array.isArray(subs.customLists) ? subs.customLists : [];
-        if (custom.length === 0) {
-          filterSubscriptionsContainer.innerHTML = '<div style="padding: 4px; font-style: italic;">No custom list subscriptions added.</div>';
-        } else {
-          filterSubscriptionsContainer.innerHTML = custom.map(url => `
-            <div class="sub-list-item">
-              <span style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; max-width: 320px;">${escapeHtml(url)}</span>
-              <button class="btn-subtle btn-remove-sub" data-url="${escapeHtml(url)}" style="font-size: 11px; padding: 2px 6px;">×</button>
-            </div>
-          `).join('');
-
-          filterSubscriptionsContainer.querySelectorAll('.btn-remove-sub').forEach(b => {
-            b.addEventListener('click', async () => {
-              const u = b.getAttribute('data-url');
-              subs.customLists = subs.customLists.filter(x => x !== u);
-              await ipcRenderer.invoke('shields:save-subscriptions', subs);
-              loadShields2Settings();
-              showToast('Removed custom filter list subscription');
-            });
-          });
-        }
-      }
-    }
+    renderFilterLists(await ipcRenderer.invoke('shields:get-subscriptions'));
 
     // Load Zapper Rules for current domain
     loadZapperRules();
@@ -4061,40 +4107,31 @@ async function loadZapperRules() {
   });
 }
 
-if (toggleSubEasyprivacy) {
-  toggleSubEasyprivacy.addEventListener('change', async (e) => {
-    const subs = await ipcRenderer.invoke('shields:get-subscriptions');
-    subs.easyprivacy = e.target.checked;
-    await ipcRenderer.invoke('shields:save-subscriptions', subs);
-    showToast(subs.easyprivacy ? 'EasyPrivacy blocklist enabled' : 'EasyPrivacy blocklist disabled');
-  });
-}
-
-if (toggleSubFanboy) {
-  toggleSubFanboy.addEventListener('change', async (e) => {
-    const subs = await ipcRenderer.invoke('shields:get-subscriptions');
-    subs.fanboyAnnoyances = e.target.checked;
-    await ipcRenderer.invoke('shields:save-subscriptions', subs);
-    showToast(subs.fanboyAnnoyances ? 'Fanboy Annoyances list enabled' : 'Fanboy Annoyances list disabled');
+for (const [name, row] of Object.entries(FILTER_LIST_ROWS)) {
+  row.toggle()?.addEventListener('change', (e) => {
+    const on = e.target.checked;
+    changeFilterLists(() => ({ [name]: on }), saved => {
+      if (!on) return `${row.name} disabled`;
+      const status = saved.status[saved.addresses[name]];
+      return status?.state === 'on' ? `${row.name} enabled` : `${row.name} could not be downloaded`;
+    });
   });
 }
 
 if (btnSubAddCustom && inputSubCustomUrl) {
-  btnSubAddCustom.addEventListener('click', async () => {
+  btnSubAddCustom.addEventListener('click', () => {
     const url = inputSubCustomUrl.value.trim();
-    if (!url || !url.startsWith('http')) {
-      showToast('Please enter a valid HTTP/HTTPS filter subscription URL');
+    if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(url)) {
+      showToast('Please enter a filter list address starting with https://');
       return;
     }
-    const subs = await ipcRenderer.invoke('shields:get-subscriptions');
-    if (!Array.isArray(subs.customLists)) subs.customLists = [];
-    if (!subs.customLists.includes(url)) {
-      subs.customLists.push(url);
-      await ipcRenderer.invoke('shields:save-subscriptions', subs);
-      inputSubCustomUrl.value = '';
-      loadShields2Settings();
-      showToast('✓ Added custom filter list subscription');
-    }
+    inputSubCustomUrl.value = '';
+    changeFilterLists(current => ({ customLists: [...current.customLists, url] }), saved => {
+      const status = saved.status[url];
+      return status?.state === 'on'
+        ? '✓ Added custom filter list subscription'
+        : `Added, but not downloaded: ${status?.error || 'check the address'}`;
+    });
   });
 }
 

@@ -43,6 +43,7 @@ const { createShieldsGuard, parseFilterList, isPaused } = require('./shields-gua
 const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
+const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -1061,9 +1062,18 @@ ipcMain.handle('audio-grabber:record-detected', (event, { tabId, mediaItem }) =>
   audioGrabberManager.recordDetectedMedia(tabId, mediaItem);
   return true;
 });
+/** The tab with this id, when it is one of the asking window's. */
+const askedTab = (event, contentsId) =>
+  tabOfWindow(Number.isInteger(contentsId) ? electronWebContents.fromId(contentsId) : null, event.sender.id);
+
+ipcMain.handle('audio-grabber:can-preview', async (event, contentsId) => {
+  await containerManager.proxiesApplied();
+  return previewAllowed(askedTab(event, contentsId), containerManager);
+});
 ipcMain.handle('audio-grabber:download-clip', async (event, params) => {
   try {
-    const saved = await audioGrabberManager.downloadClip(params);
+    await containerManager.proxiesApplied();
+    const saved = await audioGrabberManager.downloadClip(params, fetchAsTab(askedTab(event, params?.contentsId)));
     return { success: true, clip: saved };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1284,7 +1294,10 @@ ipcMain.handle('ipfs:check-local', async (event, { port }) => {
 ipcMain.handle('ipfs:get-gateways', () => {
   return ipfsManager.getGatewayList();
 });
-ipcMain.handle('gemini:fetch', async (event, { url }) => {
+ipcMain.handle('gemini:fetch', async (event, { url, contentsId }) => {
+  await containerManager.proxiesApplied();
+  const refusal = geminiRefusal(askedTab(event, contentsId), containerManager);
+  if (refusal) return { status: 53, error: refusal, url };
   return await geminiManager.fetch(url);
 });
 ipcMain.handle('migration:audit', async () => {
@@ -1326,18 +1339,22 @@ app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
     controlPopups(contents);
 
-    contents.on('did-navigate', (event, url) => {
-      const title = contents.getTitle() || url;
-      historyManager.add({ url, title });
-    });
-    contents.on('did-navigate-in-page', (event, url, isMainFrame) => {
-      if (!isMainFrame) return; // a frame moving within itself is not a visit
-      const title = contents.getTitle() || url;
-      historyManager.add({ url, title });
-    });
-    contents.on('page-title-updated', (event, title) => {
-      historyManager.setTitle(contents.getURL(), title);
-    });
+    // A private tab's session is kept in memory only, and its visits are not
+    // written anywhere either. Not even to retitle an entry made by another tab.
+    if (contents.session.isPersistent()) {
+      contents.on('did-navigate', (event, url) => {
+        const title = contents.getTitle() || url;
+        historyManager.add({ url, title });
+      });
+      contents.on('did-navigate-in-page', (event, url, isMainFrame) => {
+        if (!isMainFrame) return; // a frame moving within itself is not a visit
+        const title = contents.getTitle() || url;
+        historyManager.add({ url, title });
+      });
+      contents.on('page-title-updated', (event, title) => {
+        historyManager.setTitle(contents.getURL(), title);
+      });
+    }
 
     // Elements the filter lists hide. A user style sheet, so the page cannot override it.
     contents.on('dom-ready', () => {
@@ -1374,7 +1391,7 @@ app.on('web-contents-created', (event, contents) => {
           {
             label: 'Open Link in New Tab',
             click: () => {
-              sendToHost('open-link-new-tab', { url: params.linkURL });
+              sendToHost('open-link-new-tab', { url: params.linkURL, contentsId: contents.id });
             }
           },
           {

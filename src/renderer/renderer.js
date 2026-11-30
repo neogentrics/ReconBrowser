@@ -514,7 +514,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       ipcRenderer.invoke('history:set-clear-on-quit', val);
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
-      ipcRenderer.invoke('gemini:fetch', { url: gUrl }).then(res => {
+      ipcRenderer.invoke('gemini:fetch', { url: gUrl, contentsId: webviewEl.getWebContentsId() }).then(res => {
         replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse(${JSON.stringify(res)});`);
       }).catch(err => {
         replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse({ error: ${JSON.stringify(err.message)}, status: 50, url: ${JSON.stringify(gUrl)} });`);
@@ -525,7 +525,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         if (targetUrl.startsWith('gemini://')) {
           navigate(webviewEl, getGeminiViewerURL(targetUrl));
         } else if (hasScheme(targetUrl, ['http:', 'https:'])) {
-          createTab(targetUrl, true);
+          openLinkLike(tabData, targetUrl);
         }
       }
     }
@@ -2777,10 +2777,19 @@ ipcRenderer.on('bookmark-link', (event, { url, title }) => {
   }
 });
 
-ipcRenderer.on('open-link-new-tab', (event, { url }) => {
-  if (url) {
-    createTab(url, true);
+/** A tab like the one a link was on: same container, so the same proxy; private stays private. */
+function openLinkLike(tab, url) {
+  return createTab(url, true, tab.containerId, tab.isEphemeral);
+}
+
+ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
+  if (!url) return;
+  if (contentsId === undefined) {
+    createTab(url, true); // a link in the browser window itself
+    return;
   }
+  const from = tabByWebContentsId(contentsId);
+  if (from) openLinkLike(from, url);
 });
 
 ipcRenderer.on('open-link-ephemeral', (event, { url }) => {
@@ -4692,17 +4701,20 @@ async function refreshAudioDetection() {
   if (audioGrabberDomainBadge) audioGrabberDomainBadge.textContent = domain;
 
   let detected = [];
+  let canPreview = false;
   if (wcId) {
     detected = await ipcRenderer.invoke('audio-grabber:get-detected', wcId) || [];
+    canPreview = await ipcRenderer.invoke('audio-grabber:can-preview', wcId);
   }
 
   if (audioCountDetected) audioCountDetected.textContent = String(detected.length);
   if (railMediaCountBadge) railMediaCountBadge.textContent = `${detected.length} streams`;
 
-  renderDetectedAudioStreams(detected);
+  renderDetectedAudioStreams(detected, { contentsId: wcId, canPreview });
 }
 
-function renderDetectedAudioStreams(streams) {
+/** `from` is the tab the list was found in: Save downloads through that tab, whichever is showing. */
+function renderDetectedAudioStreams(streams, from = { contentsId: null, canPreview: false }) {
   const html = (!streams || streams.length === 0)
     ? `<div style="text-align: center; color: var(--text-muted); padding: 18px; font-size: 11.5px;">No audio streams detected yet on this page. Click <strong>🔍 Scan Page</strong> or play audio.</div>`
     : streams.map(s => `
@@ -4713,7 +4725,9 @@ function renderDetectedAudioStreams(streams) {
         </div>
         <div class="audio-stream-url" title="${escapeHtml(s.url)}">${escapeHtml(s.url)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>
+          ${from.canPreview
+            ? `<audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>`
+            : '<small class="audio-no-preview" title="A preview would play outside this tab’s proxy or private session">No preview for this tab</small>'}
           <button class="btn-primary btn-save-audio" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.title)}" style="font-size: 10.5px; padding: 3px 8px;">📥 Save to Audio Studio</button>
         </div>
       </div>
@@ -4726,10 +4740,11 @@ function renderDetectedAudioStreams(streams) {
     btn.addEventListener('click', async () => {
       const url = btn.getAttribute('data-url');
       const title = btn.getAttribute('data-title');
-      const tab = tabs.get(activeTabId);
+      const tab = tabByWebContentsId(from.contentsId);
       showToast('📥 Downloading audio clip for RT Audio Studio...');
       try {
         const res = await ipcRenderer.invoke('audio-grabber:download-clip', {
+          contentsId: from.contentsId,
           url,
           title: title || 'Audio Sample',
           pageUrl: tab ? tab.url : '',

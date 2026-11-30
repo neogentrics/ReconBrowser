@@ -5,7 +5,9 @@
 (function (root) {
   const ABORTED = -3; // ERR_ABORTED: replaced by another load, a redirect or Stop
 
-  function navigate(webviewEl, url) {
+  function navigate(webviewEl, address) {
+    // A stored address of one of the app's own pages may be an earlier version's
+    const url = root.appAddresses ? root.appAddresses.upToDate(address, root.location.href) : address;
     try {
       return webviewEl.loadURL(url).catch((err) => {
         if (!String(err?.message).includes('ERR_ABORTED')) {

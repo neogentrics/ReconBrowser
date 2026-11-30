@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <!-- No inline or remote script. Inline styles are used throughout; Reader View and
        the audio list show images and media from the web. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src 'self' file: data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Recon Browser</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -1693,6 +1693,7 @@
   </div>
 
   <script src="input-dialog.js"></script>
+  <script src="app-addresses.js"></script>
   <script src="tab-messages.js"></script>
   <script src="reader-sanitize.js"></script>
   <script src="page-loading.js"></script>

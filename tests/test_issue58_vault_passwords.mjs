@@ -8,6 +8,7 @@ import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const appAddresses = require('../src/renderer/app-addresses.js');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 const renderer = read('src/renderer/renderer.js');
@@ -96,6 +97,7 @@ describe('#58: Autofill fetches the one password it needs', () => {
     const tabs = new Map([[1, { id: 1, url: address, webviewEl: {} }]]);
     const context = vm.createContext({
       URL, tabs, activeTabId: 1,
+      siteOf: appAddresses.siteOf,
       webviewAddress: () => address,
       showToast: (text) => toasts.push(text),
       injectAutofillCredentials: (...args) => filled.push(args),

@@ -16,9 +16,10 @@ export const EXPECTED = {
   EnableNodeCliInspectArguments: OFF,
   EnableEmbeddedAsarIntegrityValidation: ON,
   OnlyLoadAppFromAsar: ON,
-  // Not changed from Electron's defaults
-  LoadBrowserProcessSpecificV8Snapshot: OFF,
-  GrantFileProtocolExtraPrivileges: ON
+  // The app's pages are not loaded as local files, so local files get nothing extra
+  GrantFileProtocolExtraPrivileges: OFF,
+  // Not changed from Electron's default
+  LoadBrowserProcessSpecificV8Snapshot: OFF
 };
 
 const wrong = new Set();

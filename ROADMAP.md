@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.10.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.10.0).
+The latest release is [v1.10.7](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.10.7).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic and Glass finishes
@@ -15,12 +15,13 @@ The latest release is [v1.10.0](https://github.com/neogentrics/ReconBrowser/rele
 - Zero-knowledge folder sync, bookmark and password import and export, offline research archives
 - App Link: send research clips to RT Story Tracker and RT Markdown Reader
 - Recon Spotlight (`Ctrl+K`) and named project workspaces
+- Several windows with shared settings, and an update system that works like the other Recon Towers apps (1.10.1)
+- Fixes: Shields in every tab, a clean user agent, offline archives, the fingerprint and WebRTC protections, a sandboxed browser window, history, aborted loads (1.10.1)
+- Container proxies after a restart, folder sync and backup, filter lists, Electron 45, a DNS provider choice, and menus and first-run fixes (1.10.7)
 
 ## In progress
 
-- Opening a second window instead of a second process, so settings and themes carry across windows (fixed on main, not yet released)
-- An update system that works like the other Recon Towers apps (in review)
-- Fixing the open bugs, in order
+- A design for a local connection that Claude Desktop, Claude Code and terminals can use (design only, off by default)
 - A review of every button and setting, to remove duplicates and anything nobody asked for
 
 ## Planned

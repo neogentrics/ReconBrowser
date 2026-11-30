@@ -2792,6 +2792,15 @@ ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
   if (from) openLinkLike(from, url);
 });
 
+// Links and files the system asked the browser to open
+ipcRenderer.on('open-external-links', (_event, { urls, replaceStartTab }) => {
+  // A window opened only for these doesn't also need its untouched start tab
+  const [first] = tabs.values();
+  const spare = replaceStartTab && tabs.size === 1 && first.url.includes('startpage.html') ? first : null;
+  for (const url of urls) createTab(url, true);
+  if (spare && urls.length) closeTab(spare.id);
+});
+
 ipcRenderer.on('open-link-ephemeral', (event, { url }) => {
   if (url) createTab(url, true, 'ephemeral', true);
 });

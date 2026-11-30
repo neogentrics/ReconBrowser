@@ -46,7 +46,7 @@ const RECEIVE = [
   'menu-open-history', 'menu-open-settings', 'menu-open-spotlight', 'menu-prev-tab',
   'menu-read-aloud', 'menu-reload', 'menu-set-aspect', 'menu-set-theme', 'menu-shortcuts',
   'menu-stop-reading', 'menu-toggle-reader', 'open-about-dialog', 'open-clip-dialog',
-  'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'shield-blocked-update',
+  'open-external-links', 'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'shield-blocked-update',
   'tab-reopen-container', 'tab-reopen-ephemeral', 'trigger-element-zapper', 'updater-status',
   'workspaces-changed'
 ];

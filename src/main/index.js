@@ -44,6 +44,7 @@ const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, check
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
+const { launchTargets } = require('./launch-targets');
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -459,6 +460,31 @@ function openWindow() {
   win.show();
   win.focus();
   return win;
+}
+
+/** Opens addresses the system passed in, once the window's page can take them. */
+function showTargets(win, urls, { fresh }) {
+  const send = () => {
+    if (!win.isDestroyed()) win.webContents.send('open-external-links', { urls, replaceStartTab: fresh });
+  };
+  if (fresh || win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+  else send();
+}
+
+/** A second launch that named something to open. False when it named nothing. */
+function openAsked(argv, cwd) {
+  const urls = launchTargets(argv, { cwd });
+  if (!urls.length) return false;
+  const current = windows.active();
+  if (!current) {
+    showTargets(openWindow(), urls, { fresh: true });
+    return true;
+  }
+  if (current.isMinimized()) current.restore();
+  current.show();
+  current.focus();
+  showTargets(current, urls, { fresh: false });
+  return true;
 }
 
 // App Launching / Detection Logic & Ecosystem Catalog
@@ -1582,17 +1608,21 @@ const startup = app.whenReady().then(async () => {
   // Before the first window, so a container's first page already uses its proxy
   await containerManager.applyAllProxies();
   buildMenu();
-  createWindow();
+  const first = createWindow();
+  // A link or an HTML file the system started the browser with
+  const asked = launchTargets(process.argv);
+  if (asked.length) showTargets(first, asked, { fresh: true });
   filterLists.refreshStale();
   setInterval(() => filterLists.refreshStale(), 24 * 60 * 60 * 1000).unref();
   startUpdater();
   checkAppVersions().catch(() => {});
 });
 
-// Launched again while running: leave open windows alone and add one. Waiting on
-// `startup` covers a second launch that arrives before the first has finished.
-app.on('second-instance', () => {
-  startup.then(() => openWindow());
+// Launched again while running: a link or file it names opens as a tab. Otherwise
+// leave open windows alone and add one. Waiting on `startup` covers a second launch
+// that arrives before the first has finished.
+app.on('second-instance', (_event, argv, cwd) => {
+  startup.then(() => openAsked(argv, cwd) || openWindow());
 });
 
 app.on('will-quit', async () => {

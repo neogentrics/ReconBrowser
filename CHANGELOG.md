@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.8] - 2026-11-30
+
+### Added
+- **Right-click menus** (#59) for tabs, bookmarks and the bookmarks bar, also from the keyboard with Shift+F10 or the Menu key. Tabs can be pinned, muted, duplicated and reopened. Bookmarks can be edited, moved between folders and deleted.
+
+### Security
+- **Stricter release build** (#55): cookies are encrypted on disk, the app loads only its own packaged code (on Windows and macOS it also checks that the code hasn't changed), and Node's debugging options are off. Cookies you already have keep working. If you go back to an earlier version afterwards, expect to be signed out of sites.
+
+### Changed
+- A bookmark opened in a new tab uses the same container as the tab you're on, and stays private from a private tab.
+
+### Fixed
+- **+ Folder creates an empty folder** (#54). It no longer moves the current page's bookmark. A folder can be empty, and stays when its last bookmark leaves it.
+- **The Windows installer registers Recon Browser as a browser** (#56), so you can choose it under Default apps. It doesn't change your default. Links and HTML files opened with it now open in a tab.
+- **Test DoH tests the provider you chose** (#57) and shows what each one answered.
+- **The password vault keeps passwords out of the window's page** (#58) until you use one.
+- **Private tabs leave no history** (#60). Open Link in New Tab keeps the same container, and stays private from a private tab. Visits already in your history aren't removed.
+- **Proxied containers** (#61): saved audio is downloaded through the proxy. The audio preview and the Gemini viewer are turned off where they can't use it.
+
 ## [1.10.7] - 2026-11-30
 
 This release contains the patches built as 1.10.2 to 1.10.7. They were not published separately.

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.10.1] - not yet released
+## [1.10.1] - 2026-11-30
 
 ### Added
 - **Multiple windows**: File &rarr; New Window (`Ctrl+N` / `Cmd+N`), and File &rarr; Close Window (`Ctrl+Shift+W` / `Cmd+Shift+W`). Menu commands act on the window they are used in, and theme, finish, bookmarks and global shield settings stay in step across windows. Each window keeps its own tabs and active workspace.

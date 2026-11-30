@@ -63,11 +63,15 @@
       "synopsis": "A privacy-hardened, bloat-free browser for the Recon Apps ecosystem"
     }
   },
+  "overrides": {
+    "minimatch@^9.0.0": "^11.0.9",
+    "minimatch@^10.0.0": "^11.0.9"
+  },
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   }
 }

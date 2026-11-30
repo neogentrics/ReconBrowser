@@ -23,7 +23,8 @@ const fakeTab = (over = {}) => ({
   hostWebContents: window,
   getTitle: () => 'Archive Me',
   getURL: () => 'https://example.org/article',
-  savePage: async (file, format) => fs.writeFileSync(file, `saved as ${format}`),
+  // As Chromium 156 does: an extension it does not know is replaced with .mht
+  savePage: async (file, format) => fs.writeFileSync(/\.mht(ml)?$/.test(file) ? file : file.replace(/\.[^./\\]+$/, '.mht'), `saved as ${format}`),
   ...over
 });
 
@@ -35,6 +36,15 @@ describe('Issue #11: Save to Offline Archive', () => {
     assert.equal(fs.readFileSync(entry.filePath, 'utf8'), 'saved as MHTML');
     assert.ok(entry.fileSizeBytes > 0);
     assert.equal(new ArchiveManager(dir).getAll()[0].id, entry.id);
+  });
+
+  it('leaves only the .reconarchive file behind, and fails if none was written', async () => {
+    const home = fs.mkdtempSync(path.join(dir, 'one-'));
+    const archives = new ArchiveManager(home);
+    const entry = await archives.savePageArchive(fakeTab(), {});
+    assert.deepEqual(fs.readdirSync(path.join(home, 'archives')), [path.basename(entry.filePath)]);
+    await assert.rejects(archives.savePageArchive(fakeTab({ savePage: async () => {} }), {}));
+    assert.equal(archives.getAll().length, 1);
   });
 
   it('only archives a tab that belongs to the window asking', () => {

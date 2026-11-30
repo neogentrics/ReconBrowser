@@ -281,7 +281,7 @@ What is released, what is in progress and what is planned is in [ROADMAP.md](ROA
 git clone https://github.com/neogentrics/ReconBrowser.git
 cd ReconBrowser
 
-# Install dependencies and launch local build
+# Install dependencies and launch local build (needs Node.js 22.12 or newer)
 npm install
 npm start
 

@@ -902,7 +902,9 @@ function takeIn(data = {}) {
   return {
     added: { logins: logins.added, history: visits.added },
     updatedLogins: logins.updated,
-    forWindow: { bookmarks: data.bookmarks, bookmarkFolders: data.bookmarkFolders, settings: data.settings }
+    forWindow: { bookmarks: data.bookmarks, bookmarkFolders: data.bookmarkFolders,
+      bookmarkFolderOrder: data.bookmarkFolderOrder, bookmarkFolderChanges: data.bookmarkFolderChanges,
+      settings: data.settings }
   };
 }
 

@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * The right-click menus of the browser window: tabs, bookmarks and the bookmarks
- * bar. They are native menus. A window asks for one, saying what was clicked, and
+ * The right-click menus of the browser window: tabs, bookmarks, bookmark folders
+ * and the bookmarks bar. They are native menus. A window asks for one, saying what was clicked, and
  * gets back what was chosen. It keeps hold of the clicked item itself, so a menu
  * can only ever act on that item in that window.
  * Has no Electron import: Menu is passed in.
@@ -46,6 +46,11 @@ const MENUS = {
       item('delete', 'Delete')
     ];
   },
+  // The default folder stays as it is, so both are greyed out for it
+  folder: (state, item) => [
+    item('rename', 'Rename…', { enabled: state.canChange === true }),
+    item('delete', 'Delete…', { enabled: state.canChange === true })
+  ],
   'bookmarks-bar': (state, item) => [
     item('bookmark-page', 'Bookmark this page', { enabled: state.canBookmark === true }),
     item('new-folder', 'New folder…'),

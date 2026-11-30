@@ -31,7 +31,7 @@ class MigrationManager {
     this.ensureBackupDir();
     const auditReport = {
       timestamp: new Date().toISOString(),
-      version: '1.10.0',
+      version: require('../../package.json').version,
       status: 'healthy',
       stores: {},
       repaired: 0,

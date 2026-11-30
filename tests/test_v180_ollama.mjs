@@ -146,7 +146,7 @@ test('Recon AI nav button (data-tab="ai") exists', () => {
 });
 
 test('Version is at least 1.8.0 in settings-about-version', () => {
-  assert(/Version 1\.(?:[89]|\d{2,})\.0/.test(html), 'Version 1.8.0+ not found in HTML');
+  assert(/Version 1\.(?:[89]|\d{2,})\.\d+/.test(html), 'Version 1.8.0+ not found in HTML');
 });
 
 test('Summarize tab panel exists', () => {

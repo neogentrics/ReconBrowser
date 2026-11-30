@@ -395,6 +395,9 @@ function wireWebviewEvents(tabData, webviewEl) {
     }
   });
 
+  // Clicks inside a page do not reach this window, but the tab takes the focus
+  webviewEl.addEventListener('focus', () => toolbarMenus.closeAll());
+
   // A failed page is blank, so say what happened. A new load clears the message.
   webviewEl.addEventListener('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isInPlace) setLoadError(tabData, null);
@@ -666,6 +669,7 @@ function updateSuspenderStats() {
 
 function switchTab(id) {
   if (!tabs.has(id)) return;
+  toolbarMenus.closeAll();
   activeTabId = id;
 
   const targetTab = tabs.get(id);
@@ -1041,6 +1045,11 @@ function setupDraggableSettingsModal() {
   const modalHeader = document.querySelector('.settings-modal-header');
   if (!modalHeader || !settingsModal) return;
 
+  // Where it was dragged to may be outside a smaller window, so centre it again
+  window.addEventListener('resize', () => {
+    for (const property of ['position', 'margin', 'left', 'top']) settingsModal.style[property] = '';
+  });
+
   let isDragging = false;
   let startX = 0;
   let startY = 0;
@@ -1135,29 +1144,38 @@ btnPopoverOpenSettings.addEventListener('click', (e) => {
   openSettingsModal('privacy');
 });
 
-document.addEventListener('click', (e) => {
-  if (!shieldsPopover.contains(e.target) && !shieldsWidget.contains(e.target)) {
-    shieldsPopover.classList.add('popover-hidden');
-  }
-  if (!btnEcosystem.contains(e.target) && !ecosystemDropdown.contains(e.target)) {
-    ecosystemDropdown.style.display = 'none';
-  }
-  const bToggle = document.getElementById('btn-bookmarks-toggle');
-  const bDrop = document.getElementById('bookmarks-dropdown');
-  if (bDrop && bToggle && !bToggle.contains(e.target) && !bDrop.contains(e.target)) {
-    bDrop.style.display = 'none';
-  }
-  const vToggle = document.getElementById('btn-vault-toggle');
-  const vDrop = document.getElementById('vault-dropdown');
-  if (vDrop && vToggle && !vToggle.contains(e.target) && !vDrop.contains(e.target)) {
-    vDrop.style.display = 'none';
-  }
-  const cBadge = document.getElementById('omnibar-container-badge');
-  const cDrop = document.getElementById('container-picker-menu');
-  if (cDrop && cBadge && !cBadge.contains(e.target) && !cDrop.contains(e.target)) {
-    cDrop.style.display = 'none';
-  }
-});
+// ---- Toolbar drop-down menus: one open at a time (see menus.js) ----
+// A menu shown with style.display, found by its element ids
+function displayMenu(name, panelId, buttonId) {
+  const panel = () => document.getElementById(panelId);
+  return {
+    name,
+    parts: () => [panel(), document.getElementById(buttonId)],
+    isOpen: () => Boolean(panel()) && !['', 'none'].includes(panel().style.display),
+    close: () => { panel().style.display = 'none'; }
+  };
+}
+
+const toolbarMenus = createMenus([
+  {
+    name: 'shields',
+    parts: () => [shieldsPopover, shieldsWidget],
+    isOpen: () => !shieldsPopover.classList.contains('popover-hidden'),
+    close: () => shieldsPopover.classList.add('popover-hidden')
+  },
+  displayMenu('apps', 'ecosystem-dropdown', 'btn-ecosystem'),
+  displayMenu('bookmarks', 'bookmarks-dropdown', 'btn-bookmarks-toggle'),
+  displayMenu('vault', 'vault-dropdown', 'btn-vault-toggle'),
+  displayMenu('containers', 'container-picker-menu', 'omnibar-container-badge'),
+  displayMenu('workspaces', 'workspace-dropdown-menu', 'workspace-pill')
+]);
+
+// Seen on the way down, before any button's own handler, so that opening one menu
+// closes the others and a handler that stops the click cannot leave one open
+document.addEventListener('click', (e) => toolbarMenus.clicked(e.target), true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') toolbarMenus.closeAll();
+}, true);
 
 function updateShieldsPopoverDisplay() {
   const activeTab = tabs.get(activeTabId);
@@ -2418,23 +2436,16 @@ const toggleBookmarksBar = document.getElementById('toggle-bookmarks-bar');
 const settingsToggleBookmarksBar = document.getElementById('settings-toggle-bookmarks-bar');
 const bookmarksBar = document.getElementById('bookmarks-bar');
 
-const DEFAULT_BOOKMARKS = [
-  { id: 'bm_1', title: 'Recon Towers Hub', url: 'https://recontowers.com', folder: 'Favorites', favicon: '⚡', createdAt: 1000 },
-  { id: 'bm_2', title: 'Neo Gentrics', url: 'https://neogentrics.com', folder: 'Favorites', favicon: '🏢', createdAt: 2000 },
-  { id: 'bm_3', title: 'RT Markdown Reader', url: 'https://recontowers.com/apps/rt-markdown-reader/', folder: 'Recon Apps', favicon: '📝', createdAt: 3000 },
-  { id: 'bm_4', title: 'RT Story Tracker', url: 'https://recontowers.com/apps/rt-story-tracker/', folder: 'Recon Apps', favicon: '📚', createdAt: 4000 },
-  { id: 'bm_5', title: 'DuckDuckGo', url: 'https://duckduckgo.com', folder: 'Search', favicon: '🦆', createdAt: 5000 }
-];
-
+// A new install has no bookmarks. Anyone who has run the app before has a saved
+// list, which is returned as it is. Reading never writes.
 function loadBookmarks() {
   try {
-    const raw = localStorage.getItem('recon_bookmarks');
-    if (raw) return JSON.parse(raw);
-  } catch (err) {}
-  try {
-    localStorage.setItem('recon_bookmarks', JSON.stringify(DEFAULT_BOOKMARKS));
-  } catch (err) {}
-  return DEFAULT_BOOKMARKS;
+    const saved = JSON.parse(localStorage.getItem('recon_bookmarks') || '[]');
+    if (Array.isArray(saved)) return saved;
+  } catch (err) {
+    console.error('[Bookmarks] The saved list could not be read:', err);
+  }
+  return [];
 }
 
 function saveBookmarks(bms) {
@@ -4739,8 +4750,12 @@ function toggleContainerPicker() {
   if (containerPickerMenu.style.display === 'block') {
     containerPickerMenu.style.display = 'none';
   } else {
-    renderContainerPickerItems();
+    toolbarMenus.closeAll('containers');
+    // Opened by a shortcut while a page had the focus: take it, so that going back
+    // to the page is noticed
+    tabs.get(activeTabId)?.webviewEl?.blur();
     containerPickerMenu.style.display = 'block';
+    renderContainerPickerItems();
   }
 }
 
@@ -5890,14 +5905,6 @@ function executeCommandAction(action) {
     });
   }
 
-  // Close Workspace Dropdown on click outside
-  document.addEventListener('click', (e) => {
-    if (wsDropdown && wsDropdown.style.display !== 'none') {
-      if (!wsDropdown.contains(e.target) && !wsPill.contains(e.target)) {
-        wsDropdown.style.display = 'none';
-      }
-    }
-  });
 })();
 
 // ==========================================================================

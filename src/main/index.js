@@ -1013,7 +1013,11 @@ ipcMain.handle('audio-grabber:delete-clip', (event, id) => audioGrabberManager.d
 // ==========================================================================
 ipcMain.handle('containers:get-all', () => containerManager.getAll());
 ipcMain.handle('containers:get', (event, id) => containerManager.getContainer(id));
-ipcMain.handle('containers:save', (event, data) => containerManager.saveContainer(data));
+ipcMain.handle('containers:save', async (event, data) => {
+  const saved = containerManager.saveContainer(data);
+  await containerManager.proxiesApplied(); // before the window opens a tab with it
+  return saved;
+});
 ipcMain.handle('containers:delete', (event, id) => containerManager.deleteContainer(id));
 ipcMain.handle('containers:clear-data', (event, id) => containerManager.clearContainerData(id));
 ipcMain.handle('containers:wipe-ephemeral', (event, key) => containerManager.wipeEphemeralPartition(key));
@@ -1482,6 +1486,8 @@ const startup = app.whenReady().then(async () => {
   applyDohConfig(dohEnabled);
   await initAppLink();
   setupDefaultSession();
+  // Before the first window, so a container's first page already uses its proxy
+  await containerManager.applyAllProxies();
   buildMenu();
   createWindow();
   startUpdater();

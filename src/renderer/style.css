@@ -3628,3 +3628,48 @@ textarea::placeholder {
   min-width: 0;
   flex-basis: 0;
 }
+
+/* Pinned tabs: just the icon, no close button */
+.tab.tab-pinned {
+  min-width: 42px;
+  width: 42px;
+  flex-shrink: 0;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+.tab.tab-pinned .tab-title,
+.tab.tab-pinned .tab-close {
+  display: none;
+}
+
+.tab-muted-mark {
+  display: none;
+  font-size: 11px;
+}
+
+.tab.tab-muted .tab-muted-mark {
+  display: inline;
+}
+
+.tab.tab-pinned.tab-muted .tab-muted-mark {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 9px;
+}
+
+/* Where the keyboard is */
+.tab:focus-visible,
+.bookmark-bar-item:focus-visible,
+.bookmark-dropdown-item:focus-visible,
+.bookmarks-bar:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: -2px;
+}
+
+.bookmark-dlg-problem {
+  min-height: 1.2em;
+  color: #f87171;
+}

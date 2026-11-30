@@ -68,9 +68,19 @@ function isLocked({ user, rules, done }) {
 // Named by its full path, so nothing on PATH can stand in for it
 const powershell = (env) => path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
+/**
+ * Without the module path of whatever started the app. Started from PowerShell 7,
+ * the app would hand Windows PowerShell modules it can't load; without the
+ * variable it uses its own.
+ */
+function powershellEnv(env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'));
+}
+
 function runPowerShell(script, { env = process.env, timeout = TIMEOUT } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(powershell(env), ['-NoProfile', '-NonInteractive', '-Command', '-'], { windowsHide: true });
+    const child = spawn(powershell(env), ['-NoProfile', '-NonInteractive', '-Command', '-'],
+      { windowsHide: true, env: powershellEnv(env) });
     let out = '';
     let err = '';
     const timer = setTimeout(() => { child.kill(); reject(new Error('PowerShell did not finish in time')); }, timeout);
@@ -91,4 +101,4 @@ async function lockPipe(endpoint, { run = runPowerShell } = {}) {
   return report;
 }
 
-module.exports = { lockPipe, lockScript, readReport, isLocked, runPowerShell, NETWORK_SID, SYSTEM_SID };
+module.exports = { lockPipe, lockScript, readReport, isLocked, runPowerShell, powershellEnv, NETWORK_SID, SYSTEM_SID };

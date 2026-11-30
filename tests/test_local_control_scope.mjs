@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { isLocalIp, isLocalHost, localSubnets } = require('../src/main/local-control/addresses');
 const { pageScript, encodePicture } = require('../src/main/local-control/shared-tabs');
 const { ActivityLog, pageForLog, MAX_ENTRIES, MAX_AGE } = require('../src/main/local-control/activity-log');
-const { lockScript, readReport, isLocked, lockPipe } = require('../src/main/local-control/win-pipe');
+const { lockScript, readReport, isLocked, lockPipe, powershellEnv } = require('../src/main/local-control/win-pipe');
 
 async function connected(options) {
   const t = setUp(options);
@@ -653,6 +653,11 @@ describe('Claude link on Windows: the pipe’s access list', () => {
     await assert.rejects(lockPipe('\\\\.\\pipe\\rt-local-control-ab-cd', { run: async () => ({ out: '', err: 'Access is denied.\r\nmore' }) }),
       /^Error: Access is denied\.$/);
     await assert.rejects(lockPipe('\\\\.\\pipe\\rt-local-control-ab-cd', { run: async () => ({ out: '', err: '' }) }), /could not be confirmed/);
+  });
+
+  it('runs Windows PowerShell without a module path inherited from PowerShell 7', () => {
+    assert.deepEqual(powershellEnv({ SystemRoot: 'C:\\Windows', PSModulePath: 'x', psmodulepath: 'y', Path: 'p' }),
+      { SystemRoot: 'C:\\Windows', Path: 'p' });
   });
 
   it('puts nothing but a plain pipe name into the script, one statement to a line', () => {

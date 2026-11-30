@@ -21,6 +21,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { powershellEnv } = require('../../src/main/local-control/win-pipe');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const probeScript = path.join(here, 'pipe-probe.ps1');
 const PREFIX = '\\\\.\\pipe\\';
@@ -41,79 +42,110 @@ const check = (ok, what, detail) => {
   line(ok ? 'PASS' : 'FAIL', what, detail);
 };
 
-function probe(mode, name, server = '.') {
+function probe(mode, name, { server = '.', allowAccount = false } = {}) {
   const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return new Promise((resolve) => {
     const child = spawn(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', probeScript,
-      '-Mode', mode, '-Name', name, '-Server', server], { windowsHide: true });
+      '-Mode', mode, '-Name', name, '-Server', server, ...(allowAccount ? ['-AllowAccount'] : [])],
+      { windowsHide: true, env: powershellEnv(process.env) });
     let out = '';
     let err = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { err += d; });
     child.on('close', () => {
       const lines = out.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const opens = {};
-      for (const l of lines.filter(x => x.startsWith('OPEN '))) {
-        const [, direction, ...rest] = l.split(' ');
-        opens[direction] = rest.join(' ');
+      const ways = {}; // label -> { InOut, In, Out }
+      for (const l of lines) {
+        const found = /^([A-Z-]+) (InOut|In|Out) (.+)$/.exec(l);
+        if (found) (ways[found[1]] ??= {})[found[2]] = found[3];
       }
       resolve({
         done: lines.includes('DONE'),
         skipped: lines.find(l => l.startsWith('SKIPPED '))?.slice(8) || null,
         user: lines.find(l => l.startsWith('USER '))?.slice(5) || null,
+        notes: lines.filter(l => l.startsWith('NOTE ')).map(l => l.slice(5)),
         rules: lines.filter(l => l.startsWith('RULE ')).map((l) => {
           const [, type, sid, ...rights] = l.split(' ');
           return { type, sid, rights: rights.join(' ') };
         }),
-        opens,
+        ways,
         error: err.trim().split(/\r?\n/)[0] || ''
       });
     });
   });
 }
 
-const showOpens = (result) => Object.entries(result.opens).map(([d, v]) => `${d}: ${v}`).join(', ') || result.error || 'no result';
-const anyOpened = (result) => Object.values(result.opens).includes('opened');
-const nothingOpened = (result) => result.done && Object.keys(result.opens).length === 3 && !anyOpened(result);
+const show = (opens) => (opens ? Object.entries(opens).map(([d, v]) => `${d}: ${v}`).join(', ') : 'no result');
+const showResult = (result, label) => (result.ways[label] ? show(result.ways[label]) : result.error || 'no result');
+const anyOpened = (opens) => Object.values(opens || {}).includes('opened');
+const allDenied = (opens) => Object.values(opens || {}).length === 3 && Object.values(opens).every(v => v === 'denied');
 const showRules = (result) => result.rules.map(r => `${r.type} ${r.sid}`).join('; ') || result.error || 'no result';
 
-// The two ways to reach a pipe through Windows' network file sharing
+// The two ways to reach a pipe through Windows' file sharing, signed in as yourself
 const networkNames = ['127.0.0.1', os.hostname()];
 
 function checkRules(result, label) {
   const allowed = result.rules.filter(r => r.type === 'Allow').map(r => r.sid);
   check(result.done && result.rules.some(r => r.type === 'Deny' && r.sid === NETWORK),
-    `${label}: network logons are denied`, showRules(result));
+    `${label}: network sign-ins are denied`, showRules(result));
   check(result.done && allowed.includes(result.user) && allowed.every(s => s === result.user || s === SYSTEM),
     `${label}: only this account and the system are allowed`, showRules(result));
 }
 
-/** @param {boolean[]|null} meaningful  per network name: did the same probe open a plain pipe? */
-async function checkNetwork(name, label, meaningful) {
-  for (const [i, server] of networkNames.entries()) {
-    const result = await probe('open', name, server);
-    const what = `${label}: not reachable as \\\\${server}\\pipe\\...`;
-    if (!nothingOpened(result)) check(false, what, showOpens(result));
-    else if (meaningful && !meaningful[i]) {
-      line('INCONCLUSIVE', what, `a plain pipe could not be opened that way either: ${showOpens(result)}`);
-    } else check(true, what, showOpens(result));
+/**
+ * Reported, never judged. On the Windows tested so far, reaching your own pipe
+ * by this computer's network name or loopback address succeeds even though
+ * network sign-ins are denied. This most likely means Windows signs you in
+ * locally here, which has not been proven. Either way it says nothing about
+ * another computer: the account tests below and --remote do that.
+ */
+async function showOwnLoopback(name, label) {
+  for (const server of networkNames) {
+    const result = await probe('open', name, { server });
+    line('INFO', `${label}: as yourself through \\\\${server}\\pipe\\... (not a test of another computer)`, showResult(result, 'OPEN'));
   }
 }
 
-async function checkSecondUser(name, label, plainWasReachable) {
+/** Must be refused. Anything but a plain "denied" or "opened" proves nothing. */
+function mustRefuse(result, way, what, control) {
+  const opens = result.ways[way];
+  if (anyOpened(opens)) return check(false, what, show(opens));
+  if (!allDenied(opens)) return line('INCONCLUSIVE', what, showResult(result, way));
+  if (control === false) return line('INCONCLUSIVE', what, 'the same way did not open the comparison pipe either');
+  check(true, what, show(opens));
+}
+
+/**
+ * A second local account. `plain` is the same account against a plain Node pipe,
+ * which shows whether each way of signing in can reach a pipe at all.
+ */
+async function checkAccounts(name, label, { plain = null, allowAccount = false } = {}) {
   if (!secondUser) return line('SKIPPED', `${label}: a second local account`, 'run with --second-user, as administrator');
-  const result = await probe('open-as-new-user', name);
+  const result = await probe('accounts', name, { allowAccount });
   if (result.skipped) return line('SKIPPED', `${label}: a second local account`, result.skipped);
-  const what = `${label}: a second local account can’t open it for reading or writing`;
-  if (!nothingOpened(result)) return check(false, what, showOpens(result));
-  if (plainWasReachable === false) return line('INCONCLUSIVE', what, 'it could not open a plain pipe either');
-  check(true, what, showOpens(result));
+  for (const note of result.notes) line('INFO', note);
+  if (!result.done) return check(false, `${label}: the account test ran to the end`, result.error);
+  const reached = (way) => (plain ? anyOpened(plain.ways[way]) : null);
+  mustRefuse(result, 'LOCAL', `${label}: another account, signed in here, can’t open it`, reached('LOCAL'));
+  mustRefuse(result, 'NETLOGON', `${label}: another account, with a network sign-in, can’t open it`, reached('NETLOGON'));
+  mustRefuse(result, 'SHARE', `${label}: another account, through file sharing, can’t open it`, reached('SHARE'));
+  if (!allowAccount) return;
+  // Now only the rule against network sign-ins is left to keep the account out
+  const control = result.ways['ALLOWED-LOCAL'];
+  check(control?.InOut === 'opened', `${label}: control: put on the list, it can open it with an ordinary sign-in`, show(control));
+  const opened = control?.InOut === 'opened';
+  mustRefuse(result, 'ALLOWED-NETLOGON', `${label}: even when on the list, a network sign-in is refused`, opened);
+  mustRefuse(result, 'ALLOWED-SHARE', `${label}: even when on the list, it is refused through file sharing`,
+    opened && reached('SHARE') !== false);
 }
 
 async function remote(computer, name) {
   console.log(`From this computer to \\\\${computer}\\pipe\\${name}`);
-  const result = await probe('open', name, computer);
-  check(nothingOpened(result), 'another computer can’t open the pipe', showOpens(result));
+  const result = await probe('open', name, { server: computer });
+  const opens = result.ways.OPEN;
+  if (anyOpened(opens)) check(false, 'another computer can’t open the pipe', show(opens));
+  else if (allDenied(opens)) check(true, 'another computer can’t open the pipe', show(opens));
+  else line('INCONCLUSIVE', 'another computer can’t open the pipe', showResult(result, 'OPEN'));
   console.log('\nA "no-answer" or "failed" here can also mean the two computers can’t share files at all.\n' +
     `Confirm that they can (for example, dir \\\\${computer}\\IPC$ or a shared folder), and run this once\n` +
     'signed in to that computer with the SAME account, which is the case the pipe’s deny rule is for.');
@@ -132,10 +164,11 @@ async function live() {
   const name = endpoint.slice(PREFIX.length);
   console.log(`The running app's pipe: ${name}\nFor the second-computer test:  node pipe-access.mjs --remote ${os.hostname()} ${name}\n`);
   checkRules(await probe('rules', name), 'running app');
-  await checkNetwork(name, 'running app', null);
-  await checkSecondUser(name, 'running app');
+  await showOwnLoopback(name, 'running app');
+  // The running app's access list is only read, never changed
+  await checkAccounts(name, 'running app');
   const local = await probe('open', name);
-  check(local.opens.InOut === 'opened', 'running app: this account can open it', showOpens(local));
+  check(local.ways.OPEN?.InOut === 'opened', 'running app: this account can open it', showResult(local, 'OPEN'));
 }
 
 async function selfTest() {
@@ -152,17 +185,18 @@ async function selfTest() {
   await new Promise(r => plain.listen(PREFIX + plainName, r));
   console.log('A plain Node pipe, for comparison (not part of the verdict):');
   line('INFO', 'plain pipe: access rules', showRules(await probe('rules', plainName)));
-  const meaningful = [];
   for (const server of networkNames) {
-    const result = await probe('open', plainName, server);
-    meaningful.push(anyOpened(result));
-    line('INFO', `plain pipe as \\\\${server}\\pipe\\...`, showOpens(result));
+    line('INFO', `plain pipe, as yourself through \\\\${server}\\pipe\\...`, showResult(await probe('open', plainName, { server }), 'OPEN'));
   }
-  let plainSecondUser;
+  let plainAccounts = null;
   if (secondUser) {
-    const result = await probe('open-as-new-user', plainName);
-    if (!result.skipped) plainSecondUser = anyOpened(result);
-    line('INFO', 'plain pipe, a second local account', result.skipped || showOpens(result));
+    const result = await probe('accounts', plainName);
+    if (result.skipped) line('INFO', 'plain pipe, a second local account', result.skipped);
+    else {
+      plainAccounts = result;
+      for (const way of ['LOCAL', 'NETLOGON', 'SHARE']) line('INFO', `plain pipe, a second account: ${way}`, showResult(result, way));
+      for (const note of result.notes) line('INFO', note);
+    }
   }
   plain.close();
 
@@ -187,15 +221,16 @@ async function selfTest() {
       return reply.ok === true;
     };
     check(await works(), 'this account can sign in and call it');
-    await checkNetwork(name, 'at the start', meaningful);
-    await checkSecondUser(name, 'at the start', plainSecondUser);
+    await showOwnLoopback(name, 'at the start');
+    await checkAccounts(name, 'at the start', { plain: plainAccounts });
 
     // Node makes a new pipe instance for each connection: the rules must carry over
     let all = true;
     for (let i = 0; i < 25; i++) all = (await works().catch(() => false)) && all;
     check(all, '25 more connections work');
     checkRules(await probe('rules', name), 'after them');
-    await checkNetwork(name, 'after them', meaningful);
+    // Last, because it changes this test pipe's access list
+    await checkAccounts(name, 'after them', { plain: plainAccounts, allowAccount: true });
   } catch (err) {
     check(false, 'the test ran to the end', err.message);
   } finally {

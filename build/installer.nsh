@@ -19,6 +19,21 @@
   WriteRegStr SHELL_CONTEXT "Software\Classes\${TYPE}\shell\open\command" "" '"${RB_EXE}" -- "%1"'
 !macroend
 
+; Deletes a key only when it holds nothing at all: no value, not even a default one,
+; and no key inside it. Not "DeleteRegKey /ifempty": that also takes a key with values.
+!macro rbDeleteIfBare KEY
+  Push $R9
+  ClearErrors
+  EnumRegValue $R9 SHELL_CONTEXT "${KEY}" 0
+  ${if} ${Errors}
+    EnumRegKey $R9 SHELL_CONTEXT "${KEY}" 0
+    ${if} $R9 == ""
+      DeleteRegKey SHELL_CONTEXT "${KEY}"
+    ${endIf}
+  ${endIf}
+  Pop $R9
+!macroend
+
 !macro customInstall
   !insertmacro rbOpenType "${RB_URL_TYPE}" "Recon Browser Web Address"
   WriteRegStr SHELL_CONTEXT "Software\Classes\${RB_URL_TYPE}" "URL Protocol" ""
@@ -56,11 +71,10 @@
     DeleteRegKey SHELL_CONTEXT "Software\Classes\${RB_HTML_TYPE}"
     DeleteRegValue SHELL_CONTEXT "Software\Classes\.htm\OpenWithProgids" "${RB_HTML_TYPE}"
     DeleteRegValue SHELL_CONTEXT "Software\Classes\.html\OpenWithProgids" "${RB_HTML_TYPE}"
-    ; Keys that only the line above had made are removed too. "/ifempty" leaves
-    ; any key that holds something else.
-    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.htm\OpenWithProgids"
-    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.htm"
-    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.html\OpenWithProgids"
-    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.html"
+    ; Keys that only installing had made are removed too
+    !insertmacro rbDeleteIfBare "Software\Classes\.htm\OpenWithProgids"
+    !insertmacro rbDeleteIfBare "Software\Classes\.htm"
+    !insertmacro rbDeleteIfBare "Software\Classes\.html\OpenWithProgids"
+    !insertmacro rbDeleteIfBare "Software\Classes\.html"
   ${endIf}
 !macroend

@@ -45,9 +45,12 @@ describe('#56: the installer registers a browser', () => {
     assert.doesNotMatch(code, /UserChoice|ms-settings|SetAsDefault|FileAssoc.*APP_ASSOCIATE/i);
     // The only thing written under .htm and .html is the "Open with" list: never their default
     for (const line of code.split('\n').filter(l => /Software\\Classes\\\.html?/.test(l))) {
-      // Or the removal of a key that is left empty
-      assert.match(line, /\\OpenWithProgids" "\$\{RB_HTML_TYPE\}"|^\s*DeleteRegKey \/ifempty /, line);
+      // Or the removal of a key that is left with nothing in it
+      assert.match(line, /\\OpenWithProgids" "\$\{RB_HTML_TYPE\}"|^\s*!insertmacro rbDeleteIfBare /, line);
     }
+    // "/ifempty" deletes a key that still has values, such as another program's default
+    assert.doesNotMatch(code, /\/ifempty/i);
+    assert.match(section('rbDeleteIfBare'), /EnumRegValue[^\n]*\n\s*\$\{if\} \$\{Errors\}\s*EnumRegKey[^\n]*\n\s*\$\{if\} \$R9 == ""\s*DeleteRegKey/);
     assert.doesNotMatch(code, /Software\\Classes\\https?["\\]/);
   });
 

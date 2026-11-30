@@ -19,6 +19,7 @@ const { HistoryManager } = require('./history');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
 const { ShieldsManager } = require('./shields2');
+const { FilterSubscriptions } = require('./filter-subscriptions');
 const { CompanionRailManager } = require('./companion-rail');
 const { AudioGrabberManager } = require('./audio-grabber');
 const { ContainerManager } = require('./containers');
@@ -38,7 +39,7 @@ const { exportBookmarksToHtml, parseBookmarksHtml, exportVaultToCsv, parseVaultC
 const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
-const { createShieldsGuard, parseFilterList } = require('./shields-guard');
+const { createShieldsGuard, parseFilterList, isPaused } = require('./shields-guard');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 
@@ -60,6 +61,11 @@ const historyManager = new HistoryManager({
 const syncManager = new SyncManager();
 const archiveManager = new ArchiveManager();
 const shieldsManager = new ShieldsManager();
+// Downloaded filter lists. Off until the user turns one on.
+const filterLists = new FilterSubscriptions({
+  dir: app.getPath('userData'),
+  fetch: (address, options) => require('electron').net.fetch(address, options) // usable after 'ready'
+});
 const companionRailManager = new CompanionRailManager();
 const audioGrabberManager = new AudioGrabberManager();
 const containerManager = new ContainerManager();
@@ -139,6 +145,7 @@ app.on('web-contents-created', (_event, contents) => {
 const shieldsGuard = createShieldsGuard({
   rules: trackerRules,
   isDomainBlocked: (host) => shieldsManager.isDomainBlocked(host),
+  isListed: (request) => filterLists.engine.blocks(request),
   isEnabled: () => shieldsEnabled,
   pausedHosts,
   pageUrlOf: (id) => {
@@ -975,8 +982,8 @@ ipcMain.handle('archive:delete', (event, id) => archiveManager.delete(id));
 // ==========================================================================
 // Shields 2.0 & Live Network Inspector IPC (v1.5.0)
 // ==========================================================================
-ipcMain.handle('shields:get-subscriptions', () => shieldsManager.getSubscriptions());
-ipcMain.handle('shields:save-subscriptions', (event, subs) => shieldsManager.saveSubscriptions(subs));
+ipcMain.handle('shields:get-subscriptions', () => filterLists.state());
+ipcMain.handle('shields:save-subscriptions', (event, choices) => filterLists.save(choices));
 ipcMain.handle('network-inspector:get-logs', (event, tabId) => shieldsManager.getTabLogs(tabId));
 ipcMain.handle('network-inspector:clear-logs', (event, tabId) => {
   shieldsManager.clearTabLogs(tabId);
@@ -1292,6 +1299,16 @@ app.on('web-contents-created', (event, contents) => {
       historyManager.setTitle(contents.getURL(), title);
     });
 
+    // Elements the filter lists hide. A user style sheet, so the page cannot override it.
+    contents.on('dom-ready', () => {
+      try {
+        const u = new URL(contents.getURL());
+        if (!/^https?:$/.test(u.protocol) || !shieldsEnabled || isPaused(pausedHosts, [u.hostname])) return;
+        const css = filterLists.engine.cssFor(u.hostname);
+        if (css) contents.insertCSS(css, { cssOrigin: 'user' }).catch(() => {});
+      } catch {}
+    });
+
     contents.on('did-finish-load', () => {
       try {
         const u = contents.getURL();
@@ -1502,11 +1519,15 @@ const startup = app.whenReady().then(async () => {
   }
   applyDohConfig(dohEnabled);
   await initAppLink();
+  // Saved copies of the lists that are on, so the first page is already filtered
+  filterLists.loadSaved();
   setupDefaultSession();
   // Before the first window, so a container's first page already uses its proxy
   await containerManager.applyAllProxies();
   buildMenu();
   createWindow();
+  filterLists.refreshStale();
+  setInterval(() => filterLists.refreshStale(), 24 * 60 * 60 * 1000).unref();
   startUpdater();
   checkAppVersions().catch(() => {});
 });

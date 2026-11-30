@@ -135,7 +135,7 @@ test('Sync Union Merging Logic', () => {
 
 test('Shields 2.0 Subscriptions and Element Zapper', () => {
   const shields = new ShieldsManager();
-  assert.ok(shields.getSubscriptions());
+  assert.ok(shields.isDomainBlocked('www.google-analytics.com'));
 
   // Test custom domain zapper rules
   shields.addZapperRule('annoyingsite.com', '.cookie-banner');

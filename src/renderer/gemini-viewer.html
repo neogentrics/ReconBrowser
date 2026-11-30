@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-05b5EPc6qttX4mB8aSsW56JgspnhRSNvoQGw5BRnDV0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon Gemini Viewer</title>
   <link rel="stylesheet" href="startpage.css">
   <style>
@@ -430,9 +431,12 @@
         <div class="gemini-error-card">
           <div class="gemini-error-title">⚠️ Gemini Connection Error</div>
           <p>${escapeHtml(msg)}</p>
-          <button class="action-btn" onclick="console.log('RECON_GEMINI_REQ:LOAD:' + currentGeminiUrl)">Try Again</button>
+          <button class="action-btn" id="btn-try-again">Try Again</button>
         </div>
       `;
+      document.getElementById('btn-try-again').addEventListener('click', () => {
+        console.log('RECON_GEMINI_REQ:LOAD:' + currentGeminiUrl);
+      });
     }
 
     function wireLinkClicks() {

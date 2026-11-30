@@ -226,7 +226,10 @@ describe('Issue #14: Reader View rebuilds article markup', () => {
 
   it('never assigns page markup to innerHTML', () => {
     assert.doesNotMatch(renderer, /innerHTML = article\./);
-    assert.match(renderer, /readerBody\.replaceChildren\(window\.sanitizeArticle\(/);
+    // The only thing ever put in Reader View's body is what the sanitizer built
+    assert.match(renderer, /const content = window\.sanitizeArticle\(article\.contentHtml,/);
+    assert.deepEqual(renderer.match(/readerBody\.(replaceChildren|append\w*|prepend|insert\w+|innerHTML\s*=|outerHTML\s*=)[^;]*/g),
+      ['readerBody.replaceChildren(document.importNode(content, true))']);
   });
 });
 

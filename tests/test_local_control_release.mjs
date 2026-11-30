@@ -109,7 +109,8 @@ describe('Claude link release test: off by default', () => {
     fs.writeFileSync(path.join(t.folder, 'link.sock'), '');
     await t.control.start();
     assert.equal(fs.existsSync(t.endpointFile), false);
-    assert.equal(fs.existsSync(path.join(t.folder, 'link.sock')), false);
+    // A Windows pipe leaves no file behind
+    if (!windowsPipes) assert.equal(fs.existsSync(path.join(t.folder, 'link.sock')), false);
     await t.end();
   });
 

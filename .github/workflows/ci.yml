@@ -46,6 +46,6 @@ jobs:
       - name: Release, scope and tool tests
         run: node --test --test-timeout=60000 tests/test_local_control_release.mjs tests/test_local_control_scope.mjs tests/test_local_control_tools.mjs
       - name: Windows named-pipe access control
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: node tests/windows/pipe-access.mjs --second-user
 

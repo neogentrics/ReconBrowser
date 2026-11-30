@@ -7,11 +7,14 @@
 //   node tests/windows/pipe-access.mjs --live [--second-user]
 //                                                      against the running app, with
 //                                                      Claude link turned on
-//   node tests/windows/pipe-access.mjs --remote COMPUTER PIPE-NAME
-//                                                      run on ANOTHER computer
+//   Against a second computer, signed in to the first with the SAME account:
+//     on the first:   node tests/windows/pipe-access.mjs --comparison-pipe
+//     on the second:  node tests/windows/pipe-access.mjs --remote COMPUTER PIPE-NAME COMPARISON-NAME
+//                     (PIPE-NAME comes from --live on the first computer)
 //
-// It needs Node.js (tested with 24) and no packages. Exit code 0 means every check
-// that ran passed. Read the SKIPPED and INCONCLUSIVE lines: they were not proven.
+// It needs Node.js (tested with 24) and this repository's src folder, and no
+// packages. Exit code 1: a check failed. 0: none failed, but SKIPPED and
+// INCONCLUSIVE lines were not proven. 3: --remote proved nothing either way.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -36,7 +39,12 @@ if (process.platform !== 'win32') {
 const args = process.argv.slice(2);
 const secondUser = args.includes('--second-user');
 let failures = 0;
+const notProven = { SKIPPED: 0, INCONCLUSIVE: 0 };
 const line = (verdict, what, detail = '') => console.log(`${verdict.padEnd(12)} ${what}${detail ? `  [${detail}]` : ''}`);
+const unproven = (what, detail, verdict = 'INCONCLUSIVE') => {
+  notProven[verdict]++;
+  line(verdict, what, detail);
+};
 const check = (ok, what, detail) => {
   if (!ok) failures++;
   line(ok ? 'PASS' : 'FAIL', what, detail);
@@ -110,8 +118,8 @@ async function showOwnLoopback(name, label) {
 function mustRefuse(result, way, what, control) {
   const opens = result.ways[way];
   if (anyOpened(opens)) return check(false, what, show(opens));
-  if (!allDenied(opens)) return line('INCONCLUSIVE', what, showResult(result, way));
-  if (control === false) return line('INCONCLUSIVE', what, 'the same way did not open the comparison pipe either');
+  if (!allDenied(opens)) return unproven(what, showResult(result, way));
+  if (control === false) return unproven(what, 'the same way did not open the comparison pipe either');
   check(true, what, show(opens));
 }
 
@@ -120,9 +128,9 @@ function mustRefuse(result, way, what, control) {
  * which shows whether each way of signing in can reach a pipe at all.
  */
 async function checkAccounts(name, label, { plain = null, allowAccount = false } = {}) {
-  if (!secondUser) return line('SKIPPED', `${label}: a second local account`, 'run with --second-user, as administrator');
+  if (!secondUser) return unproven(`${label}: a second local account`, 'run with --second-user, as administrator', 'SKIPPED');
   const result = await probe('accounts', name, { allowAccount });
-  if (result.skipped) return line('SKIPPED', `${label}: a second local account`, result.skipped);
+  if (result.skipped) return unproven(`${label}: a second local account`, result.skipped, 'SKIPPED');
   for (const note of result.notes) line('INFO', note);
   if (!result.done) return check(false, `${label}: the account test ran to the end`, result.error);
   const reached = (way) => (plain ? anyOpened(plain.ways[way]) : null);
@@ -139,16 +147,34 @@ async function checkAccounts(name, label, { plain = null, allowAccount = false }
     opened && reached('SHARE') !== false);
 }
 
-async function remote(computer, name) {
-  console.log(`From this computer to \\\\${computer}\\pipe\\${name}`);
+/** On the computer being tested: an ordinary Node pipe for --remote to compare against. */
+async function comparisonPipe() {
+  const name = `rb-plain-pipe-test-${process.pid}`;
+  const plain = net.createServer((socket) => { socket.on('error', () => {}); });
+  await new Promise(r => plain.listen(PREFIX + name, r));
+  console.log(`Comparison pipe: ${name}\nLeave this running (10 minutes at most; Ctrl+C ends it) while the other computer runs --remote.`);
+  await new Promise((resolve) => setTimeout(resolve, 10 * 60 * 1000));
+  plain.close();
+}
+
+/**
+ * On another computer. "Denied" alone proves nothing: Windows also says it when
+ * this computer has no access to that one at all. So an ordinary pipe there must
+ * open first, over the same path and sign-in.
+ */
+async function remote(computer, name, comparison) {
+  console.log(`From this computer to \\\\${computer}\\pipe\\...`);
+  const control = await probe('open', comparison, { server: computer });
+  const reachable = anyOpened(control.ways.OPEN);
+  line('INFO', 'the ordinary comparison pipe', showResult(control, 'OPEN'));
   const result = await probe('open', name, { server: computer });
   const opens = result.ways.OPEN;
-  if (anyOpened(opens)) check(false, 'another computer can’t open the pipe', show(opens));
-  else if (allDenied(opens)) check(true, 'another computer can’t open the pipe', show(opens));
-  else line('INCONCLUSIVE', 'another computer can’t open the pipe', showResult(result, 'OPEN'));
-  console.log('\nA "no-answer" or "failed" here can also mean the two computers can’t share files at all.\n' +
-    `Confirm that they can (for example, dir \\\\${computer}\\IPC$ or a shared folder), and run this once\n` +
-    'signed in to that computer with the SAME account, which is the case the pipe’s deny rule is for.');
+  const what = 'another computer can’t open Claude link’s pipe';
+  if (anyOpened(opens)) return check(false, what, show(opens));
+  if (reachable && allDenied(opens)) return check(true, what, show(opens));
+  unproven(what, reachable
+    ? showResult(result, 'OPEN')
+    : 'the comparison pipe didn’t open either, so this computer can’t reach that one’s pipes. Sign in to it first (net use \\\\COMPUTER\\IPC$ /user:COMPUTER\\ACCOUNT *) and check that File and Printer Sharing is on there');
 }
 
 async function live() {
@@ -162,7 +188,8 @@ async function live() {
     process.exit(2);
   }
   const name = endpoint.slice(PREFIX.length);
-  console.log(`The running app's pipe: ${name}\nFor the second-computer test:  node pipe-access.mjs --remote ${os.hostname()} ${name}\n`);
+  console.log(`The running app's pipe: ${name}\nSecond-computer test: run --comparison-pipe here, then on the other computer:\n` +
+    `  node pipe-access.mjs --remote ${os.hostname()} ${name} COMPARISON-NAME\n`);
   checkRules(await probe('rules', name), 'running app');
   await showOwnLoopback(name, 'running app');
   // The running app's access list is only read, never changed
@@ -240,16 +267,21 @@ async function selfTest() {
 }
 
 if (args[0] === '--remote') {
-  if (args.length < 3) {
-    console.error('Use: node pipe-access.mjs --remote COMPUTER PIPE-NAME');
+  if (args.length < 4) {
+    console.error('Use: node pipe-access.mjs --remote COMPUTER PIPE-NAME COMPARISON-NAME');
     process.exit(2);
   }
-  await remote(args[1], args[2]);
+  await remote(args[1], args[2], args[3]);
+} else if (args[0] === '--comparison-pipe') {
+  await comparisonPipe();
 } else if (args.includes('--live')) {
   await live();
 } else {
   await selfTest();
 }
 
-console.log(failures ? `\n${failures} check(s) FAILED.` : '\nEvery check that ran passed. Check the SKIPPED and INCONCLUSIVE lines above.');
-process.exit(failures ? 1 : 0);
+const open = `${notProven.INCONCLUSIVE} INCONCLUSIVE and ${notProven.SKIPPED} SKIPPED`;
+console.log(failures
+  ? `\n${failures} check(s) FAILED. ${open}.`
+  : `\nNo check failed. ${open}: those were NOT proven.`);
+process.exit(failures ? 1 : args[0] === '--remote' && notProven.INCONCLUSIVE ? 3 : 0);

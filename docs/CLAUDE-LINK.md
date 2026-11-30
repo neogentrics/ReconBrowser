@@ -103,7 +103,19 @@ To test it on a Windows computer, from a copy of this repository:
 node tests/windows/pipe-access.mjs                          # checks a pipe made by this code
 node tests/windows/pipe-access.mjs --second-user            # also as a second account (administrator)
 node tests/windows/pipe-access.mjs --live --second-user     # checks the running app's pipe
-node tests/windows/pipe-access.mjs --remote COMPUTER NAME   # run on a second computer
 ```
 
-`--second-user` makes a temporary local account and removes it again.
+`--second-user` makes a temporary local account and removes it again. The first two put that account on a **test** pipe's access list for a moment, to check that the rule against network sign-ins keeps it out by itself. `--live` never changes the running app's pipe.
+
+**The test with a second computer** is the one that settles whether another computer can reach the pipe. Sign in from the second computer to the first with the same account. Then:
+
+```
+# on the first computer, with Claude link on: note the pipe name that --live prints
+node tests/windows/pipe-access.mjs --live
+node tests/windows/pipe-access.mjs --comparison-pipe        # leave it running
+
+# on the second computer
+node tests/windows/pipe-access.mjs --remote COMPUTER PIPE-NAME COMPARISON-NAME
+```
+
+It passes only if the ordinary comparison pipe opens from there and Claude link's pipe is denied.

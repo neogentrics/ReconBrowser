@@ -8,7 +8,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
-import { findApp, copyApp, start, tempFolder, until, wait } from './app.mjs';
+import { findApp, copyApp, start, tempFolder, until, wait, within } from './app.mjs';
 
 const { flipFuses, FuseVersion, FuseV1Options } = createRequire(import.meta.url)('@electron/fuses');
 // Electron checks the app file against its recorded hashes on these only
@@ -20,7 +20,7 @@ const running = new Set();
 
 async function check(name, run) {
   try {
-    const note = await run();
+    const note = await within(180000, name, run());
     results.push(['ok  ', name, note]);
   } catch (err) {
     results.push(['FAIL', name, err.stack || err.message]);

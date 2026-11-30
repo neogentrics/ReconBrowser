@@ -62,9 +62,11 @@ jobs:
         run: node tests/packaged/fuses.mjs
       - name: Start the packaged app (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 12
         run: xvfb-run -a node tests/packaged/launch.mjs
       - name: Start the packaged app
         if: runner.os != 'Linux'
+        timeout-minutes: 12
         run: node tests/packaged/launch.mjs
       - name: Build the Windows installer
         if: runner.os == 'Windows'

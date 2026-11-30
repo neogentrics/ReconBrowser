@@ -56,5 +56,11 @@
     DeleteRegKey SHELL_CONTEXT "Software\Classes\${RB_HTML_TYPE}"
     DeleteRegValue SHELL_CONTEXT "Software\Classes\.htm\OpenWithProgids" "${RB_HTML_TYPE}"
     DeleteRegValue SHELL_CONTEXT "Software\Classes\.html\OpenWithProgids" "${RB_HTML_TYPE}"
+    ; Keys that only the line above had made are removed too. "/ifempty" leaves
+    ; any key that holds something else.
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.htm\OpenWithProgids"
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.htm"
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.html\OpenWithProgids"
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.html"
   ${endIf}
 !macroend

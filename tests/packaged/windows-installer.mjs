@@ -34,7 +34,9 @@ function value(key, name = null) {
   if (out.status !== 0) return null;
   const line = out.stdout.split(/\r?\n/).find(l => /\sREG_[A-Z_]+/.test(l));
   const match = line && /\sREG_[A-Z_]+(?:\s{4}(.*))?$/.exec(line);
-  return match ? (match[1] || '') : null;
+  const text = match ? (match[1] || '') : null;
+  // How reg.exe shows a key that exists but has no default value
+  return name === null && text === '(value not set)' ? null : text;
 }
 const keyExists = (key) => reg('query', key).status === 0;
 
@@ -62,7 +64,17 @@ assert.ok(fs.existsSync(installer), `Build the installer first: ${installer}`);
 const folder = path.join(tempFolder('installed'), 'ReconBrowser');
 const exe = path.join(folder, 'Recon Browser.exe');
 const uninstaller = path.join(folder, 'Uninstall Recon Browser.exe');
+// A file type key that holds a value and nothing else, as another program might leave
+// one. Cleaning up must not take it. Made only where there is no such key.
+const CANARY = `${HIVE}\\Software\\Classes\\.htm`;
+const ownCanary = !keyExists(CANARY);
+if (ownCanary) assert.equal(reg('add', CANARY, '/ve', '/d', 'SomeOtherProgram.test', '/f').status, 0, 'could not add the test key');
+
 const before = defaults();
+// Keys for file types that were not there before must not be left behind
+const typeKeys = () => ['HKCU', 'HKLM'].flatMap(h => ['.htm', '.html'].flatMap(e =>
+  [`${h}\\Software\\Classes\\${e}`, `${h}\\Software\\Classes\\${e}\\OpenWithProgids`])).filter(keyExists);
+const typeKeysBefore = typeKeys();
 
 function run(file, args) {
   // /D and _? must come last and unquoted, which is how NSIS reads them
@@ -190,6 +202,8 @@ try {
     installed = false;
     checkRemoved();
     assert.equal(defaults(), before);
+    assert.deepEqual(typeKeys(), typeKeysBefore, 'no key made for the installation is left behind');
+    if (ownCanary) assert.equal(value(CANARY), 'SomeOtherProgram.test', 'a key holding another program’s value was removed');
   });
 } catch (err) {
   failed = true;
@@ -201,6 +215,7 @@ try {
   if (installed && fs.existsSync(uninstaller)) {
     try { uninstall(); } catch (err) { console.error(`Cleanup failed: ${err.message}`); }
   }
+  if (ownCanary) reg('delete', CANARY, '/f');
 }
 console.log(failed ? '\nFAILED' : '\nAll installer checks passed');
 process.exit(failed ? 1 : 0);

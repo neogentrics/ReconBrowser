@@ -66,8 +66,19 @@ export async function until(what, check, ms = 30000) {
   }
 }
 
+/** Fails rather than waits for ever. */
+export function within(ms, what, work) {
+  let timer;
+  return Promise.race([
+    work,
+    new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`Timed out: ${what}`)), ms); })
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** Evaluates code in one page, over the debugging port. */
-async function evaluate(socketUrl, expression) {
+const evaluate = (socketUrl, expression) => within(20000, 'a page did not answer', ask(socketUrl, expression));
+
+async function ask(socketUrl, expression) {
   const socket = new WebSocket(socketUrl);
   try {
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('debug socket failed')); });
@@ -91,7 +102,9 @@ async function evaluate(socketUrl, expression) {
 export function start(app, { userData, args = [], env = {} } = {}) {
   const portFile = path.join(userData, 'DevToolsActivePort');
   fs.rmSync(portFile, { force: true });
-  const sandbox = process.platform === 'linux' ? ['--no-sandbox'] : [];
+  // On macOS the real Keychain can stop to ask permission, which nobody can answer here
+  const sandbox = process.platform === 'linux' ? ['--no-sandbox']
+    : process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
   const child = spawn(app.executable, [...sandbox, `--user-data-dir=${userData}`, '--remote-debugging-port=0', ...args], {
     env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'
   });
@@ -133,6 +146,8 @@ export function start(app, { userData, args = [], env = {} } = {}) {
     /** Closes the browser the way a person would, so it saves what it holds. */
     async quit(run) {
       await run('setTimeout(() => window.close(), 50), true').catch(() => {});
+      // A Mac app stays running with no window, so it is asked to quit
+      if (process.platform === 'darwin') setTimeout(() => child.kill('SIGTERM'), 2000);
       const ended = await Promise.race([exited, wait(20000).then(() => null)]);
       if (!ended) {
         kill();

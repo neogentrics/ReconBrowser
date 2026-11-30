@@ -583,10 +583,23 @@
 
             <div class="setting-toggle-row">
               <div class="setting-label-group">
-                <strong>DNS-over-HTTPS (Cloudflare &amp; Google)</strong>
-                <small>Encrypts DNS lookups against ISP snooping. Cloudflare and Google receive them.</small>
+                <strong>DNS-over-HTTPS</strong>
+                <small>Encrypts address lookups. While on, nothing is sent as unencrypted DNS: if your provider can't be reached, pages don't load.</small>
               </div>
               <input type="checkbox" id="toggle-doh" class="recon-checkbox" checked />
+            </div>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong><label for="select-doh-provider">DNS-over-HTTPS provider</label></strong>
+                <small id="doh-provider-note"></small>
+              </div>
+              <select id="select-doh-provider" class="settings-select">
+                <option value="cloudflare">Cloudflare only</option>
+                <option value="google">Google only</option>
+                <option value="quad9">Quad9 only</option>
+                <option value="cloudflare-quad9" selected>Cloudflare + Quad9</option>
+                <option value="cloudflare-google">Cloudflare + Google</option>
+              </select>
             </div>
             <div style="margin: 6px 0 12px;">
               <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH Status (Cloudflare)...</button>
@@ -662,7 +675,7 @@
                 </div>
               </div>
               <p class="ultra-banner-desc" style="font-size: 11px; margin: 8px 0 0; opacity: 0.85; line-height: 1.4;">
-                Recon Browser never transmits diagnostic reports, user telemetry, or device identifiers to remote servers. Filtering shields execute exclusively within your local environment.
+                Recon Browser never transmits diagnostic reports, user telemetry, or device identifiers to remote servers. Filtering shields execute exclusively within your local environment. Address lookups go to the DNS-over-HTTPS provider chosen above, or to your system's DNS when that switch is off.
               </p>
             </div>
           </div>

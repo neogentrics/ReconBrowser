@@ -39,6 +39,7 @@ const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link')
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, parseFilterList } = require('./shields-guard');
+const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 
@@ -579,40 +580,54 @@ function findLocalAppPath(appName) {
 }
 
 // IPC Handlers
-let dohEnabled = true;
+// DNS-over-HTTPS: one saved choice for every window, applied before anything uses the network
+const dnsSettings = new DnsSettings(app.getPath('userData'));
 
-function applyDohConfig(enabled) {
-  dohEnabled = enabled;
-  if (app.configureHostResolver) {
-    try {
-      if (enabled) {
-        app.configureHostResolver({
-          enableBuiltInResolver: true,
-          secureDnsMode: 'secure',
-          secureDnsServers: [
-            'https://1.1.1.1/dns-query',
-            'https://1.0.0.1/dns-query',
-            'https://cloudflare-dns.com/dns-query',
-            'https://dns.google/dns-query'
-          ]
-        });
-        console.log('[Recon Network] DoH Configured: Cloudflare 1.1.1.1 & Google DNS Secure Mode');
-      } else {
-        app.configureHostResolver({
-          enableBuiltInResolver: false,
-          secureDnsMode: 'off',
-          secureDnsServers: []
-        });
-        console.log('[Recon Network] DoH Disabled: Standard System DNS Resolver');
-      }
-    } catch (err) {
-      console.error('[Recon Network] Failed to configure host resolver:', err);
-    }
+function applyDohConfig() {
+  if (!app.configureHostResolver) return;
+  try {
+    app.configureHostResolver(resolverConfig(dnsSettings));
+    console.log(dnsSettings.enabled
+      ? `[Recon Network] DoH on (${labelOf(dnsSettings.provider)}), secure mode`
+      : '[Recon Network] DoH off: system DNS');
+  } catch (err) {
+    console.error('[Recon Network] Failed to configure host resolver:', err);
   }
 }
 
 ipcMain.on('toggle-doh', (event, enabled) => {
-  applyDohConfig(enabled);
+  dnsSettings.setEnabled(enabled);
+  applyDohConfig();
+});
+
+ipcMain.handle('dns:get', () => dnsSettings.state());
+ipcMain.handle('dns:set-provider', (event, id) => {
+  if (dnsSettings.choose(id)) {
+    applyDohConfig();
+    windows.broadcast('dns-changed', dnsSettings.state());
+  }
+  return dnsSettings.state();
+});
+
+// A page failed. If a lookup through the same resolver fails too, the DNS provider
+// is what cannot be reached, and the window should say that.
+ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
+  if (!dnsSettings.enabled) return null;
+  let timer;
+  try {
+    await Promise.race([
+      session.defaultSession.resolveHost('example.com', { cacheUsage: 'disallowed' }),
+      new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), 6000); })
+    ]);
+  } catch {
+    return { reason: unreachableMessage(dnsSettings.provider) };
+  } finally {
+    clearTimeout(timer);
+  }
+  // Quad9 answers "no such address" for the domains it blocks
+  return errorCode === -105 && CHOICES[dnsSettings.provider][0] === 'quad9'
+    ? { note: 'Quad9 also blocks known malware domains, which look like this.' }
+    : null;
 });
 
 ipcMain.on('toggle-shields', (event, enabled) => {
@@ -1479,7 +1494,7 @@ const startup = app.whenReady().then(async () => {
   } catch (err) {
     console.warn('[Recon Migration] Startup audit warning:', err.message);
   }
-  applyDohConfig(dohEnabled);
+  applyDohConfig();
   await initAppLink();
   setupDefaultSession();
   buildMenu();

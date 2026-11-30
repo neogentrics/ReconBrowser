@@ -46,7 +46,19 @@ The latest version is **v1.10.0**. Download it from [GitHub Releases](https://gi
 
 When it starts, and when you open the App Link panel in Settings, Recon Browser also reads `https://recontowers.com/apps/versions.json` to see whether your other Recon Towers apps have newer versions. It is a plain download of that one file, with no cookies, ids or list of your apps, and the answer is kept for a day (an hour if the site can't be reached). Refresh in that panel asks again.
 
-**Who sees your DNS lookups.** DNS-over-HTTPS is on by default. Looking up a site's address then goes over encrypted HTTPS to **Cloudflare** (`1.1.1.1`, `1.0.0.1`, `cloudflare-dns.com`) or **Google** (`dns.google`). The app uses both, and either one can receive any lookup, so treat both as able to see the domain names you visit, along with your IP address. Your internet provider can't read the lookups, though it can still see which servers you connect to. If you turn the switch off in Settings, your system's own DNS is used instead (often your provider's or router's).
+**Who sees your DNS lookups.** DNS-over-HTTPS is on by default: looking up a site's address goes over encrypted HTTPS to the provider chosen in *Settings → Privacy & Shields*. That company sees the domain names you visit and your IP address. Your internet provider can't read the lookups, though it can still see which servers you connect to. There are five choices:
+
+| Choice | Who answers your lookups |
+|---|---|
+| Cloudflare only | **Cloudflare** (`1.1.1.1`, `1.0.0.1`) |
+| Google only | **Google** (`8.8.8.8`, `8.8.4.4`) |
+| Quad9 only | **Quad9** (`9.9.9.9`, `149.112.112.112`), which blocks known malware domains |
+| **Cloudflare + Quad9** (default) | Cloudflare. Quad9 takes over only if Cloudflare stops answering |
+| Cloudflare + Google | Cloudflare. Google takes over only if Cloudflare stops answering |
+
+**A pair is not shared between the two.** The first answers every lookup, and the other is a backup. While the first is answering, the backup only gets a routine availability check (a lookup of `www.gstatic.com`), so it sees your IP address but not the sites you visit. Once the backup has taken over, it can go on answering, even after the first is back, until you restart the browser or the backup stops too. So with the default, Quad9's malware blocking applies only while Quad9 is the one answering. Google's DNS is used only if you choose it.
+
+**If no chosen provider can be reached, pages don't load,** and the browser says why. It does not fall back to unencrypted DNS. The providers are contacted by IP address, so the browser never needs your system's DNS to find them. If you turn the DNS-over-HTTPS switch off, your system's own DNS is used instead (often your provider's or router's).
 
 An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 
@@ -239,7 +251,7 @@ The first stable release: multi-tab browsing, the DuckDuckGo address bar with `!
 | **Telemetry & Pingbacks** | **Disabled / Stripped** | Enabled | Enabled | Minimal |
 | **Crypto / Token Rewards Bloat**| **None (Pure Web)** | None | None | Enabled (BAT/Wallet) |
 | **Recon Apps Ecosystem Sync** | **Native** | None | None | None |
-| **Encrypted DoH by Default** | **Yes (Cloudflare & Google)**| Optional | Optional | Enabled |
+| **Encrypted DoH by Default** | **Yes (Cloudflare + Quad9, or your choice)**| Optional | Optional | Enabled |
 
 ---
 

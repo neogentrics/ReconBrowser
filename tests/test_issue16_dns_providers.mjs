@@ -2,45 +2,45 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const main = read('src/main/index.js');
+const { PROVIDERS, CHOICES, DEFAULT_CHOICE, serversFor } = require('../src/main/doh.js');
 const readme = read('README.md');
+const html = read('src/renderer/index.html');
 
-// The resolvers the app really configures
-const list = main.slice(main.indexOf('secureDnsServers: ['), main.indexOf(']', main.indexOf('secureDnsServers: [')));
-const hosts = [...list.matchAll(/https:\/\/([^/']+)\/dns-query/g)].map(m => m[1]);
-const PROVIDERS = { '1.1.1.1': 'Cloudflare', '1.0.0.1': 'Cloudflare', 'cloudflare-dns.com': 'Cloudflare', 'dns.google': 'Google' };
+const hostOf = (server) => new URL(server).hostname;
 
+// What the README and the app say about DNS must match what the code does (#16, #36)
 describe('Issue #16: the DNS providers are stated truthfully', () => {
-  it('knows who runs every resolver the app uses', () => {
-    assert.ok(hosts.length > 0);
-    // A new resolver fails here until it is added above and to the README
-    for (const host of hosts) assert.ok(PROVIDERS[host], host);
-  });
-
-  it('names every resolver and its provider in the README', () => {
-    const section = readme.split('\n').find(line => line.startsWith('**Who sees your DNS lookups.**'));
-    assert.ok(section);
-    for (const host of hosts) {
-      assert.ok(section.includes(`\`${host}\``), host);
-      assert.ok(section.includes(PROVIDERS[host]), PROVIDERS[host]);
-    }
-    assert.match(readme, /\*\*Encrypted DoH by Default\*\* \| \*\*Yes \(Cloudflare & Google\)\*\*/);
-  });
-
-  it('names no provider the app does not use', () => {
-    for (const file of ['README.md', 'config/shields-config.json', 'src/renderer/index.html', 'src/renderer/renderer.js']) {
-      assert.doesNotMatch(read(file), /quad9/i, file);
+  it('names every address of every provider next to its company in the README', () => {
+    for (const { name, servers } of Object.values(PROVIDERS)) {
+      const row = readme.split('\n').find(line => line.startsWith(`| ${name} only |`));
+      assert.ok(row, name);
+      for (const server of servers) assert.ok(row.includes(`\`${hostOf(server)}\``), `${name} ${hostOf(server)}`);
     }
   });
 
-  it('names both providers wherever the app announces encrypted DNS', () => {
-    assert.match(read('src/renderer/index.html'), /DNS-over-HTTPS \(Cloudflare &amp; Google\)/);
-    const toasts = [...read('src/renderer/renderer.js').matchAll(/'DNS-over-HTTPS: Encrypted[^']*'/g)].map(m => m[0]);
-    assert.ok(toasts.length > 0);
-    for (const toast of toasts) assert.match(toast, /Cloudflare & Google/);
+  it('states the default, and that Google is used only by choice', () => {
+    assert.equal(DEFAULT_CHOICE, 'cloudflare-quad9');
+    assert.ok(!serversFor(DEFAULT_CHOICE).some(s => PROVIDERS.google.servers.includes(s)));
+    assert.match(readme, /\*\*Cloudflare \+ Quad9\*\* \(default\)/);
+    assert.match(readme, /Google's DNS is used only if you choose it/);
+    assert.match(readme, /\*\*Encrypted DoH by Default\*\* \| \*\*Yes \(Cloudflare \+ Quad9, or your choice\)\*\*/);
+  });
+
+  it('keeps the resolver list in one place', () => {
+    assert.doesNotMatch(read('src/main/index.js'), /dns-query|secureDnsServers/);
+    const config = JSON.parse(read('config/shields-config.json')).dns_over_https;
+    assert.deepEqual([config.provider, ...config.fallbacks].sort(), [...serversFor(DEFAULT_CHOICE)].sort());
+  });
+
+  it('labels the setting without naming providers that may not be in use', () => {
+    assert.doesNotMatch(html, /DNS-over-HTTPS \(Cloudflare/);
+    assert.doesNotMatch(read('src/renderer/renderer.js'), /Encrypted \((Cloudflare|Google|Quad9)/);
+    assert.equal(Object.keys(CHOICES).length, 5);
   });
 });

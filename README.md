@@ -48,6 +48,8 @@ When it starts, and when you open the App Link panel in Settings, Recon Browser 
 
 **Who sees your DNS lookups.** DNS-over-HTTPS is on by default. Looking up a site's address then goes over encrypted HTTPS to **Cloudflare** (`1.1.1.1`, `1.0.0.1`, `cloudflare-dns.com`) or **Google** (`dns.google`). The app uses both, and either one can receive any lookup, so treat both as able to see the domain names you visit, along with your IP address. Your internet provider can't read the lookups, though it can still see which servers you connect to. If you turn the switch off in Settings, your system's own DNS is used instead (often your provider's or router's).
 
+**Filter lists.** Shields always use the list built into the app. EasyPrivacy, Fanboy's Annoyance List and lists you add yourself are off until you turn them on in Settings. A list that is on is downloaded from its publisher (`v.firebog.net`, `secure.fanboy.co.nz`, or your address) and again every few days, with no cookies. Domain rules, most Adblock-style rules that start with `||` and plain element-hiding rules are used; other kinds of rule are skipped.
+
 An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 
 ---

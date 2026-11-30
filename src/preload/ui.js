@@ -23,6 +23,7 @@ const INVOKE = [
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
   'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
   'ollama:ask', 'ollama:check', 'ollama:extract-claims', 'ollama:rewrite', 'ollama:summarize',
+  'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
@@ -39,14 +40,15 @@ const SEND = [
 ];
 
 const RECEIVE = [
-  'archive-active-page', 'audio-grabber-open', 'bookmark-active-tab', 'bookmark-link',
+  'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
   'copy-clip-as-markdown', 'dns-changed', 'media-detected-update', 'menu-close-tab', 'menu-new-container-tab',
   'menu-new-ephemeral-tab', 'menu-new-tab', 'menu-next-tab', 'menu-open-clip',
   'menu-open-history', 'menu-open-settings', 'menu-open-spotlight', 'menu-prev-tab',
   'menu-read-aloud', 'menu-reload', 'menu-set-aspect', 'menu-set-theme', 'menu-shortcuts',
   'menu-stop-reading', 'menu-toggle-reader', 'open-about-dialog', 'open-clip-dialog',
-  'open-external-links', 'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'shield-blocked-update',
+  'open-external-links', 'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'protection-changed',
+  'shield-blocked-update',
   'tab-reopen-container', 'tab-reopen-ephemeral', 'trigger-element-zapper', 'updater-status',
   'workspaces-changed'
 ];

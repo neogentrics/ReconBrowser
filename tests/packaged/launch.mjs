@@ -161,6 +161,26 @@ await check('a changed app file does not run', async () => {
   assert.equal(outcome, 'stopped', 'the changed app ran');
 });
 
+await check('the bundled safety lists are in the build and work', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  // Neither address is loaded: one is asked about first, the other is stopped
+  const type = (text) => run(`(() => { const bar = document.getElementById('omnibar'); bar.value = ${JSON.stringify(text)}; bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`);
+  const title = (wanted) => until(`the warning "${wanted}"`, () =>
+    run(`!document.getElementById('site-warning').hidden && document.getElementById('site-warning-title').textContent === ${JSON.stringify(wanted)}`));
+  await type('crunchyrol.com');
+  await title('Did you mean crunchyroll.com?');
+  await type('scam-test.invalid');
+  await title('This site is known for scams or malware');
+  const dns = await run(`ipcRenderer.invoke('dns:get').then(s => s.label)`);
+  assert.equal(dns, 'Quad9, then Cloudflare');
+  const { bundled, updateLists } = await run(`ipcRenderer.invoke('protection:get')`);
+  assert.ok(bundled > 1000, `only ${bundled} bundled entries`);
+  assert.equal(updateLists, false);
+  await browser.quit(run);
+  return `${bundled} bundled entries`;
+});
+
 await check('cookies saved by an unencrypted build are still sent', async () => {
   // The same app as an earlier version had it: cookies not encrypted
   const earlier = await variant('earlier', { [FuseV1Options.EnableCookieEncryption]: false });

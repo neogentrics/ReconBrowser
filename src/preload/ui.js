@@ -21,7 +21,7 @@ const INVOKE = [
   'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
   'history:clear', 'history:delete', 'history:get-all', 'history:get-grouped',
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
-  'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
+  'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
   'ollama:ask', 'ollama:check', 'ollama:extract-claims', 'ollama:rewrite', 'ollama:summarize',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',

@@ -30,7 +30,7 @@
       </div>
     </div>
 
-    <div id="tabs-container"></div>
+    <div id="tabs-container" role="tablist"></div>
     <button id="btn-new-tab" title="New Tab (Ctrl+T)">+</button>
   </div>
 
@@ -189,7 +189,7 @@
   </div>
 
   <!-- Optional Bookmarks Bar Below Navbar -->
-  <div id="bookmarks-bar" class="bookmarks-bar" style="display: none; height: 32px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
+  <div id="bookmarks-bar" class="bookmarks-bar" tabindex="0" aria-label="Bookmarks bar" style="display: none; height: 32px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
     <!-- Rendered bookmarks buttons go here -->
   </div>
 
@@ -1458,6 +1458,23 @@
     </form>
   </dialog>
 
+  <dialog id="bookmark-dlg" class="settings-modal input-dialog" aria-labelledby="bookmark-dlg-heading">
+    <form data-bookmark-dialog="form">
+      <div class="input-dialog-header" id="bookmark-dlg-heading">Edit bookmark</div>
+      <div class="input-dialog-body">
+        <label for="bookmark-dlg-title">Name</label>
+        <input type="text" id="bookmark-dlg-title" data-bookmark-dialog="title" class="settings-input" maxlength="300" autocomplete="off" spellcheck="false" />
+        <label for="bookmark-dlg-url">Address</label>
+        <input type="text" id="bookmark-dlg-url" data-bookmark-dialog="url" class="settings-input" autocomplete="off" spellcheck="false" />
+        <div class="bookmark-dlg-problem" data-bookmark-dialog="problem" role="alert"></div>
+      </div>
+      <div class="input-dialog-footer">
+        <button type="button" class="btn-subtle" data-bookmark-dialog="cancel">Cancel</button>
+        <button type="submit" class="btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Live Network Inspector Drawer (v1.5.0) -->
   <div id="network-inspector-drawer" class="inspector-drawer-hidden">
     <div class="inspector-drawer-header">
@@ -1681,6 +1698,9 @@
   <script src="page-loading.js"></script>
   <script src="menus.js"></script>
   <script src="bookmark-folders.js"></script>
+  <script src="bookmark-edits.js"></script>
+  <script src="tab-order.js"></script>
+  <script src="right-click.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

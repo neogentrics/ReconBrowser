@@ -45,6 +45,7 @@ const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
 const { launchTargets } = require('./launch-targets');
+const { showContextMenu } = require('./context-menus');
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -1358,6 +1359,14 @@ ipcMain.handle('workspaces:delete', (event, { id }) => {
 });
 ipcMain.handle('workspaces:set-active', (event, { id }) => {
   return workspaceManager.setActive(id);
+});
+
+// Right-click menus on the window's tabs and bookmarks. Only a browser window may ask.
+ipcMain.handle('menu:show', (event, request) => {
+  const win = windows.windowFor(event.sender);
+  if (!win || win.webContents !== event.sender) return null;
+  const { kind, state, at } = request || {};
+  return showContextMenu({ Menu, window: win, kind, state, at, zoom: event.sender.getZoomFactor() });
 });
 
 // Context menu & history logging on web contents

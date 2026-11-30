@@ -206,6 +206,46 @@ function reorderTabsFromDom() {
   newTabsMap.forEach((val, key) => tabs.set(key, val));
 }
 
+// ---- pinned, muted and closed tabs (used by the tab's right-click menu) ----
+
+// Tabs closed in this window that can be reopened. Held in memory only.
+let closedTabs = [];
+
+/** Keeps pinned tabs at the left of the strip. */
+function keepPinnedTabsFirst() {
+  const shown = [...tabsContainer.querySelectorAll('.tab')];
+  const wanted = tabOrder.pinnedFirst(shown, el => el.classList.contains('tab-pinned'));
+  if (wanted.some((el, i) => el !== shown[i])) wanted.forEach(el => tabsContainer.appendChild(el));
+  reorderTabsFromDom();
+}
+
+function placeTabAfter(id, otherId) {
+  tabs.get(otherId).tabEl.after(tabs.get(id).tabEl);
+  keepPinnedTabsFirst();
+}
+
+function setTabPinned(tab, pinned) {
+  tab.pinned = pinned;
+  tab.tabEl.classList.toggle('tab-pinned', pinned);
+  keepPinnedTabsFirst();
+}
+
+/** Silences a tab's page. A tab that is asleep or still loading is muted when its page is ready. */
+function setTabMuted(tab, muted) {
+  tab.muted = muted;
+  tab.tabEl.classList.toggle('tab-muted', muted);
+  try {
+    tab.webviewEl?.setAudioMuted(muted);
+  } catch {}
+}
+
+/** The address a tab is at, whether it is showing, asleep or failed to load. */
+function currentTabAddress(tab) {
+  if (tab.loadError) return tab.loadError.url;
+  if (tab.isSleeping) return tab.savedUrl || tab.url;
+  return (tab.webviewEl && webviewAddress(tab.webviewEl)) || tab.url;
+}
+
 // Container and Persona State (v1.7.0)
 const DEFAULT_CONTAINERS_CLIENT = [
   { id: 'default', name: 'Default', icon: '🌐', color: '#7c3aed', proxy: '', isDefault: true },
@@ -255,6 +295,10 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
   if (isEphemeral) tabEl.classList.add('tab-ephemeral');
   tabEl.setAttribute('data-tab-id', id);
   tabEl.setAttribute('draggable', 'true');
+  tabEl.setAttribute('role', 'tab');
+  tabEl.tabIndex = -1;
+  // A pinned tab shows only its icon, so its name is in the tooltip
+  tabEl.addEventListener('mouseenter', () => { tabEl.title = tabs.get(id)?.title || ''; });
   tabEl.style.setProperty('--tab-container-color', containerObj.color);
 
   const containerBadgeHtml = `<div class="tab-container-strip" style="background-color: ${containerObj.color};"></div>`;
@@ -264,6 +308,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     ${containerBadgeHtml}
     <span class="tab-favicon">${iconDisplay}</span>
     <span class="tab-title">${title}</span>
+    <span class="tab-muted-mark" title="Muted" aria-label="Muted">🔇</span>
     <span class="tab-close" title="Close Tab (Ctrl+W)">×</span>
   `;
 
@@ -311,7 +356,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     } else {
       tabsContainer.insertBefore(draggedTabEl, tabEl.nextSibling);
     }
-    reorderTabsFromDom();
+    keepPinnedTabsFirst();
   });
 
   tabEl.addEventListener('click', (e) => {
@@ -393,6 +438,11 @@ function wireWebviewEvents(tabData, webviewEl) {
         return;
       }
     }
+  });
+
+  // Muting is a setting of the page, so a woken tab needs it again
+  webviewEl.addEventListener('dom-ready', () => {
+    if (tabData.muted) webviewEl.setAudioMuted(true);
   });
 
   // Clicks inside a page do not reach this window, but the tab takes the focus
@@ -703,6 +753,11 @@ function switchTab(id) {
     }
   });
 
+  tabs.forEach((tab, tabId) => {
+    tab.tabEl.tabIndex = tabId === id ? 0 : -1;
+    tab.tabEl.setAttribute('aria-selected', String(tabId === id));
+  });
+
   const activeTab = tabs.get(id);
   updateOmnibar(activeTab.loadError ? activeTab.loadError.url : activeTab.url);
   showLoadError(activeTab);
@@ -725,9 +780,22 @@ function switchTab(id) {
   }
 }
 
-function closeTab(id) {
+/** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. */
+function closeTab(id, { remember = true } = {}) {
   if (!tabs.has(id)) return;
   const tab = tabs.get(id);
+
+  if (remember) {
+    closedTabs = tabOrder.rememberClosed(closedTabs, {
+      url: currentTabAddress(tab),
+      containerId: tab.containerId,
+      isEphemeral: tab.isEphemeral,
+      pinned: Boolean(tab.pinned),
+      muted: Boolean(tab.muted),
+      workspaceId: tab.workspaceId || 'default',
+      position: [...tabsContainer.querySelectorAll('.tab')].indexOf(tab.tabEl)
+    });
+  }
 
   if (tab.isEphemeral && tab.partitionKey) {
     ipcRenderer.invoke('containers:wipe-ephemeral', tab.partitionKey).catch(err => {
@@ -2642,7 +2710,7 @@ function renderBookmarks() {
           lastFolder = fName;
         }
         html += `
-          <div class="bookmark-dropdown-item" data-url="${escapeHtml(b.url)}">
+          <div class="bookmark-dropdown-item" role="button" data-url="${escapeHtml(b.url)}" data-bm="${bms.indexOf(b)}">
             <div class="bm-info" title="${escapeHtml(b.url)}">
               <span class="bm-favicon">${b.favicon || '★'}</span>
               <span class="bm-title">${escapeHtml(b.title)}</span>
@@ -2664,12 +2732,7 @@ function renderBookmarks() {
           }
           const url = el.getAttribute('data-url');
           if (url) {
-            const activeTab = tabs.get(activeTabId);
-            if (activeTab && activeTab.webviewEl) {
-              navigate(activeTab.webviewEl, url);
-            } else {
-              createTab(url, true);
-            }
+            openBookmark(url);
             if (bookmarksDropdown) bookmarksDropdown.style.display = 'none';
           }
         });
@@ -2679,8 +2742,8 @@ function renderBookmarks() {
 
   // 2. Render Bookmarks Bar
   if (bookmarksBar) {
-    bookmarksBar.innerHTML = bms.map(b => `
-      <div class="bookmark-bar-item" data-url="${escapeHtml(b.url)}" title="${escapeHtml(b.title)} (${escapeHtml(b.url)})">
+    bookmarksBar.innerHTML = bms.map((b, index) => `
+      <div class="bookmark-bar-item" role="button" data-url="${escapeHtml(b.url)}" data-bm="${index}" title="${escapeHtml(b.title)} (${escapeHtml(b.url)})">
         <span class="bm-favicon">${b.favicon || '★'}</span>
         <span class="bm-title">${escapeHtml(b.title)}</span>
       </div>
@@ -2690,20 +2753,15 @@ function renderBookmarks() {
       el.addEventListener('click', (e) => {
         const url = el.getAttribute('data-url');
         if (url) {
-          if (e.button === 1 || e.ctrlKey || e.metaKey) {
-            createTab(url, true);
-          } else {
-            const activeTab = tabs.get(activeTabId);
-            if (activeTab && activeTab.webviewEl) {
-              navigate(activeTab.webviewEl, url);
-            } else {
-              createTab(url, true);
-            }
-          }
+          if (e.button === 1 || e.ctrlKey || e.metaKey) openBookmarkInNewTab(url);
+          else openBookmark(url);
         }
       });
     });
   }
+
+  if (bookmarksList) setTabStop([...bookmarksList.querySelectorAll('.bookmark-dropdown-item')]);
+  if (bookmarksBar) setTabStop([...bookmarksBar.querySelectorAll('.bookmark-bar-item')]);
 }
 
 function setBookmarksBarVisibility(show, { persist = true } = {}) {
@@ -2711,6 +2769,31 @@ function setBookmarksBarVisibility(show, { persist = true } = {}) {
   if (bookmarksBar) bookmarksBar.style.display = show ? 'flex' : 'none';
   if (toggleBookmarksBar) toggleBookmarksBar.checked = show;
   if (settingsToggleBookmarksBar) settingsToggleBookmarksBar.checked = show;
+}
+
+/** The address a tab can load for a bookmark: Gemini and IPFS ones go through their viewer or gateway. */
+async function bookmarkTarget(url) {
+  if (url.startsWith('gemini://')) return getGeminiViewerURL(url);
+  if (url.startsWith('ipfs://') || url.startsWith('ipns://')) {
+    return ipcRenderer.invoke('ipfs:resolve', { uri: url, preferredGateway: localStorage.getItem('recon_ipfs_gateway') || 'auto' });
+  }
+  return url;
+}
+
+/** Opens a bookmark in the tab that is showing. */
+async function openBookmark(url) {
+  const target = await bookmarkTarget(url);
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab && activeTab.webviewEl) navigate(activeTab.webviewEl, target);
+  else createTab(target, true);
+}
+
+/** In a new tab like the one showing: the same container, and private if it is private. */
+async function openBookmarkInNewTab(url) {
+  const target = await bookmarkTarget(url);
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab) openLinkLike(activeTab, target);
+  else createTab(target, true);
 }
 
 if (selectBookmarkSort) selectBookmarkSort.addEventListener('change', renderBookmarks);
@@ -2798,7 +2881,7 @@ ipcRenderer.on('open-external-links', (_event, { urls, replaceStartTab }) => {
   const [first] = tabs.values();
   const spare = replaceStartTab && tabs.size === 1 && first.url.includes('startpage.html') ? first : null;
   for (const url of urls) createTab(url, true);
-  if (spare && urls.length) closeTab(spare.id);
+  if (spare && urls.length) closeTab(spare.id, { remember: false });
 });
 
 ipcRenderer.on('open-link-ephemeral', (event, { url }) => {
@@ -5040,7 +5123,7 @@ function reopenActiveTabInContainer(targetContainerId, isEphemeral = false) {
   const oldTabId = activeTabId;
 
   createTab(currentUrl, true, targetContainerId, isEphemeral);
-  closeTab(oldTabId);
+  closeTab(oldTabId, { remember: false });
   showToast(`Switched tab to ${isEphemeral ? '🔥 Ephemeral' : targetContainerId} container`);
 }
 
@@ -5255,6 +5338,7 @@ checkDefaultBrowserStatus();
 generatePasswordWithOptions();
 
 // Create First Tab
+wireRightClickMenus();
 createTab(getStartPageURL());
 
 

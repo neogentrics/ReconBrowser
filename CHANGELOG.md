@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.7] - 2026-11-30
+
+This release contains the patches built as 1.10.2 to 1.10.7. They were not published separately.
+
 ### Changed
 - **DNS-over-HTTPS now defaults to Cloudflare + Quad9. This is a visible change for existing users:** if you never chose a provider, which until now nobody could, your lookups can no longer go to Google. Cloudflare answers them, and Quad9 takes over only if Cloudflare stops answering. Pick another option under *Settings → Privacy & Shields → DNS-over-HTTPS provider*: Cloudflare only, Google only, Quad9 only (blocks known malware domains), Cloudflare + Quad9, or Cloudflare + Google ([#36](https://github.com/neogentrics/ReconBrowser/issues/36)).
 - The DNS providers are now contacted by IP address, so no unencrypted lookup is needed to find them. When none can be reached, pages say so; nothing falls back to unencrypted DNS.
+- **Updated to Electron 45** (#35), which clears the known dependency alerts and keeps recently set cookies after a quick quit. macOS 13 or newer is now required.
+
+### Fixed
+- **Container proxies apply after a restart** (#32). A container whose proxy is down or cannot be used now loads nothing, where it could connect directly, and saving a container without a proxy no longer skips your system proxy. Proxies that need a username and password are not supported.
+- **Folder sync and encrypted backup work** (#33). Restore brings back bookmarks, passwords, history and settings and removes nothing. A wrong passphrase no longer overwrites the sync folder, and unticked categories are neither sent nor taken.
+- **Filter lists work** (#34): EasyPrivacy, Fanboy's Annoyance List and your own lists are downloaded and applied when you turn them on. They are off by default.
+- **Menus and first run** (#43, #45, #46, #47, #48): toolbar menus close when you click elsewhere or press Esc, and only one opens at a time. New installs start with no bookmarks; yours are unchanged. Settings grows with the window, and the Send Research Clip row fits on one line.
 
 ## [1.10.1] - 2026-11-30
 

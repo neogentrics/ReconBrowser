@@ -128,7 +128,8 @@ An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 - **Per-Container SOCKS5 / Tor Proxy Routing**:
   - Independent proxy configuration per container persona routed directly through Electron's partition session network stack.
   - 1-click **Tor SOCKS5 Preset** (`socks5://127.0.0.1:9050`) for onion darknet routing in dedicated containers without leaking traffic from your other normal tabs.
-  - Supports SOCKS5, HTTP, and HTTPS proxies with custom authentication endpoints.
+  - Supports SOCKS5, HTTP, and HTTPS proxies. Proxies that need a username and password aren't supported yet.
+  - If a container's proxy is down or its setting can't be used, its pages don't load. They are not sent directly instead.
 - **Container UI, Omnibar Badge & Switching Suite**:
   - **Omnibar Container Persona Pill**: interactive container badge in the address bar displaying active persona and privacy mode.
   - **Quick Container Switcher Dropdown**: switch current active tab into another container persona, open fresh container tabs, or launch disposable ephemeral tabs with a single click.

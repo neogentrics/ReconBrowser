@@ -34,6 +34,17 @@ const DEFAULT_CONTAINERS = [
   { id: 'social', name: 'Social', icon: '💬', color: '#ec4899', proxy: '', isDefault: false }
 ];
 
+// A rule Chromium cannot use, so every request fails and nothing is contacted
+const BLOCKED_PROXY = 'blocked://proxy-unusable';
+
+/** True when some web request in this session would skip the proxy. */
+async function wouldGoDirect(ses) {
+  for (const probe of ['http://proxy-check.invalid/', 'https://proxy-check.invalid/']) {
+    if ((await ses.resolveProxy(probe)).trim().startsWith('DIRECT')) return true;
+  }
+  return false;
+}
+
 class ContainerManager {
   constructor(customPath = null) {
     const baseDir = getUserDataPath();
@@ -42,7 +53,8 @@ class ContainerManager {
     }
     this.containersPath = customPath || path.join(baseDir, 'recon_containers.json');
     this.containers = this.loadContainers();
-    this.applyAllProxies();
+    // Sessions cannot be used until the app is ready: see applyAllProxies()
+    this.proxyWork = Promise.resolve();
   }
 
   loadContainers() {
@@ -169,31 +181,57 @@ class ContainerManager {
     }
   }
 
+  /**
+   * Applies every saved proxy. Call once the app is ready and before any tab
+   * opens. Containers without one are left on the system's own proxy settings.
+   */
   applyAllProxies() {
     for (const c of this.containers) {
-      this.applyProxyForContainer(c);
+      if ((c.proxy || '').trim()) this.applyProxyForContainer(c);
     }
+    return this.proxiesApplied();
+  }
+
+  /** Resolves when every proxy asked for so far is in place. */
+  proxiesApplied() {
+    return this.proxyWork;
   }
 
   applyProxyForContainer(container) {
-    if (!container) return;
+    if (!container) return this.proxiesApplied();
     const partitionKey = this.getPartitionKey(container.id);
-    this.applyProxyForPartition(partitionKey, container.proxy);
+    const rules = container.proxy;
+    this.proxyWork = this.proxyWork.then(() => this.applyProxyForPartition(partitionKey, rules));
+    return this.proxyWork;
   }
 
-  applyProxyForPartition(partitionKey, proxyRules) {
+  /**
+   * A container with a proxy never connects directly: a setting that would let it
+   * is replaced by one that fails every request.
+   */
+  async applyProxyForPartition(partitionKey, proxyRules) {
     const session = getElectronSession();
     if (!session || !partitionKey) return;
+    const rules = (proxyRules || '').trim();
     try {
       const ses = session.fromPartition(partitionKey);
-      if (proxyRules && proxyRules.trim()) {
-        ses.setProxy({ proxyRules: proxyRules.trim() }).catch(err => {
-          console.error(`[Containers] Failed to set proxy for ${partitionKey}:`, err);
-        });
+      if (!rules) {
+        // Not { proxyRules: '' }, which means "connect directly" and skips the system proxy
+        await ses.setProxy({ mode: 'system' });
       } else {
-        ses.setProxy({ proxyRules: '' }).catch(() => {});
+        try {
+          await ses.setProxy({ mode: 'fixed_servers', proxyRules: rules });
+          if (await wouldGoDirect(ses)) throw new Error('some requests would connect directly');
+        } catch (err) {
+          console.error(`[Containers] Blocking ${partitionKey}: its proxy setting cannot be used (${err.message})`);
+          await ses.setProxy({ mode: 'fixed_servers', proxyRules: BLOCKED_PROXY });
+        }
       }
-    } catch {}
+      // Connections already open would keep using the old setting
+      await ses.closeAllConnections();
+    } catch (err) {
+      console.error(`[Containers] Failed to set proxy for ${partitionKey}:`, err.message);
+    }
   }
 }
 

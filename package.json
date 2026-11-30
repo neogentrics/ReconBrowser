@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.mjs && python3 -m unittest discover tests",
+    "test:packaged": "node tests/packaged/fuses.mjs && node tests/packaged/launch.mjs",
     "dist:win": "electron-builder --win nsis portable --x64 --publish never",
     "dist:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
     "dist:linux": "electron-builder --linux AppImage deb --publish never"
@@ -24,6 +25,14 @@
         "releaseType": "release"
       }
     ],
+    "electronFuses": {
+      "enableCookieEncryption": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableNodeCliInspectArguments": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "resetAdHocDarwinSignature": true
+    },
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -72,6 +81,7 @@
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
   }

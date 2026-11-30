@@ -1,0 +1,197 @@
+// Starts the packaged app and checks what the hardening changes in practice.
+//   npx electron-builder --dir --publish never && node tests/packaged/launch.mjs
+// On Linux without a screen, run it under xvfb-run.
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
+import { findApp, copyApp, start, tempFolder, until, wait } from './app.mjs';
+
+const { flipFuses, FuseVersion, FuseV1Options } = createRequire(import.meta.url)('@electron/fuses');
+// Electron checks the app file against its recorded hashes on these only
+const CHECKS_INTEGRITY = process.platform === 'win32' || process.platform === 'darwin';
+const app = findApp();
+const scratch = tempFolder('packaged');
+const results = [];
+const running = new Set();
+
+async function check(name, run) {
+  try {
+    const note = await run();
+    results.push(['ok  ', name, note]);
+  } catch (err) {
+    results.push(['FAIL', name, err.stack || err.message]);
+  } finally {
+    for (const one of running) one.kill();
+    running.clear();
+  }
+  const [state, , note] = results.at(-1);
+  console.log(`${state} ${name}${note ? `\n     ${note}` : ''}`);
+}
+
+const launch = (which, options) => {
+  const one = start(which, options);
+  running.add(one);
+  return one;
+};
+
+/** A local site that sets a cookie, and notes which cookies come back. */
+const seen = [];
+const site = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  seen.push({ path: url.pathname, query: url.search, cookie: req.headers.cookie || '' });
+  const set = url.searchParams.get('set');
+  if (set) res.setHeader('Set-Cookie', `${set}=value-of-${set}; Max-Age=86400; Path=/`);
+  res.setHeader('Content-Type', 'text/html');
+  res.end('<title>Packaged test</title><p>ok</p>');
+});
+await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${site.address().port}`;
+
+/** How each cookie in the default container is stored: 'plain' or 'encrypted'. */
+function readCookies(profile) {
+  const folder = path.join(profile, 'Partitions', 'recon_default');
+  const file = [path.join(folder, 'Network', 'Cookies'), path.join(folder, 'Cookies')].find(f => fs.existsSync(f));
+  assert.ok(file, 'no cookie file found');
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    const rows = database.prepare('select name, length(value) as plain, length(encrypted_value) as sealed from cookies order by name').all();
+    return Object.fromEntries(rows.map(r => [r.name, r.sealed > 0 && r.plain === 0 ? 'encrypted' : r.plain > 0 && r.sealed === 0 ? 'plain' : 'unexpected']));
+  } finally {
+    database.close();
+  }
+}
+
+/** Opens an address in a new tab and returns the cookies that came with the request. */
+async function visit(run, address) {
+  const before = seen.length;
+  await run(`createTab(${JSON.stringify(address)}), true`);
+  const wanted = new URL(address);
+  const request = await until(`a request for ${wanted.search}`, () =>
+    seen.slice(before).find(r => r.path === wanted.pathname && r.query === wanted.search));
+  return request.cookie.split('; ').filter(Boolean).map(c => c.split('=')[0]).sort();
+}
+
+const freePort = () => new Promise(resolve => {
+  const server = net.createServer().listen(0, '127.0.0.1', () => {
+    const { port } = server.address();
+    server.close(() => resolve(port));
+  });
+});
+const listening = (port) => new Promise(resolve => {
+  const socket = net.connect(port, '127.0.0.1');
+  socket.on('connect', () => { socket.destroy(); resolve(true); });
+  socket.on('error', () => resolve(false));
+});
+
+/** The packaged app with some fuses set differently, to compare against. */
+async function variant(name, fuses) {
+  const copy = copyApp(app, fs.mkdtempSync(path.join(scratch, `${name}-`)));
+  await flipFuses(copy.fuseTarget, { version: FuseVersion.V1, resetAdHocDarwinSignature: process.platform === 'darwin', ...fuses });
+  return copy;
+}
+
+await check('the release build starts and loads a page', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  assert.equal(await run('typeof window.recon.invoke'), 'function');
+  await visit(run, `${origin}/first?n=1`);
+  await browser.quit(run);
+});
+
+await check('--inspect opens no debugger, though it does with that fuse on', async () => {
+  const tryOn = async (which) => {
+    const port = await freePort();
+    const browser = launch(which, { userData: tempFolder('profile'), args: [`--inspect=${port}`] });
+    await browser.window();
+    await wait(1500);
+    const open = await listening(port);
+    browser.kill();
+    await browser.exited;
+    return open;
+  };
+  assert.equal(await tryOn(app), false, 'the release build listened for a debugger');
+  const control = await variant('inspect', { [FuseV1Options.EnableNodeCliInspectArguments]: true });
+  assert.equal(await tryOn(control), true, 'the comparison build should have listened, or this check proves nothing');
+});
+
+await check('only the app file is loaded: a folder of code is ignored, though it runs with that fuse off', async () => {
+  const runsLooseFolder = async (which) => {
+    const marker = path.join(fs.mkdtempSync(path.join(scratch, 'marker-')), 'loose-code-ran');
+    const loose = path.join(which.resources, 'app');
+    fs.mkdirSync(loose, { recursive: true });
+    fs.writeFileSync(path.join(loose, 'package.json'), JSON.stringify({ name: 'loose', main: 'main.js' }));
+    fs.writeFileSync(path.join(loose, 'main.js'), `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran'); require('electron').app.quit();`);
+    // With the app file gone, a build that allows loose folders runs this one
+    fs.renameSync(path.join(which.resources, 'app.asar'), path.join(which.resources, 'app.asar.moved'));
+    const browser = launch(which, { userData: tempFolder('profile') });
+    await Promise.race([browser.exited, wait(10000)]);
+    browser.kill();
+    return fs.existsSync(marker);
+  };
+  const release = copyApp(app, fs.mkdtempSync(path.join(scratch, 'folder-')));
+  assert.equal(await runsLooseFolder(release), false, 'the release build ran a loose folder');
+  const control = await variant('loose', {
+    [FuseV1Options.OnlyLoadAppFromAsar]: false,
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: false
+  });
+  assert.equal(await runsLooseFolder(control), true, 'the comparison build should have run it, or this check proves nothing');
+});
+
+await check('a changed app file does not run', async () => {
+  const copy = copyApp(app, fs.mkdtempSync(path.join(scratch, 'tamper-')));
+  const file = path.join(copy.resources, 'app.asar');
+  const bytes = fs.readFileSync(file);
+  // One letter of a comment in the main process: the code still means the same
+  const at = bytes.indexOf('// One process per profile.');
+  assert.ok(at > 0, 'could not find the text to change');
+  bytes[at + 3] = 'o'.charCodeAt(0);
+  fs.writeFileSync(file, bytes);
+  const browser = launch(copy, { userData: tempFolder('profile') });
+  const outcome = await Promise.race([
+    browser.exited.then(() => 'stopped'),
+    browser.window().then(() => 'ran', () => 'stopped')
+  ]);
+  if (!CHECKS_INTEGRITY) {
+    return `not enforced on ${process.platform} (Electron checks this on Windows and macOS only): the changed app ${outcome}`;
+  }
+  assert.equal(outcome, 'stopped', 'the changed app ran');
+});
+
+await check('cookies saved by an unencrypted build are still sent', async () => {
+  // The same app as an earlier version had it: cookies not encrypted
+  const earlier = await variant('earlier', { [FuseV1Options.EnableCookieEncryption]: false });
+  const profile = tempFolder('profile');
+  const session = async (which, steps) => {
+    const browser = launch(which, { userData: profile });
+    const run = await browser.window();
+    const sent = [];
+    for (const step of steps) sent.push(await visit(run, `${origin}/${step}`));
+    await wait(1000);
+    await browser.quit(run);
+    running.delete(browser);
+    return sent;
+  };
+  await session(earlier, ['a?set=from_earlier']);
+  const [afterUpdate] = await session(app, ['b?n=2']);
+  assert.deepEqual(afterUpdate, ['from_earlier'], 'the cookie saved before the change was not sent');
+
+  const onDisk = () => readCookies(profile);
+  assert.equal(onDisk().from_earlier, 'plain', 'before the change the cookie was stored as plain text');
+  await session(app, ['c?set=from_new']);
+  assert.deepEqual(onDisk(), { from_earlier: 'plain', from_new: 'encrypted' });
+  const [again] = await session(app, ['d?n=3']);
+  assert.deepEqual(again, ['from_earlier', 'from_new'], 'a cookie was lost on a later start');
+
+  const [afterGoingBack] = await session(earlier, ['e?n=4']);
+  return `after updating, the old cookie was sent (it stays unencrypted until the site sets it again). Going back to an unencrypted build, it was sent: [${afterGoingBack.join(', ') || 'none'}]`;
+});
+
+site.close();
+fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+const failed = results.filter(([state]) => state === 'FAIL').length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

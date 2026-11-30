@@ -1,0 +1,206 @@
+// Installs the built installer, checks what it registered, opens links through the
+// installed app, and uninstalls. Windows only.
+//
+// IT INSTALLS AND UNINSTALLS RECON BROWSER. Meant for a throwaway machine such as a
+// CI runner. It does nothing unless RB_ALLOW_INSTALL=1, and stops if Recon Browser
+// is already installed, so it can't replace or remove anyone's own copy.
+//
+//   npx electron-builder --win nsis --x64 --publish never
+//   RB_ALLOW_INSTALL=1 node tests/packaged/windows-installer.mjs [--all-users]
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { root, describeApp, start, tempFolder, until, wait } from './app.mjs';
+
+if (process.platform !== 'win32') throw new Error('Windows only');
+if (process.env.RB_ALLOW_INSTALL !== '1') {
+  throw new Error('This installs and uninstalls Recon Browser. Set RB_ALLOW_INSTALL=1 on a throwaway machine.');
+}
+
+const allUsers = process.argv.includes('--all-users');
+const HIVE = allUsers ? 'HKLM' : 'HKCU';
+const OTHER = allUsers ? 'HKCU' : 'HKLM';
+const CLIENT = 'Software\\Clients\\StartMenuInternet\\ReconBrowser';
+const CAPABILITIES = `${CLIENT}\\Capabilities`;
+
+const reg = (...args) => spawnSync('reg', [...args, '/reg:64'], { encoding: 'utf8' });
+/** A registry value as text, or null. `name` null means the key's default value. */
+function value(key, name = null) {
+  const out = reg('query', key, ...(name === null ? ['/ve'] : ['/v', name]));
+  if (out.status !== 0) return null;
+  const line = out.stdout.split(/\r?\n/).find(l => /\sREG_[A-Z_]+/.test(l));
+  const match = line && /\sREG_[A-Z_]+(?:\s{4}(.*))?$/.exec(line);
+  return match ? (match[1] || '') : null;
+}
+const keyExists = (key) => reg('query', key).status === 0;
+
+/** What decides the default programs. The installer must leave all of it alone. */
+const defaults = () => JSON.stringify([
+  ...['http', 'https'].map(p => value(`HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\${p}\\UserChoice`, 'ProgId')),
+  ...['.htm', '.html'].map(e => value(`HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\${e}\\UserChoice`, 'ProgId')),
+  ...['HKCU', 'HKLM'].flatMap(h => ['.htm', '.html', 'http\\shell\\open\\command', 'https\\shell\\open\\command']
+    .map(k => value(`${h}\\Software\\Classes\\${k}`)))
+]);
+
+const registered = (hive) => value(`${hive}\\Software\\RegisteredApplications`, 'ReconBrowser');
+for (const hive of ['HKCU', 'HKLM']) {
+  assert.equal(registered(hive), null, `Recon Browser is already registered in ${hive}. Stopping without touching it.`);
+  assert.equal(keyExists(`${hive}\\${CLIENT}`), false, `${hive}\\${CLIENT} already exists. Stopping.`);
+}
+const installedElsewhere = [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'recon-browser'),
+  process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Recon Browser')].filter(p => p && fs.existsSync(p));
+assert.deepEqual(installedElsewhere, [], 'Recon Browser seems to be installed. Stopping without touching it.');
+
+const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const installer = path.join(root, 'release', `ReconBrowser-${version}-Setup.exe`);
+assert.ok(fs.existsSync(installer), `Build the installer first: ${installer}`);
+
+const folder = path.join(tempFolder('installed'), 'ReconBrowser');
+const exe = path.join(folder, 'Recon Browser.exe');
+const uninstaller = path.join(folder, 'Uninstall Recon Browser.exe');
+const before = defaults();
+
+function run(file, args) {
+  // /D and _? must come last and unquoted, which is how NSIS reads them
+  const out = spawnSync(file, args, { windowsVerbatimArguments: true, timeout: 300000 });
+  assert.equal(out.status, 0, `${path.basename(file)} ${args.join(' ')} ended with ${out.status} ${out.error || ''}`);
+}
+const install = (...extra) => run(installer, ['/S', allUsers ? '/allusers' : '/currentuser', ...extra, `/D=${folder}`]);
+const uninstall = () => run(uninstaller, ['/S', allUsers ? '/allusers' : '/currentuser', `_?=${folder}`]);
+
+function checkRegistered() {
+  const command = (type) => value(`${HIVE}\\Software\\Classes\\${type}\\shell\\open\\command`);
+  assert.equal(registered(HIVE), CAPABILITIES);
+  assert.equal(registered(OTHER), null, `nothing belongs in ${OTHER}`);
+  assert.equal(value(`${HIVE}\\${CLIENT}`), 'Recon Browser');
+  assert.equal(value(`${HIVE}\\${CAPABILITIES}`, 'ApplicationName'), 'Recon Browser');
+  assert.equal(value(`${HIVE}\\${CLIENT}\\shell\\open\\command`), `"${exe}"`);
+  for (const protocol of ['http', 'https']) {
+    assert.equal(value(`${HIVE}\\${CAPABILITIES}\\URLAssociations`, protocol), 'ReconBrowserURL');
+  }
+  for (const extension of ['.htm', '.html']) {
+    assert.equal(value(`${HIVE}\\${CAPABILITIES}\\FileAssociations`, extension), 'ReconBrowserHTML');
+    assert.equal(value(`${HIVE}\\Software\\Classes\\${extension}\\OpenWithProgids`, 'ReconBrowserHTML'), '');
+  }
+  for (const type of ['ReconBrowserURL', 'ReconBrowserHTML']) {
+    assert.equal(command(type), `"${exe}" -- "%1"`);
+  }
+  assert.equal(value(`${HIVE}\\Software\\Classes\\ReconBrowserURL`, 'URL Protocol'), '');
+}
+
+function checkRemoved() {
+  for (const hive of ['HKCU', 'HKLM']) {
+    assert.equal(registered(hive), null, `${hive} is still registered`);
+    for (const key of [CLIENT, 'Software\\Classes\\ReconBrowserURL', 'Software\\Classes\\ReconBrowserHTML']) {
+      assert.equal(keyExists(`${hive}\\${key}`), false, `${hive}\\${key} is still there`);
+    }
+    for (const extension of ['.htm', '.html']) {
+      assert.equal(value(`${hive}\\Software\\Classes\\${extension}\\OpenWithProgids`, 'ReconBrowserHTML'), null);
+    }
+  }
+}
+
+const seen = [];
+const site = http.createServer((req, res) => {
+  seen.push(req.url);
+  res.setHeader('Content-Type', 'text/html');
+  res.end('<title>From another program</title><p>ok</p>');
+});
+await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${site.address().port}`;
+
+const step = async (name, work) => {
+  await work();
+  console.log(`ok   ${name}`);
+};
+
+let browser = null;
+let installed = false;
+let failed = false;
+try {
+  await step(`installs silently for ${allUsers ? 'all users' : 'this user'}`, () => {
+    install();
+    installed = true;
+    assert.ok(fs.existsSync(exe), 'the app was not installed');
+  });
+  await step(`registers http, https, .htm and .html in ${HIVE}`, checkRegistered);
+  await step('leaves the default programs as they were', () => assert.equal(defaults(), before));
+
+  // The registered command is "<exe>" -- "<address>". The test's own options go before "--".
+  const app = describeApp(exe);
+  const profile = tempFolder('installed-profile');
+  const urls = (run) => run('[...tabs.values()].map(t => t.url)');
+
+  await step('opens the address it is first started with, in place of the start tab', async () => {
+    browser = start(app, { userData: profile, args: ['--', `${origin}/first-launch`] });
+    const window = await browser.window();
+    await until('the page', () => seen.includes('/first-launch'));
+    await wait(1000);
+    assert.deepEqual(await urls(window), [`${origin}/first-launch`]);
+  });
+
+  await step('opens an address from a second launch as a tab in the same window', async () => {
+    start(app, { userData: profile, args: ['--', `${origin}/second-launch`] });
+    await until('the second page', () => seen.includes('/second-launch'));
+    assert.equal((await browser.windows()).length, 1, 'no second window');
+  });
+
+  await step('opens an HTML file from a second launch', async () => {
+    const file = path.join(tempFolder('page'), 'saved page.html');
+    fs.writeFileSync(file, '<title>A file on disk</title>');
+    start(app, { userData: profile, args: ['--', file] });
+    const window = await browser.window();
+    await until('the file', async () => (await urls(window)).includes(pathToFileURL(file).href));
+  });
+
+  await step('reads nothing after "--" as an option', async () => {
+    const free = await new Promise(resolve => {
+      const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+    });
+    browser.kill();
+    await browser.exited;
+    // No debugging port of the test's own this time: only the one after "--"
+    const { spawn } = await import('node:child_process');
+    const child = spawn(exe, [`--user-data-dir=${tempFolder('after-dashes')}`, '--', `--remote-debugging-port=${free}`, `${origin}/after-dashes`], { stdio: 'ignore' });
+    try {
+      await wait(8000);
+      const open = await new Promise(resolve => {
+        const s = net.connect(free, '127.0.0.1');
+        s.on('connect', () => { s.destroy(); resolve(true); });
+        s.on('error', () => resolve(false));
+      });
+      assert.equal(open, false, 'an option after "--" was obeyed');
+    } finally {
+      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
+    }
+  });
+
+  await step('keeps the registration through an update', () => {
+    install('--updated');
+    checkRegistered();
+    assert.equal(defaults(), before);
+  });
+
+  await step('removes everything it registered on uninstall, and changes no default', () => {
+    uninstall();
+    installed = false;
+    checkRemoved();
+    assert.equal(defaults(), before);
+  });
+} catch (err) {
+  failed = true;
+  console.error(`FAIL ${err.stack || err.message}`);
+  if (browser) console.error(browser.output().slice(-2000));
+} finally {
+  browser?.kill();
+  site.close();
+  if (installed && fs.existsSync(uninstaller)) {
+    try { uninstall(); } catch (err) { console.error(`Cleanup failed: ${err.message}`); }
+  }
+}
+console.log(failed ? '\nFAILED' : '\nAll installer checks passed');
+process.exit(failed ? 1 : 0);

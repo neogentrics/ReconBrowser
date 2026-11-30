@@ -90,13 +90,13 @@ class ArchiveManager {
     const fileName = `${safeTitle}-${id}.reconarchive`;
     const targetPath = path.join(this.archiveDir, fileName);
 
-    // Save page as MHTML
-    await webContents.savePage(targetPath, 'MHTML');
+    // Save page as MHTML. Newer Chromium swaps an extension it does not know for
+    // .mht, so save under a name it keeps and then give the file its own.
+    const savingPath = `${targetPath}.mhtml`;
+    await webContents.savePage(savingPath, 'MHTML');
+    fs.renameSync(savingPath, targetPath); // throws if no file was written
 
-    let fileSize = 0;
-    try {
-      fileSize = fs.statSync(targetPath).size;
-    } catch {}
+    const fileSize = fs.statSync(targetPath).size;
 
     const entry = {
       id,

@@ -89,7 +89,7 @@ function protectSession(ses) {
   shieldsGuard.attach(ses);
   if (!protectedSessions.has(ses)) {
     protectedSessions.add(ses);
-    ses.setPreloads([...ses.getPreloads(), fingerprintPreload]);
+    ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
   }
 }
 

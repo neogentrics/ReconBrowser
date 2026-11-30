@@ -178,7 +178,7 @@ describe('Issue #12: anti-fingerprinting preload', () => {
 
 describe('Issue #12: wiring', () => {
   it('gives every session the preload, and frames too, without giving pages Node', () => {
-    assert.match(main, /ses\.setPreloads\(\[\.\.\.ses\.getPreloads\(\), fingerprintPreload\]\)/);
+    assert.match(main, /ses\.registerPreloadScript\(\{ type: 'frame', filePath: fingerprintPreload \}\)/);
     assert.match(main, /nodeIntegrationInSubFrames = true/);
     assert.doesNotMatch(main, /webPreferences\.(nodeIntegration|contextIsolation|sandbox) = /);
   });

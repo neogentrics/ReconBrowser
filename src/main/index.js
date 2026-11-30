@@ -14,7 +14,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { Updater, RELEASES_URL } = require('./updater');
 const { Versions, updatesFor } = require('./versions');
-const { PasswordVault } = require('./vault');
+const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
@@ -799,9 +799,17 @@ ipcMain.handle('app-versions:check', async (event, { force } = {}) => {
 // ==========================================================================
 // Password Vault IPC Handlers (v1.4.0)
 // ==========================================================================
-ipcMain.handle('vault:get-all', () => vault.getAll());
-ipcMain.handle('vault:get-for-domain', (event, domain) => vault.getForDomain(domain));
-ipcMain.handle('vault:save', (event, cred) => vault.addOrUpdate(cred));
+// The window lists logins without passwords. It asks for one only when it is used.
+ipcMain.handle('vault:get-all', () => withoutPasswords(vault.getAll()));
+ipcMain.handle('vault:get-for-domain', (event, domain) => withoutPasswords(vault.getForDomain(domain)));
+ipcMain.handle('vault:get-password', (event, id) => vault.passwordFor(id));
+ipcMain.handle('vault:copy-password', (event, id) => {
+  const password = vault.passwordFor(id);
+  if (password === null) return false;
+  clipboard.writeText(password);
+  return true;
+});
+ipcMain.handle('vault:save', (event, cred) => withoutPasswords([vault.addOrUpdate(cred)])[0]);
 ipcMain.handle('vault:delete', (event, id) => vault.delete(id));
 ipcMain.handle('vault:generate-password', (event, options) => vault.generatePassword(options));
 ipcMain.handle('vault:is-available', () => vault.isAvailable());
@@ -873,7 +881,8 @@ function takeIn(data = {}) {
 ipcMain.handle('sync:execute-now', async (event, { passphrase, localData }) => {
   try {
     if (syncManager.chosenCategories().vault) vault.assertReadable();
-    const result = syncManager.executeFolderSync(passphrase, localData);
+    // The window does not hold the passwords: the vault is added here
+    const result = syncManager.executeFolderSync(passphrase, { ...localData, vault: vault.getAll() });
     const { forWindow, ...counts } = takeIn(result.mergedData);
     return { ...result, ...counts, mergedData: forWindow };
   } catch (err) {
@@ -891,7 +900,7 @@ ipcMain.handle('sync:create-backup', async (event, { passphrase, data }) => {
       filters: [{ name: 'Recon Browser Backup', extensions: ['reconbackup'] }]
     });
     if (res.canceled || !res.filePath) return { canceled: true };
-    const r = syncManager.createBackup(res.filePath, passphrase, data);
+    const r = syncManager.createBackup(res.filePath, passphrase, { ...data, vault: vault.getAll() });
     return { success: true, path: r.path };
   } catch (err) {
     return { success: false, error: err.message };

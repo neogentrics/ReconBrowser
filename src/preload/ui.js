@@ -27,7 +27,8 @@ const INVOKE = [
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
   'sync:save-config', 'sync:select-folder', 'update:get-status',
-  'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain', 'vault:save',
+  'vault:copy-password', 'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain',
+  'vault:get-password', 'vault:save',
   'workspaces:create', 'workspaces:delete', 'workspaces:get-all',
   'zapper:add-rule', 'zapper:get-rules', 'zapper:remove-rule'
 ];

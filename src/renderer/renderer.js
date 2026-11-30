@@ -1001,6 +1001,7 @@ function closeSettingsModal() {
 }
 
 function switchSettingsTab(tabId) {
+  maskAllPasswords();
   if (tabId === 'applink') checkAppVersions();
   const navBtns = document.querySelectorAll('.settings-nav-btn');
   const panels = document.querySelectorAll('.settings-panel');
@@ -1048,6 +1049,7 @@ settingsNavBtns.forEach(btn => {
 });
 
 if (settingsModal) {
+  settingsModal.addEventListener('close', () => maskAllPasswords()); // however it was closed
   settingsModal.addEventListener('click', (e) => {
     if (e.target === settingsModal) {
       closeSettingsModal();
@@ -3050,6 +3052,19 @@ if (btnGeneratorCopy) {
   });
 }
 
+const MASKED_PASSWORD = '••••••••••••';
+
+function maskPassword(passSpan) {
+  passSpan.textContent = MASKED_PASSWORD;
+  const button = passSpan.closest('.vault-login-row')?.querySelector('.btn-reveal-pass');
+  if (button) button.textContent = '👁️';
+}
+
+/** Takes every shown password back out of the page. */
+function maskAllPasswords() {
+  document.querySelectorAll('.vault-pass-masked').forEach(maskPassword);
+}
+
 async function loadAndRenderVault(query = '') {
   if (!vaultLoginsContainer) return;
   try {
@@ -3091,11 +3106,11 @@ async function loadAndRenderVault(query = '') {
         <div class="vault-login-row">
           <div class="vault-login-field-val">
             <span style="color: var(--text-muted); width: 65px;">Password:</span>
-            <span class="vault-pass-masked" data-pass="${escapeHtml(item.password)}">••••••••••••</span>
+            <span class="vault-pass-masked">${MASKED_PASSWORD}</span>
           </div>
           <div style="display: flex; gap: 4px;">
-            <button class="vault-action-btn btn-reveal-pass" title="Reveal/Mask password">👁️</button>
-            <button class="vault-action-btn btn-copy-pass" data-pass="${escapeHtml(item.password)}" title="Copy password">📋 Copy</button>
+            <button class="vault-action-btn btn-reveal-pass" data-id="${item.id}" title="Reveal/Mask password">👁️</button>
+            <button class="vault-action-btn btn-copy-pass" data-id="${item.id}" title="Copy password">📋 Copy</button>
           </div>
         </div>
         ${item.notes ? `<div style="font-size: 11px; color: var(--text-muted); font-style: italic; padding: 2px 4px;">Note: ${escapeHtml(item.notes)}</div>` : ''}
@@ -3111,25 +3126,25 @@ async function loadAndRenderVault(query = '') {
     });
 
     vaultLoginsContainer.querySelectorAll('.btn-copy-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        ipcRenderer.send('copy-to-clipboard', btn.getAttribute('data-pass') || '');
-        showToast('Password copied to clipboard');
+      btn.addEventListener('click', async () => {
+        // Copied by the main process: the password does not come to the window
+        const copied = await ipcRenderer.invoke('vault:copy-password', btn.getAttribute('data-id'));
+        showToast(copied ? 'Password copied to clipboard' : 'That login is no longer in the vault');
       });
     });
 
     vaultLoginsContainer.querySelectorAll('.btn-reveal-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.vault-login-row');
-        const passSpan = row?.querySelector('.vault-pass-masked');
+      btn.addEventListener('click', async () => {
+        const passSpan = btn.closest('.vault-login-row')?.querySelector('.vault-pass-masked');
         if (!passSpan) return;
-        const realPass = passSpan.getAttribute('data-pass') || '';
-        if (passSpan.textContent === '••••••••••••') {
-          passSpan.textContent = realPass;
-          btn.textContent = '🙈';
-        } else {
-          passSpan.textContent = '••••••••••••';
-          btn.textContent = '👁️';
+        if (passSpan.textContent !== MASKED_PASSWORD) {
+          maskPassword(passSpan);
+          return;
         }
+        const password = await ipcRenderer.invoke('vault:get-password', btn.getAttribute('data-id'));
+        if (password === null) return;
+        passSpan.textContent = password;
+        btn.textContent = '🙈';
       });
     });
 
@@ -3175,7 +3190,7 @@ function openAddLoginModal(editItem = null) {
     if (vaultFormId) vaultFormId.value = editItem.id || '';
     if (vaultFormDomain) vaultFormDomain.value = editItem.domain || '';
     if (vaultFormUsername) vaultFormUsername.value = editItem.username || '';
-    if (vaultFormPassword) vaultFormPassword.value = editItem.password || '';
+    if (vaultFormPassword) vaultFormPassword.value = '';
     if (vaultFormNotes) vaultFormNotes.value = editItem.notes || '';
   } else {
     if (vaultModalTitle) vaultModalTitle.textContent = 'Save Login Credential';
@@ -3191,7 +3206,22 @@ function openAddLoginModal(editItem = null) {
     if (vaultFormNotes) vaultFormNotes.value = '';
   }
   modalAddLogin.showModal();
+  // The one password being edited, put in the form until it is closed
+  if (editItem) {
+    ipcRenderer.invoke('vault:get-password', editItem.id).then(password => {
+      if (modalAddLogin.open && vaultFormId?.value === editItem.id && vaultFormPassword && !vaultFormPassword.value) {
+        vaultFormPassword.value = password || '';
+      }
+    });
+  }
 }
+
+modalAddLogin?.addEventListener('close', () => {
+  if (!vaultFormPassword) return;
+  vaultFormPassword.value = '';
+  vaultFormPassword.type = 'password';
+  if (btnVaultFormTogglePass) btnVaultFormTogglePass.textContent = '👁️';
+});
 
 if (btnVaultAddLogin) btnVaultAddLogin.addEventListener('click', () => openAddLoginModal());
 if (btnVaultQuickAdd) {
@@ -3286,22 +3316,45 @@ async function renderVaultDropdown() {
           <strong style="color: var(--text-main); display: block;">${escapeHtml(cred.username)}</strong>
           <span style="font-size: 10.5px; color: var(--text-muted);">••••••••</span>
         </div>
-        <button class="vault-autofill-btn" data-user="${escapeHtml(cred.username)}" data-pass="${escapeHtml(cred.password)}">Autofill</button>
+        <button class="vault-autofill-btn" data-id="${escapeHtml(cred.id)}" data-user="${escapeHtml(cred.username)}">Autofill</button>
       </div>
     `).join('');
 
     vaultDropdownLoginsList.querySelectorAll('.vault-autofill-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const u = btn.getAttribute('data-user') || '';
-        const p = btn.getAttribute('data-pass') || '';
-        injectAutofillCredentials(u, p);
+        autofillLogin(btn.getAttribute('data-id'), btn.getAttribute('data-user') || '', domain);
         vaultDropdown.style.display = 'none';
       });
     });
   } catch (err) {
     console.error('[Recon Vault] Error rendering dropdown:', err);
   }
+}
+
+/** The hostname showing in a tab, or ''. */
+function tabHost(tab) {
+  try {
+    return new URL(webviewAddress(tab.webviewEl) || tab.url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** Fetches the chosen password and puts it in the page it was offered for. */
+async function autofillLogin(id, username, offeredFor) {
+  const tab = tabs.get(activeTabId);
+  const password = await ipcRenderer.invoke('vault:get-password', id);
+  if (password === null) {
+    showToast('That login is no longer in the vault');
+    return;
+  }
+  // Not if the tab changed, or its page moved to another site, since the list was drawn
+  if (!tab || tab.id !== activeTabId || !tab.webviewEl || tabHost(tab) !== offeredFor) {
+    showToast('The page changed, so nothing was filled in');
+    return;
+  }
+  injectAutofillCredentials(username, password);
 }
 
 function injectAutofillCredentials(username, password) {
@@ -3372,7 +3425,7 @@ if (btnVaultQuickGenerate) {
   btnVaultQuickGenerate.addEventListener('click', async () => {
     const pw = await ipcRenderer.invoke('vault:generate-password', { length: 18 });
     ipcRenderer.send('copy-to-clipboard', pw);
-    showToast(`⚡ Generated & copied password: ${pw.slice(0, 4)}••••`);
+    showToast('⚡ Generated a password and copied it');
   });
 }
 
@@ -3535,7 +3588,6 @@ async function executeFolderSyncNow() {
     const localData = {
       bookmarks: loadBookmarks(),
       bookmarkFolders: loadFolders(),
-      vault: await ipcRenderer.invoke('vault:get-all'),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -3691,7 +3743,6 @@ async function createSystemBackup() {
     const localData = {
       bookmarks: loadBookmarks(),
       bookmarkFolders: loadFolders(),
-      vault: await ipcRenderer.invoke('vault:get-all'),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),

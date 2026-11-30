@@ -12,7 +12,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { root, describeApp, start, tempFolder, until, wait } from './app.mjs';
 
@@ -146,6 +146,9 @@ try {
   const app = describeApp(exe);
   const profile = tempFolder('installed-profile');
   const urls = (run) => run('[...tabs.values()].map(t => t.url)');
+  // A launch while the browser is running, which hands over and exits. Started plainly,
+  // so the running browser's debugging details are left where the test reads them.
+  const launchAgain = (...args) => spawn(app.executable, [`--user-data-dir=${profile}`, ...args], { stdio: 'ignore' });
 
   await step('opens the address it is first started with, in place of the start tab', async () => {
     browser = start(app, { userData: profile, args: ['--', `${origin}/first-launch`] });
@@ -156,7 +159,7 @@ try {
   });
 
   await step('opens an address from a second launch as a tab in the same window', async () => {
-    start(app, { userData: profile, args: ['--', `${origin}/second-launch`] });
+    launchAgain('--', `${origin}/second-launch`);
     await until('the second page', () => seen.includes('/second-launch'));
     assert.equal((await browser.windows()).length, 1, 'no second window');
   });
@@ -164,7 +167,7 @@ try {
   await step('opens an HTML file from a second launch', async () => {
     const file = path.join(tempFolder('page'), 'saved page.html');
     fs.writeFileSync(file, '<title>A file on disk</title>');
-    start(app, { userData: profile, args: ['--', file] });
+    launchAgain('--', file);
     const window = await browser.window();
     await until('the file', async () => (await urls(window)).includes(pathToFileURL(file).href));
   });
@@ -176,7 +179,6 @@ try {
     browser.kill();
     await browser.exited;
     // No debugging port of the test's own this time: only the one after "--"
-    const { spawn } = await import('node:child_process');
     const child = spawn(exe, [`--user-data-dir=${tempFolder('after-dashes')}`, '--', `--remote-debugging-port=${free}`, `${origin}/after-dashes`], { stdio: 'ignore' });
     try {
       await wait(8000);

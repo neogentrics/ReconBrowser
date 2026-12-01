@@ -405,6 +405,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     tabEl.style.display = 'none';
   }
 
+  siteWarning.headingTo(tabData, url); // its first page, which may report starting late
   wireWebviewEvents(tabData, webviewEl);
   browserContainer.appendChild(webviewEl);
   tabs.set(id, tabData);
@@ -453,14 +454,22 @@ function wireWebviewEvents(tabData, webviewEl) {
 
   // A failed page is blank, so say what happened. A new load clears the message.
   webviewEl.addEventListener('did-start-navigation', (e) => {
-    if (e.isMainFrame && !e.isInPlace) setLoadError(tabData, null);
+    if (!e.isMainFrame || e.isInPlace) return;
+    siteWarning.headingTo(tabData, e.url);
+    setLoadError(tabData, null);
+  });
+  webviewEl.addEventListener('did-redirect-navigation', (e) => {
+    if (e.isMainFrame) siteWarning.redirectedTo(tabData, e.url);
   });
   webviewEl.addEventListener('did-fail-load', (e) => {
     const failure = describeLoadFailure(e);
     if (!failure) return;
-    // A page stopped as a known bad site has its own warning
-    if (tabData.warning?.kind === 'blocked' && failure.url === tabData.warning.url) return;
-    setLoadError(tabData, failure);
+    // The warning's own page, or one that was already on its way when it went up
+    const kept = siteWarning.staysUp(tabData, failure.url);
+    // A stopped page has its own warning, and anything older no longer matters
+    if (kept && tabData.warning.kind === 'blocked') return;
+    // A question about a typed address stays, with the failure under it
+    setLoadError(tabData, failure, { keepWarning: kept });
     explainDnsFailure(tabData, failure, e.errorCode);
   });
 
@@ -475,19 +484,23 @@ function wireWebviewEvents(tabData, webviewEl) {
   webviewEl.addEventListener('did-navigate', (e) => {
     tabData.zapperArmed = false;
     tabData.committedAt = Date.now();
-    if (tabData.warning && e.url !== tabData.warning.url) setWarning(tabData, null);
+    if (!siteWarning.staysUp(tabData, e.url)) setWarning(tabData, null);
     onTabNavigated(id, e.url);
+    showWarningName(tabData);
   });
   webviewEl.addEventListener('did-navigate-in-page', (e) => {
     onTabNavigated(id, e.url);
+    showWarningName(tabData);
   });
   webviewEl.addEventListener('page-title-updated', (e) => {
-    onTabTitleUpdated(id, e.title);
+    // A page under a stopped one does not name the tab
+    if (tabData.warning?.kind !== 'blocked') onTabTitleUpdated(id, e.title);
   });
   webviewEl.addEventListener('did-start-loading', () => {
     if (id === activeTabId) btnReload.textContent = '✕';
   });
   webviewEl.addEventListener('did-stop-loading', () => {
+    siteWarning.doneLoading(tabData);
     if (id === activeTabId) btnReload.textContent = '↻';
     updateNavButtons();
     syncThemeToWebview(webviewEl);
@@ -612,8 +625,8 @@ function replyToPage(webviewEl, page, code) {
   webviewEl.executeJavaScript(code).catch(() => {});
 }
 
-function setLoadError(tab, failure) {
-  if (failure) setWarning(tab, null);
+function setLoadError(tab, failure, { keepWarning = false } = {}) {
+  if (failure && !keepWarning) setWarning(tab, null);
   if (!failure && !tab.loadError) return;
   tab.loadError = failure;
   // The tab is named after what it tried to open, not the page before it
@@ -624,7 +637,7 @@ function setLoadError(tab, failure) {
   }
   if (tab.id !== activeTabId) return;
   showLoadError(tab);
-  if (failure) updateOmnibar(failure.url);
+  if (failure) updateOmnibar(tab.warning?.url || failure.url);
 }
 
 // Offline, proxy, certificate and file errors are not about looking an address up
@@ -662,7 +675,7 @@ const acceptedTyped = new Set();
 
 function setWarning(tab, warning) {
   if (!warning && !tab.warning) return;
-  tab.warning = warning;
+  tab.warning = warning && siteWarning.noteWhatIsLoading(tab, warning);
   if (warning?.kind === 'blocked') {
     // A stopped page is not a failed one. A question about a typed address leaves
     // any failure underneath, to come back to.
@@ -672,6 +685,14 @@ function setWarning(tab, warning) {
   if (tab.id !== activeTabId) return;
   showWarning(tab);
   if (warning) updateOmnibar(warning.url);
+}
+
+/** While a warning is up, the address bar and a stopped tab's name are the warning's. */
+function showWarningName(tab) {
+  const warning = tab.warning;
+  if (!warning) return;
+  if (warning.kind === 'blocked') onTabTitleUpdated(tab.id, warning.host);
+  if (tab.id === activeTabId) updateOmnibar(warning.url);
 }
 
 function showWarning(tab) {
@@ -838,8 +859,10 @@ function wakeTab(id) {
   }
   webviewEl.setAttribute('allowpopups', '');
   webviewEl.style.display = (id === activeTabId) ? 'flex' : 'none';
-  webviewEl.setAttribute('src', tab.savedUrl || tab.url || getStartPageURL());
+  const wakeUrl = tab.savedUrl || tab.url || getStartPageURL();
+  webviewEl.setAttribute('src', wakeUrl);
 
+  siteWarning.headingTo(tab, wakeUrl);
   wireWebviewEvents(tab, webviewEl);
   browserContainer.appendChild(webviewEl);
   tab.webviewEl = webviewEl;

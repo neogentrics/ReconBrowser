@@ -37,16 +37,53 @@ const DEFAULT_CONTAINERS = [
 // A rule Chromium cannot use, so every request fails and nothing is contacted
 const BLOCKED_PROXY = 'blocked://proxy-unusable';
 
-/** True when some web request in this session would skip the proxy. */
-async function wouldGoDirect(ses) {
-  for (const probe of ['http://proxy-check.invalid/', 'https://proxy-check.invalid/']) {
-    if ((await ses.resolveProxy(probe)).trim().startsWith('DIRECT')) return true;
+// setProxy() can finish before lookups use the new setting, so the first answer
+// afterwards may still describe the old one. The block above is the one setting
+// that answers with nothing, which makes the change to and from it visible.
+const TRIAL_PARTITION = 'recon_proxy_trial'; // in memory only, and no tab uses it
+const PROBES = ['http://proxy-check.invalid/', 'https://proxy-check.invalid/'];
+const SETTLE_MS = 5000;
+
+async function proxyAnswers(ses) {
+  const answers = [];
+  for (const probe of PROBES) answers.push((await ses.resolveProxy(probe)).trim());
+  return answers;
+}
+
+/** Asks until the answers pass the test. False if they never do. */
+async function settles(ses, passes, timeout) {
+  const end = Date.now() + timeout;
+  while (!passes(await proxyAnswers(ses))) {
+    if (Date.now() >= end) return false;
+    await new Promise(resolve => setTimeout(resolve, 10));
   }
-  return false;
+  return true;
+}
+
+const isBlocked = (answers) => answers.every(a => !a);
+
+/** True when an answer offers a direct connection, first or as a fallback. */
+const offersDirect = (answer) => answer.split(';').some(way => way.trim().startsWith('DIRECT'));
+
+/** Puts the block on a session, and returns once lookups show it. */
+async function block(ses, timeout) {
+  await ses.setProxy({ mode: 'fixed_servers', proxyRules: BLOCKED_PROXY });
+  if (!await settles(ses, isBlocked, timeout)) throw new Error('the browser did not confirm the block');
+}
+
+/** Throws unless every web request would use the proxy. Leaves ses on the setting. */
+async function tryProxy(ses, rules, timeout) {
+  await block(ses, timeout);
+  await ses.setProxy({ mode: 'fixed_servers', proxyRules: rules });
+  // The block answers with nothing, so any other answer comes from the new setting
+  if (!await settles(ses, answers => !isBlocked(answers), timeout)) throw new Error('it leads to no proxy');
+  // Ask again: the change may have arrived between two of the lookups above
+  if ((await proxyAnswers(ses)).some(offersDirect)) throw new Error('some requests would connect directly');
 }
 
 class ContainerManager {
-  constructor(customPath = null) {
+  constructor(customPath = null, { settleMs = SETTLE_MS } = {}) {
+    this.settleMs = settleMs;
     const baseDir = getUserDataPath();
     if (!fs.existsSync(baseDir)) {
       try { fs.mkdirSync(baseDir, { recursive: true }); } catch {}
@@ -215,8 +252,9 @@ class ContainerManager {
   }
 
   /**
-   * A container with a proxy never connects directly: a setting that would let it
-   * is replaced by one that fails every request.
+   * A container with a proxy never connects directly. Its session is blocked until
+   * the setting has passed on a trial session, and stays blocked if it does not.
+   * Calls run one at a time (see applyProxyForContainer), so they share the trial.
    */
   async applyProxyForPartition(partitionKey, proxyRules) {
     const session = getElectronSession();
@@ -231,11 +269,16 @@ class ContainerManager {
         await ses.setProxy({ mode: 'system' });
       } else {
         try {
+          await block(ses, this.settleMs);
+          await tryProxy(session.fromPartition(TRIAL_PARTITION), rules, this.settleMs);
           await ses.setProxy({ mode: 'fixed_servers', proxyRules: rules });
-          if (await wouldGoDirect(ses)) throw new Error('some requests would connect directly');
+          if (!await settles(ses, answers => !isBlocked(answers), this.settleMs)) {
+            throw new Error('the browser did not confirm it');
+          }
         } catch (err) {
           console.error(`[Containers] Blocking ${partitionKey}: its proxy setting cannot be used (${err.message})`);
-          await ses.setProxy({ mode: 'fixed_servers', proxyRules: BLOCKED_PROXY });
+          // Unconfirmed or not, the block is set, and open connections are still closed below
+          await block(ses, this.settleMs).catch(again => console.error(`[Containers] ${partitionKey}: ${again.message}`));
         }
       }
       // Connections already open would keep using the old setting

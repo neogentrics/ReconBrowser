@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A container's working proxy could be blocked when the browser first used it, most often after a restart with the proxy already saved (#71). The check of proxy settings is also stricter, and a container stays blocked while its setting is being checked.
 - After leaving a site you had paused Shields for, the next page's first requests could still be let through (#79).
+- Late news from an earlier page could remove the new page warnings, for example in a just-opened tab. This was fixed before release, so no released version had this fault (#75).
 
 ## [1.10.8] - 2026-11-30
 

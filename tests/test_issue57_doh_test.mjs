@@ -51,7 +51,8 @@ describe('#57: the lookup the test sends', () => {
 describe('#57: the test checks the chosen providers', () => {
   for (const [choice, expected] of Object.entries({
     cloudflare: ['Cloudflare'], google: ['Google'], quad9: ['Quad9'],
-    'cloudflare-quad9': ['Cloudflare', 'Quad9'], 'cloudflare-google': ['Cloudflare', 'Google']
+    'quad9-cloudflare': ['Quad9', 'Cloudflare'], 'cloudflare-google': ['Cloudflare', 'Google'],
+    'cloudflare-quad9': ['Cloudflare', 'Quad9']
   })) {
     it(`asks exactly ${expected.join(' and ')} for “${choice}”`, async () => {
       const asked = [];
@@ -112,7 +113,7 @@ describe('#57: the button', () => {
     assert.doesNotMatch(html, /Test DoH Status \(Cloudflare\)/);
     assert.match(html, /id="btn-verify-doh"[^>]*>🔍 Test DoH</);
     assert.match(renderer, /btnVerifyDoh\.textContent = `🔍 Test DoH \(\$\{state\.label\}\)`/);
-    assert.equal(new DnsSettings('/nonexistent').state().label, 'Cloudflare + Quad9');
+    assert.equal(new DnsSettings('/nonexistent').state().label, 'Quad9, then Cloudflare');
   });
 
   it('runs the test and shows each line as text, keeping the status pages', () => {

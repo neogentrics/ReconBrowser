@@ -9,6 +9,8 @@ const pageURL = (name) => new URL(name, window.location.href).href;
 const browserContainer = document.getElementById('browser-container');
 const { navigate, describeLoadFailure } = window.pageLoading;
 const loadErrorPanel = document.getElementById('load-error');
+const siteWarningPanel = document.getElementById('site-warning');
+const { warningText, wayBack } = window.siteWarning;
 const tabsContainer = document.getElementById('tabs-container');
 const btnNewTab = document.getElementById('btn-new-tab');
 const omnibar = document.getElementById('omnibar');
@@ -456,13 +458,24 @@ function wireWebviewEvents(tabData, webviewEl) {
   webviewEl.addEventListener('did-fail-load', (e) => {
     const failure = describeLoadFailure(e);
     if (!failure) return;
+    // A page stopped as a known bad site has its own warning
+    if (tabData.warning?.kind === 'blocked' && failure.url === tabData.warning.url) return;
     setLoadError(tabData, failure);
     explainDnsFailure(tabData, failure, e.errorCode);
   });
 
   // Attach webview lifecycle events
+  // Known here before the page is ready, so a stopped first page can be matched to its tab
+  webviewEl.addEventListener('did-attach', () => {
+    try {
+      tabData.contentsId = webviewEl.getWebContentsId();
+    } catch {}
+  });
+
   webviewEl.addEventListener('did-navigate', (e) => {
     tabData.zapperArmed = false;
+    tabData.committedAt = Date.now();
+    if (tabData.warning && e.url !== tabData.warning.url) setWarning(tabData, null);
     onTabNavigated(id, e.url);
   });
   webviewEl.addEventListener('did-navigate-in-page', (e) => {
@@ -600,6 +613,7 @@ function replyToPage(webviewEl, page, code) {
 }
 
 function setLoadError(tab, failure) {
+  if (failure) setWarning(tab, null);
   if (!failure && !tab.loadError) return;
   tab.loadError = failure;
   // The tab is named after what it tried to open, not the page before it
@@ -640,6 +654,128 @@ document.getElementById('load-error-retry').addEventListener('click', () => {
   if (tab?.webviewEl && tab.loadError) navigate(tab.webviewEl, tab.loadError.url);
 });
 
+// ==========================================================================
+// Warnings over a tab: a look-alike address typed, or a known bad site
+// ==========================================================================
+// Typed addresses the user chose to go to anyway, in this window, until it closes
+const acceptedTyped = new Set();
+
+function setWarning(tab, warning) {
+  if (!warning && !tab.warning) return;
+  tab.warning = warning;
+  if (warning?.kind === 'blocked') {
+    // A stopped page is not a failed one. A question about a typed address leaves
+    // any failure underneath, to come back to.
+    setLoadError(tab, null);
+    onTabTitleUpdated(tab.id, warning.host);
+  }
+  if (tab.id !== activeTabId) return;
+  showWarning(tab);
+  if (warning) updateOmnibar(warning.url);
+}
+
+function showWarning(tab) {
+  const warning = tab.warning;
+  siteWarningPanel.hidden = !warning;
+  if (!warning) return;
+  const text = warningText(warning);
+  siteWarningPanel.dataset.kind = warning.kind;
+  document.getElementById('site-warning-title').textContent = text.title;
+  document.getElementById('site-warning-message').textContent = text.message;
+  document.getElementById('site-warning-url').textContent = text.address;
+  document.getElementById('site-warning-note').textContent = text.note;
+  const buttons = text.buttons.map(({ id, label, primary }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = primary ? 'btn-primary' : 'btn-subtle';
+    button.dataset.choice = id;
+    button.textContent = label;
+    button.addEventListener('click', () => chooseOnWarning(tab, warning, id));
+    return button;
+  });
+  document.getElementById('site-warning-buttons').replaceChildren(...buttons);
+  // The safe choice has the keyboard, not the page underneath
+  buttons[0].focus();
+}
+
+/** Whether a typed address was held back to ask about it first. */
+async function warnBeforeTyped(tab, input, targetUrl) {
+  // Enter on the address of the page already showing is not typing a new one
+  if (input === webviewAddress(tab.webviewEl)) return false;
+  const found = await ipcRenderer.invoke('protection:check-typed', targetUrl);
+  if (!found || acceptedTyped.has(found.typed) || !tabs.has(tab.id)) return false;
+  setWarning(tab, { kind: 'lookalike', url: targetUrl, query: input, ...found });
+  return true;
+}
+
+const isOwnPage = (address) => Boolean(internalPageName(address, window.location.href));
+
+/** Back to the page the tab was on, with no warning. */
+function leaveWarning(tab) {
+  const warning = tab.warning;
+  if (!warning || !tab.webviewEl) return;
+  const shown = webviewAddress(tab.webviewEl);
+  const way = wayBack(warning, shown, isOwnPage(shown));
+  setWarning(tab, null);
+  if (way === 'back' && tab.webviewEl.canGoBack()) {
+    tab.webviewEl.goBack();
+    return;
+  }
+  // Nothing under the warning to return to, as in a new tab
+  if (way === 'back' || !shown || shown === 'about:blank') {
+    navigate(tab.webviewEl, getStartPageURL());
+    return;
+  }
+  if (tab.loadError) {
+    if (tab.id === activeTabId) updateOmnibar(tab.loadError.url);
+    return;
+  }
+  tab.url = shown;
+  let title = '';
+  try {
+    title = tab.webviewEl.getTitle();
+  } catch {}
+  if (title) onTabTitleUpdated(tab.id, title);
+  if (tab.id === activeTabId) {
+    updateOmnibar(tab.url);
+    updateNavButtons();
+    updateShieldsPopoverDisplay();
+  }
+}
+
+async function chooseOnWarning(tab, warning, choice) {
+  if (tab.warning !== warning || !tab.webviewEl) return;
+  if (choice === 'back') return leaveWarning(tab);
+  let target = warning.url;
+  if (warning.kind === 'lookalike') {
+    if (choice === 'go') target = warning.address;
+    else if (choice === 'search') target = searchAddress(warning.query);
+    else acceptedTyped.add(warning.typed);
+  } else {
+    await ipcRenderer.invoke('protection:allow', warning.listed);
+  }
+  setWarning(tab, null);
+  navigate(tab.webviewEl, target);
+}
+
+siteWarningPanel.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const tab = tabs.get(activeTabId);
+  if (tab) leaveWarning(tab);
+});
+
+// A page was stopped as a known scam or malware site
+ipcRenderer.on('bad-site-blocked', (_event, { contentsId, popup, url, host, listed }) => {
+  if (popup) {
+    showToast(`Blocked a pop-up to a known scam or malware site: ${host}`, 6000);
+    return;
+  }
+  const tab = tabByWebContentsId(contentsId) || [...tabs.values()].find(t => t.contentsId === contentsId);
+  if (!tab) return;
+  const pageAge = tab.committedAt ? Date.now() - tab.committedAt : null;
+  setWarning(tab, { kind: 'blocked', url, host, listed, pageAge });
+});
+
 function sleepTab(id) {
   if (id === activeTabId) return;
   const tab = tabs.get(id);
@@ -660,6 +796,7 @@ function sleepTab(id) {
 
   tab.isSleeping = true;
   tab.loadError = null; // waking loads the page again
+  tab.warning = null;
   tab.tabEl.classList.add('tab-sleeping');
 
   const titleEl = tab.tabEl.querySelector('.tab-title');
@@ -761,8 +898,9 @@ function switchTab(id) {
   });
 
   const activeTab = tabs.get(id);
-  updateOmnibar(activeTab.loadError ? activeTab.loadError.url : activeTab.url);
+  updateOmnibar(activeTab.warning?.url || activeTab.loadError?.url || activeTab.url);
   showLoadError(activeTab);
+  showWarning(activeTab);
   updateNavButtons();
   updateShieldsPopoverDisplay();
   updateOmnibarContainerBadge(activeTab.containerObj);
@@ -903,6 +1041,15 @@ function updateNavButtons() {
 // ==========================================================================
 // Omnibar & Search Routing
 // ==========================================================================
+/** The chosen search engine's results page for some words. */
+function searchAddress(text) {
+  const engine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+  const words = encodeURIComponent(text);
+  if (engine === 'google') return `https://www.google.com/search?q=${words}`;
+  if (engine === 'bing') return `https://www.bing.com/search?q=${words}`;
+  return `https://duckduckgo.com/?q=${words}`;
+}
+
 function getEngineDisplayName(engine) {
   if (engine === 'google') return 'Google';
   if (engine === 'bing') return 'Bing';
@@ -928,7 +1075,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (!input) return;
 
     let targetUrl = '';
-    const selectedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+    let isAddress = false; // a website's address, as opposed to a search or a page of ours
 
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
@@ -950,22 +1097,20 @@ omnibar.addEventListener('keydown', async (e) => {
       targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input.substring(3).trim())}`;
     } else if (input.startsWith('http://') || input.startsWith('https://') || input.startsWith('file://')) {
       targetUrl = input;
+      isAddress = true;
     } else if (input.includes('.') && !input.includes(' ')) {
       targetUrl = 'https://' + input;
+      isAddress = true;
     } else {
-      if (selectedEngine === 'google') {
-        targetUrl = `https://www.google.com/search?q=${encodeURIComponent(input)}`;
-      } else if (selectedEngine === 'bing') {
-        targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input)}`;
-      } else {
-        targetUrl = `https://duckduckgo.com/?q=${encodeURIComponent(input)}`;
-      }
+      targetUrl = searchAddress(input);
     }
 
     const activeTab = tabs.get(activeTabId);
     if (activeTab) {
       if (activeTab.isSleeping) wakeTab(activeTabId);
       if (activeTab.webviewEl) {
+        if (isAddress && await warnBeforeTyped(activeTab, input, targetUrl)) return;
+        setWarning(activeTab, null);
         navigate(activeTab.webviewEl, targetUrl);
       }
     }
@@ -975,6 +1120,7 @@ omnibar.addEventListener('keydown', async (e) => {
 // Navigation Controls
 btnBack.addEventListener('click', () => {
   const activeTab = tabs.get(activeTabId);
+  if (activeTab?.warning) return leaveWarning(activeTab);
   if (activeTab && activeTab.webviewEl.canGoBack()) activeTab.webviewEl.goBack();
 });
 
@@ -1590,6 +1736,8 @@ function dohMessage(enabled) {
 
 function showDnsState(state) {
   dnsState = state;
+  // The five choices, plus an earlier default if this person had picked it
+  selectDohProvider.replaceChildren(...state.choices.map(c => new Option(c.label, c.id)));
   selectDohProvider.value = state.provider;
   document.getElementById('doh-provider-note').textContent = state.description;
   if (btnVerifyDoh) btnVerifyDoh.textContent = `🔍 Test DoH (${state.label})`;
@@ -1645,6 +1793,37 @@ if (btnVerifyDoh) {
     }
   });
 }
+
+// ==========================================================================
+// Scam & malware protection settings, held by the main process
+// ==========================================================================
+const toggleBadSites = document.getElementById('toggle-bad-sites');
+const toggleListUpdates = document.getElementById('toggle-list-updates');
+
+function showProtectionState(state) {
+  toggleBadSites.checked = state.blockBadSites;
+  toggleListUpdates.checked = state.updateLists;
+  toggleListUpdates.disabled = !state.blockBadSites;
+  const count = (n) => n.toLocaleString('en-US');
+  const parts = [`Built-in list: ${count(state.bundled)} sites.`];
+  if (state.updateLists && state.blockBadSites) {
+    if (state.updating) parts.push('Downloading the public list…');
+    else if (state.downloaded) {
+      parts.push(`Downloaded: ${count(state.downloaded)} sites${state.updatedAt ? `, updated ${new Date(state.updatedAt).toLocaleString()}` : ''}.`);
+    }
+    if (state.error) parts.push(`${state.error}.`);
+  }
+  document.getElementById('bad-sites-status').textContent = state.blockBadSites ? parts.join(' ') : 'Blocking is off.';
+}
+
+ipcRenderer.invoke('protection:get').then(showProtectionState);
+ipcRenderer.on('protection-changed', (_event, state) => showProtectionState(state));
+toggleBadSites.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { blockBadSites: e.target.checked }));
+});
+toggleListUpdates.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { updateLists: e.target.checked }));
+});
 
 // Initial DoH sync to main process
 ipcRenderer.send('toggle-doh', localStorage.getItem('recon_doh_enabled') !== 'false');

@@ -46,6 +46,8 @@ const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
 const { launchTargets } = require('./launch-targets');
 const { showContextMenu } = require('./context-menus');
+const { createLookalike, loadTopSites } = require('./lookalike');
+const { BadSites } = require('./bad-sites');
 const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
 const { moveWindowStorage, electronStorage } = require('./storage-move');
 
@@ -82,6 +84,22 @@ spotlightManager.setManagers({ historyManager, archiveManager });
 
 // The window a renderer request came from, for parenting its dialogs
 const dialogParent = (event) => windows.windowFor(event.sender) || windows.active();
+
+// Look-alike addresses and known bad sites. Both are checked here, on this computer.
+const safetyFile = (name) => path.join(__dirname, '../../config/safety', name);
+let wellKnownSites = [];
+try {
+  wellKnownSites = loadTopSites(safetyFile('top-sites.txt'));
+} catch (err) {
+  console.warn('[Recon Protection] Could not load the list of well-known sites:', err.message);
+}
+const lookalike = createLookalike(wellKnownSites);
+const badSites = new BadSites({
+  dir: app.getPath('userData'),
+  bundled: [safetyFile('bad-sites-recon.txt'), safetyFile('bad-sites-cert-pl.txt')],
+  wellKnown: new Set(wellKnownSites),
+  fetch: (address, options) => require('electron').net.fetch(address, options) // usable after 'ready'
+});
 
 // Load tracking domains blocklist
 const filterPath = path.join(__dirname, '../../config/filters/default-trackers.txt');
@@ -176,8 +194,34 @@ const shieldsGuard = createShieldsGuard({
   onMedia: (details) => {
     audioGrabberManager.recordDetectedMedia(details.webContentsId, { url: details.url });
     sendToRequestWindow(details, 'media-detected-update', { url: details.url });
+  },
+  knownBad: (host) => badSites.match(host),
+  onKnownBad: (details, host, listed) => {
+    if (details.resourceType !== 'mainFrame') {
+      blockedCount++;
+      sendToRequestWindow(details, 'shield-blocked-update', {
+        count: blockedCount, blockedUrl: host, webContentsId: details.webContentsId
+      });
+      return;
+    }
+    warnOfBadSite(details, host, listed);
   }
 });
+
+/**
+ * A page was stopped. A tab shows the warning over itself. A popup is its own
+ * window with no room for one, so it is closed and the window that is open says so.
+ */
+function warnOfBadSite(details, host, listed) {
+  const contents = details.webContentsId ? electronWebContents.fromId(details.webContentsId) : null;
+  const popup = contents && contents.getType() !== 'webview' && !isBrowserUi(contents)
+    ? BrowserWindow.fromWebContents(contents)
+    : null;
+  windows.send(windows.windowFor(contents), 'bad-site-blocked', {
+    contentsId: popup ? null : details.webContentsId, popup: Boolean(popup), url: details.url, host, listed
+  });
+  if (popup) setImmediate(() => { if (!popup.isDestroyed()) popup.close(); });
+}
 app.on('session-created', protectSession);
 
 function buildMenu() {
@@ -669,6 +713,27 @@ async function ownLookupWorks() {
   }
 }
 
+ipcMain.handle('protection:get', () => badSites.state());
+ipcMain.handle('protection:save', (_event, next) => {
+  const state = badSites.save(next);
+  updateBadSiteLists();
+  return { ...state, updating: badSites.running !== null };
+});
+// "Continue anyway for this site", until the browser is closed
+ipcMain.handle('protection:allow', (_event, listed) => badSites.allow(listed));
+ipcMain.handle('protection:check-typed', (_event, address) => lookalike.check(address));
+
+/** Downloads the public lists if that is switched on and due, and tells the windows. */
+function updateBadSiteLists(options) {
+  if (!badSites.settings.updateLists || !badSites.settings.blockBadSites) {
+    windows.broadcast('protection-changed', badSites.state());
+    return;
+  }
+  const job = badSites.refresh(options);
+  windows.broadcast('protection-changed', badSites.state());
+  job.then(() => windows.broadcast('protection-changed', badSites.state()));
+}
+
 // Settings → Test DoH: asks each provider of the choice, and tries the browser's own lookup
 ipcMain.handle('dns:test', async () => {
   const { provider, enabled } = dnsSettings;
@@ -686,7 +751,7 @@ ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
   if (!await ownLookupWorks()) return { reason: unreachableMessage(dnsSettings.provider) };
   // Quad9 answers "no such address" for the domains it blocks
   return errorCode === -105 && CHOICES[dnsSettings.provider][0] === 'quad9'
-    ? { note: 'Quad9 also blocks known malware domains, which look like this.' }
+    ? { note: 'Quad9 blocks known malware domains, which look like this, and may occasionally block a harmless site. If you trust this address, you can choose another provider in Settings → Privacy & Shields.' }
     : null;
 });
 
@@ -1654,6 +1719,7 @@ const startup = app.whenReady().then(async () => {
   await initAppLink();
   // Saved copies of the lists that are on, so the first page is already filtered
   filterLists.loadSaved();
+  badSites.load();
   setupDefaultSession();
   if (!await bringStorageAcross()) {
     app.quit();
@@ -1669,6 +1735,9 @@ const startup = app.whenReady().then(async () => {
   if (asked.length) showTargets(first, asked, { fresh: true });
   filterLists.refreshStale();
   setInterval(() => filterLists.refreshStale(), 24 * 60 * 60 * 1000).unref();
+  updateBadSiteLists();
+  // Looks every hour whether a download is due. It does nothing while updating is off.
+  setInterval(() => { if (badSites.isDue()) updateBadSiteLists(); }, 60 * 60 * 1000).unref();
   startUpdater();
   checkAppVersions().catch(() => {});
 });

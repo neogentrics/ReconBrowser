@@ -16,7 +16,7 @@
 :root {
   /* "On" and "good", problems, links to the web, and warnings. The shared
      themes have no names for these yet */
-  --accent-green: light-dark(#14532d, #66e696);
+  --accent-green: light-dark(#14532d, #86efac);
   --accent-red: light-dark(#8a0f0f, #ffa8a8);
   --accent-info: light-dark(#123a86, #93c9ff);
   --accent-warn: light-dark(#5f3a06, #fcd34d);

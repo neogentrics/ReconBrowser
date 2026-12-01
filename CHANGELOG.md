@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.9] - 2026-12-01
+
+### Added
+- **Look-alike warning** (#67): if an address you type is one letter from a well-known site, you're asked *Did you mean …?* before it loads. Checked on your computer.
+- **Known scam and malware sites are blocked** with a warning page (#67), from a small built-in list. You can turn on updates from CERT Polska's public warning list; they are off until you do.
+- **Rename and delete bookmark folders** (#69), from a new folder list in the bookmarks menu, by right-click or keyboard. Deleting a folder never deletes its bookmarks: they move to Favorites.
+
+### Security
+- **Stricter loading of the app's own pages** (#65): they no longer load as local files, and the matching extra file privileges are turned off in the release build.
+
+### Changed
+- **The default DNS provider is now Quad9, with Cloudflare as backup** (#67), so Quad9's blocking of known malware domains is used. It may occasionally block a harmless site. If you never chose a provider, you get the new default.
+- HTML files opened from your computer can no longer use `localStorage` or `sessionStorage` (#65).
+- After updating, going back to an earlier version shows bookmarks and settings as they were when you updated (#65).
+- A renamed folder keeps its place in the list (#69).
+- Backup and folder sync carry renamed and deleted folders, so they don't come back (#69). Update every computer that syncs.
+- **New app icon** (#73).
+
+### Fixed
+- A container's working proxy could be blocked when the browser first used it, most often after a restart with the proxy already saved (#71). The check of proxy settings is also stricter, and a container stays blocked while its setting is being checked.
+- After leaving a site you had paused Shields for, the next page's first requests could still be let through (#79).
+
 ## [1.10.8] - 2026-11-30
 
 ### Added

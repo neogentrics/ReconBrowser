@@ -1,9 +1,9 @@
-// Right-click menus on tabs, bookmarks and the bookmarks bar, from the mouse or the
+// Right-click menus on tabs, bookmarks, folders and the bookmarks bar, from the mouse or the
 // keyboard (Shift+F10 or the Menu key). The menus themselves are native, from the
 // main process. Only functions here: renderer.js, loaded next, calls
 // wireRightClickMenus() once everything they use exists.
 /* global tabs, activeTabId, currentActiveWorkspaceId, closedTabs:writable, activeContainers,
-   tabsContainer, bookmarksBar, bookmarksList, bookmarksDropdown, inputDlg */
+   tabsContainer, bookmarksBar, bookmarksList, bookmarkFolderList, bookmarksDropdown, inputDlg */
 
 // ---- keyboard: moving between items with the arrow keys -----------------------
 
@@ -211,6 +211,51 @@ async function showBookmarkMenu(bookmark, at) {
   }
 }
 
+/** Resolves true only when the confirm button is chosen. Cancel has the keyboard first. */
+function askToConfirm(dialog, { title, message, confirmLabel }) {
+  if (dialog.open) return Promise.resolve(false);
+  const part = (name) => dialog.querySelector(`[data-confirm-dialog="${name}"]`);
+  part('title').textContent = title;
+  part('message').textContent = message;
+  part('confirm').textContent = confirmLabel;
+  dialog.returnValue = '';
+  return new Promise((resolve) => {
+    const onConfirm = () => dialog.close('ok');
+    const onCancel = () => dialog.close();
+    const onClose = () => {
+      part('confirm').removeEventListener('click', onConfirm);
+      part('cancel').removeEventListener('click', onCancel);
+      dialog.removeEventListener('close', onClose);
+      resolve(dialog.returnValue === 'ok');
+    };
+    part('confirm').addEventListener('click', onConfirm);
+    part('cancel').addEventListener('click', onCancel);
+    dialog.addEventListener('close', onClose);
+    dialog.showModal();
+    part('cancel').focus();
+  });
+}
+
+async function showFolderMenu(name, at) {
+  const canChange = name !== bookmarkFolders.DEFAULT_FOLDER;
+  const choice = await pickFromMenu('folder', { canChange }, at);
+  if (!choice || !canChange || !allFolders().includes(name)) return;
+  if (choice.action === 'rename') {
+    const typed = await askForText(inputDlg, {
+      title: `Rename the folder “${name}”`, label: 'Folder name', confirmLabel: 'Rename', value: name,
+      // A name that can't be used is said in the dialog, which stays open
+      check: (text) => folderHistory.renameFolder(folderState(), name, text).problem
+    });
+    if (typed) renameBookmarkFolder(name, typed);
+  } else if (choice.action === 'delete') {
+    const count = loadBookmarks().filter(b => bookmarkFolders.folderOf(b) === name).length;
+    const yes = await askToConfirm(document.getElementById('confirm-dlg'), {
+      ...folderHistory.deleteQuestion(name, count), confirmLabel: 'Delete folder'
+    });
+    if (yes) deleteBookmarkFolder(name);
+  }
+}
+
 async function showBookmarksBarMenu(at) {
   const tab = tabs.get(activeTabId);
   const choice = await pickFromMenu('bookmarks-bar', { canBookmark: Boolean(tab) }, at);
@@ -248,7 +293,16 @@ function wireRightClickMenus() {
     const bookmark = bookmarkOf(element);
     if (bookmark) showBookmarkMenu(bookmark, at);
   });
+  onMenuRequest(bookmarkFolderList, (target, at) => {
+    const row = target.closest('.bookmark-folder-row');
+    if (row) showFolderMenu(row.dataset.folder, at);
+  });
   onMenuRequest(bookmarksList, (target, at) => {
+    const header = target.closest('.bookmark-folder-header');
+    if (header) {
+      showFolderMenu(header.dataset.folder, at);
+      return;
+    }
     const element = target.closest('.bookmark-dropdown-item');
     const bookmark = element && bookmarkOf(element);
     if (bookmark) showBookmarkMenu(bookmark, at);
@@ -257,4 +311,5 @@ function wireRightClickMenus() {
   wireArrowKeys(tabsContainer, '.tab', ['ArrowLeft', 'ArrowRight']);
   wireArrowKeys(bookmarksBar, '.bookmark-bar-item', ['ArrowLeft', 'ArrowRight']);
   wireArrowKeys(bookmarksList, '.bookmark-dropdown-item', ['ArrowUp', 'ArrowDown']);
+  wireArrowKeys(bookmarkFolderList, '.bookmark-folder-row', ['ArrowUp', 'ArrowDown']);
 }

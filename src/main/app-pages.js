@@ -1,0 +1,150 @@
+'use strict';
+
+/**
+ * The browser's own pages have their own address type, recon-app://, and are not
+ * loaded as local files. Only the files listed here are served. Has no Electron
+ * import, so it can be tested with plain objects.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { Readable } = require('stream');
+
+const SCHEME = 'recon-app';
+const HOST = 'app';
+const ORIGIN = `${SCHEME}://${HOST}`;
+const WINDOW_PAGE = `${ORIGIN}/renderer/index.html`;
+// An empty page, used to move stored settings across (see storage-move.js)
+const BLANK_PAGE = `${ORIGIN}/blank`;
+
+/** Passed to protocol.registerSchemesAsPrivileged before the app is ready. */
+const SCHEME_PRIVILEGES = { scheme: SCHEME, privileges: { standard: true, secure: true, stream: true } };
+
+const APP_ROOT = path.join(__dirname, '..', '..');
+// What a tab may load. The browser window may load these and its own files.
+const TAB_PAGES = ['startpage.html', 'startpage.css', 'history.html', 'gemini-viewer.html'];
+
+const PAGE_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png'
+};
+const SOUND_TYPES = {
+  '.aac': 'audio/aac', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.webm': 'audio/webm'
+};
+
+const isAppAddress = (address) => String(address || '').toLowerCase().startsWith(`${SCHEME}:`);
+
+/** The file behind an address, or null. Nothing outside the list can be named. */
+function pageFile(pathname, { forWindow, root = APP_ROOT }) {
+  if (forWindow && pathname === '/build/icon.png') return path.join(root, 'build', 'icon.png');
+  const name = /^\/renderer\/([a-z0-9-]+\.(?:html|js|css))$/.exec(pathname)?.[1];
+  if (!name || (!forWindow && !TAB_PAGES.includes(name))) return null;
+  return path.join(root, 'src', 'renderer', name);
+}
+
+/**
+ * The saved audio clip with this id, if it is still a file in the clips folder.
+ * Only the catalog's file name is used, so an entry cannot point anywhere else.
+ */
+function clipFile(id, clips) {
+  const clip = (clips?.getSavedClips() || []).find(item => item.id === id);
+  if (!clip) return null;
+  const name = String(clip.filename || clip.filePath || '').split(/[\\/]/).pop();
+  return name && name !== '.' && name !== '..' ? path.join(clips.clipsDir, name) : null;
+}
+
+const HEADERS = {
+  'Cache-Control': 'no-store',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY'
+};
+
+const answer = (status, body = null, headers = {}) => new Response(body, { status, headers: { ...HEADERS, ...headers } });
+
+/** `bytes=a-b`, `bytes=a-` or `bytes=-n` within a file of `size` bytes. */
+function byteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header || '');
+  if (!match || (!match[1] && !match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  return start <= end && start < size ? { start, end } : { start: -1, end: -1 };
+}
+
+/** A sound file, whole or in part, so that the player can jump within it. */
+function soundAnswer(file, rangeHeader) {
+  let size;
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile()) return answer(404);
+    size = stat.size;
+  } catch {
+    return answer(404);
+  }
+  const type = SOUND_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes' };
+  const range = byteRange(rangeHeader, size);
+  if (range && range.start < 0) return answer(416, null, { 'Content-Range': `bytes */${size}` });
+  const { start, end } = range || { start: 0, end: size - 1 };
+  headers['Content-Length'] = String(Math.max(0, end - start + 1));
+  if (range) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  const body = size ? Readable.toWeb(fs.createReadStream(file, { start, end })) : null;
+  return answer(range ? 206 : 200, body, headers);
+}
+
+/**
+ * The handler for one session. `forWindow` is true only for the session of the
+ * browser window; `clips` is the audio library, which only the window may play.
+ */
+function pageHandler({ forWindow = false, clips = null, root = APP_ROOT } = {}) {
+  return async (request) => {
+    if (request.method !== 'GET') return answer(405);
+    let url;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return answer(400);
+    }
+    if (url.protocol !== `${SCHEME}:` || url.host !== HOST) return answer(404);
+
+    if (forWindow && url.pathname === '/blank') {
+      return answer(200, '<!doctype html><meta charset="utf-8"><title>Recon Browser</title>', { 'Content-Type': PAGE_TYPES['.html'] });
+    }
+
+    const clipId = forWindow && /^\/clips\/([A-Za-z0-9_-]+)$/.exec(url.pathname)?.[1];
+    if (clipId) {
+      const file = clipFile(clipId, clips);
+      return file ? soundAnswer(file, request.headers.get('range')) : answer(404);
+    }
+
+    const file = pageFile(url.pathname, { forWindow, root });
+    if (!file) return answer(404);
+    try {
+      // Reading with fs works inside the packaged app file
+      return answer(200, await fs.promises.readFile(file), { 'Content-Type': PAGE_TYPES[path.extname(file)] });
+    } catch {
+      return answer(404);
+    }
+  };
+}
+
+/**
+ * A website must not send a tab, or a frame, to the browser's own pages. Only
+ * these pages may. Addresses the browser itself loads do not pass through here.
+ */
+function guardAppPages(contents) {
+  contents.on('will-frame-navigate', (details) => {
+    if (isAppAddress(details.url) && !isAppAddress(details.initiator?.url)) details.preventDefault();
+  });
+  contents.on('will-redirect', (details) => {
+    if (isAppAddress(details.url)) details.preventDefault();
+  });
+}
+
+module.exports = {
+  SCHEME, ORIGIN, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, TAB_PAGES,
+  isAppAddress, pageFile, clipFile, byteRange, pageHandler, guardAppPages
+};

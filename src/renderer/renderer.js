@@ -1,6 +1,7 @@
 // The window has no Node access; src/preload/ui.js provides this bridge
 const ipcRenderer = window.recon;
 const { internalPageName, isAllowedTabMessage, isZapMessage, hasScheme } = window.tabMessages;
+const { isAppAddress, upToDate, siteOf } = window.appAddresses;
 
 // The browser's own pages sit next to this one
 const pageURL = (name) => new URL(name, window.location.href).href;
@@ -8,6 +9,8 @@ const pageURL = (name) => new URL(name, window.location.href).href;
 const browserContainer = document.getElementById('browser-container');
 const { navigate, describeLoadFailure } = window.pageLoading;
 const loadErrorPanel = document.getElementById('load-error');
+const siteWarningPanel = document.getElementById('site-warning');
+const { warningText, wayBack } = window.siteWarning;
 const tabsContainer = document.getElementById('tabs-container');
 const btnNewTab = document.getElementById('btn-new-tab');
 const omnibar = document.getElementById('omnibar');
@@ -259,7 +262,7 @@ let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = initialUrl || getStartPageURL();
+  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -455,13 +458,24 @@ function wireWebviewEvents(tabData, webviewEl) {
   webviewEl.addEventListener('did-fail-load', (e) => {
     const failure = describeLoadFailure(e);
     if (!failure) return;
+    // A page stopped as a known bad site has its own warning
+    if (tabData.warning?.kind === 'blocked' && failure.url === tabData.warning.url) return;
     setLoadError(tabData, failure);
     explainDnsFailure(tabData, failure, e.errorCode);
   });
 
   // Attach webview lifecycle events
+  // Known here before the page is ready, so a stopped first page can be matched to its tab
+  webviewEl.addEventListener('did-attach', () => {
+    try {
+      tabData.contentsId = webviewEl.getWebContentsId();
+    } catch {}
+  });
+
   webviewEl.addEventListener('did-navigate', (e) => {
     tabData.zapperArmed = false;
+    tabData.committedAt = Date.now();
+    if (tabData.warning && e.url !== tabData.warning.url) setWarning(tabData, null);
     onTabNavigated(id, e.url);
   });
   webviewEl.addEventListener('did-navigate-in-page', (e) => {
@@ -491,7 +505,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         popoverToggleSite.checked = true;
         let domain = 'startpage';
         if (tabData.url && !tabData.url.includes('startpage.html')) {
-          try { domain = new URL(tabData.url).hostname; } catch {}
+          domain = siteOf(tabData.url);
         }
         ipcRenderer.send('set-site-shields', { host: domain, enabled: true });
         updateShieldsPopoverDisplay();
@@ -520,8 +534,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
       const selector = msg.replace('RECON_ZAP:', '').trim();
-      let domain = '';
-      try { domain = new URL(tabData.url).hostname; } catch {}
+      const domain = siteOf(tabData.url);
       if (domain && selector) {
         ipcRenderer.invoke('zapper:add-rule', { domain, selector }).then(() => {
           showToast(`⚡ Zapped element: ${selector} on ${domain}`);
@@ -530,6 +543,8 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
+      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -598,6 +613,7 @@ function replyToPage(webviewEl, page, code) {
 }
 
 function setLoadError(tab, failure) {
+  if (failure) setWarning(tab, null);
   if (!failure && !tab.loadError) return;
   tab.loadError = failure;
   // The tab is named after what it tried to open, not the page before it
@@ -638,6 +654,128 @@ document.getElementById('load-error-retry').addEventListener('click', () => {
   if (tab?.webviewEl && tab.loadError) navigate(tab.webviewEl, tab.loadError.url);
 });
 
+// ==========================================================================
+// Warnings over a tab: a look-alike address typed, or a known bad site
+// ==========================================================================
+// Typed addresses the user chose to go to anyway, in this window, until it closes
+const acceptedTyped = new Set();
+
+function setWarning(tab, warning) {
+  if (!warning && !tab.warning) return;
+  tab.warning = warning;
+  if (warning?.kind === 'blocked') {
+    // A stopped page is not a failed one. A question about a typed address leaves
+    // any failure underneath, to come back to.
+    setLoadError(tab, null);
+    onTabTitleUpdated(tab.id, warning.host);
+  }
+  if (tab.id !== activeTabId) return;
+  showWarning(tab);
+  if (warning) updateOmnibar(warning.url);
+}
+
+function showWarning(tab) {
+  const warning = tab.warning;
+  siteWarningPanel.hidden = !warning;
+  if (!warning) return;
+  const text = warningText(warning);
+  siteWarningPanel.dataset.kind = warning.kind;
+  document.getElementById('site-warning-title').textContent = text.title;
+  document.getElementById('site-warning-message').textContent = text.message;
+  document.getElementById('site-warning-url').textContent = text.address;
+  document.getElementById('site-warning-note').textContent = text.note;
+  const buttons = text.buttons.map(({ id, label, primary }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = primary ? 'btn-primary' : 'btn-subtle';
+    button.dataset.choice = id;
+    button.textContent = label;
+    button.addEventListener('click', () => chooseOnWarning(tab, warning, id));
+    return button;
+  });
+  document.getElementById('site-warning-buttons').replaceChildren(...buttons);
+  // The safe choice has the keyboard, not the page underneath
+  buttons[0].focus();
+}
+
+/** Whether a typed address was held back to ask about it first. */
+async function warnBeforeTyped(tab, input, targetUrl) {
+  // Enter on the address of the page already showing is not typing a new one
+  if (input === webviewAddress(tab.webviewEl)) return false;
+  const found = await ipcRenderer.invoke('protection:check-typed', targetUrl);
+  if (!found || acceptedTyped.has(found.typed) || !tabs.has(tab.id)) return false;
+  setWarning(tab, { kind: 'lookalike', url: targetUrl, query: input, ...found });
+  return true;
+}
+
+const isOwnPage = (address) => Boolean(internalPageName(address, window.location.href));
+
+/** Back to the page the tab was on, with no warning. */
+function leaveWarning(tab) {
+  const warning = tab.warning;
+  if (!warning || !tab.webviewEl) return;
+  const shown = webviewAddress(tab.webviewEl);
+  const way = wayBack(warning, shown, isOwnPage(shown));
+  setWarning(tab, null);
+  if (way === 'back' && tab.webviewEl.canGoBack()) {
+    tab.webviewEl.goBack();
+    return;
+  }
+  // Nothing under the warning to return to, as in a new tab
+  if (way === 'back' || !shown || shown === 'about:blank') {
+    navigate(tab.webviewEl, getStartPageURL());
+    return;
+  }
+  if (tab.loadError) {
+    if (tab.id === activeTabId) updateOmnibar(tab.loadError.url);
+    return;
+  }
+  tab.url = shown;
+  let title = '';
+  try {
+    title = tab.webviewEl.getTitle();
+  } catch {}
+  if (title) onTabTitleUpdated(tab.id, title);
+  if (tab.id === activeTabId) {
+    updateOmnibar(tab.url);
+    updateNavButtons();
+    updateShieldsPopoverDisplay();
+  }
+}
+
+async function chooseOnWarning(tab, warning, choice) {
+  if (tab.warning !== warning || !tab.webviewEl) return;
+  if (choice === 'back') return leaveWarning(tab);
+  let target = warning.url;
+  if (warning.kind === 'lookalike') {
+    if (choice === 'go') target = warning.address;
+    else if (choice === 'search') target = searchAddress(warning.query);
+    else acceptedTyped.add(warning.typed);
+  } else {
+    await ipcRenderer.invoke('protection:allow', warning.listed);
+  }
+  setWarning(tab, null);
+  navigate(tab.webviewEl, target);
+}
+
+siteWarningPanel.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const tab = tabs.get(activeTabId);
+  if (tab) leaveWarning(tab);
+});
+
+// A page was stopped as a known scam or malware site
+ipcRenderer.on('bad-site-blocked', (_event, { contentsId, popup, url, host, listed }) => {
+  if (popup) {
+    showToast(`Blocked a pop-up to a known scam or malware site: ${host}`, 6000);
+    return;
+  }
+  const tab = tabByWebContentsId(contentsId) || [...tabs.values()].find(t => t.contentsId === contentsId);
+  if (!tab) return;
+  const pageAge = tab.committedAt ? Date.now() - tab.committedAt : null;
+  setWarning(tab, { kind: 'blocked', url, host, listed, pageAge });
+});
+
 function sleepTab(id) {
   if (id === activeTabId) return;
   const tab = tabs.get(id);
@@ -658,6 +796,7 @@ function sleepTab(id) {
 
   tab.isSleeping = true;
   tab.loadError = null; // waking loads the page again
+  tab.warning = null;
   tab.tabEl.classList.add('tab-sleeping');
 
   const titleEl = tab.tabEl.querySelector('.tab-title');
@@ -759,8 +898,9 @@ function switchTab(id) {
   });
 
   const activeTab = tabs.get(id);
-  updateOmnibar(activeTab.loadError ? activeTab.loadError.url : activeTab.url);
+  updateOmnibar(activeTab.warning?.url || activeTab.loadError?.url || activeTab.url);
   showLoadError(activeTab);
+  showWarning(activeTab);
   updateNavButtons();
   updateShieldsPopoverDisplay();
   updateOmnibarContainerBadge(activeTab.containerObj);
@@ -837,7 +977,7 @@ function onTabNavigated(id, newUrl) {
     onTabTitleUpdated(id, 'Recon Start');
   } else {
     try {
-      const host = new URL(newUrl).hostname;
+      const host = isAppAddress(newUrl) ? '' : new URL(newUrl).hostname;
       onTabTitleUpdated(id, host);
     } catch {
       onTabTitleUpdated(id, newUrl);
@@ -901,6 +1041,15 @@ function updateNavButtons() {
 // ==========================================================================
 // Omnibar & Search Routing
 // ==========================================================================
+/** The chosen search engine's results page for some words. */
+function searchAddress(text) {
+  const engine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+  const words = encodeURIComponent(text);
+  if (engine === 'google') return `https://www.google.com/search?q=${words}`;
+  if (engine === 'bing') return `https://www.bing.com/search?q=${words}`;
+  return `https://duckduckgo.com/?q=${words}`;
+}
+
 function getEngineDisplayName(engine) {
   if (engine === 'google') return 'Google';
   if (engine === 'bing') return 'Bing';
@@ -926,7 +1075,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (!input) return;
 
     let targetUrl = '';
-    const selectedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+    let isAddress = false; // a website's address, as opposed to a search or a page of ours
 
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
@@ -948,22 +1097,20 @@ omnibar.addEventListener('keydown', async (e) => {
       targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input.substring(3).trim())}`;
     } else if (input.startsWith('http://') || input.startsWith('https://') || input.startsWith('file://')) {
       targetUrl = input;
+      isAddress = true;
     } else if (input.includes('.') && !input.includes(' ')) {
       targetUrl = 'https://' + input;
+      isAddress = true;
     } else {
-      if (selectedEngine === 'google') {
-        targetUrl = `https://www.google.com/search?q=${encodeURIComponent(input)}`;
-      } else if (selectedEngine === 'bing') {
-        targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input)}`;
-      } else {
-        targetUrl = `https://duckduckgo.com/?q=${encodeURIComponent(input)}`;
-      }
+      targetUrl = searchAddress(input);
     }
 
     const activeTab = tabs.get(activeTabId);
     if (activeTab) {
       if (activeTab.isSleeping) wakeTab(activeTabId);
       if (activeTab.webviewEl) {
+        if (isAddress && await warnBeforeTyped(activeTab, input, targetUrl)) return;
+        setWarning(activeTab, null);
         navigate(activeTab.webviewEl, targetUrl);
       }
     }
@@ -973,6 +1120,7 @@ omnibar.addEventListener('keydown', async (e) => {
 // Navigation Controls
 btnBack.addEventListener('click', () => {
   const activeTab = tabs.get(activeTabId);
+  if (activeTab?.warning) return leaveWarning(activeTab);
   if (activeTab && activeTab.webviewEl.canGoBack()) activeTab.webviewEl.goBack();
 });
 
@@ -1257,9 +1405,13 @@ const toolbarMenus = createMenus([
 
 // Seen on the way down, before any button's own handler, so that opening one menu
 // closes the others and a handler that stops the click cannot leave one open
-document.addEventListener('click', (e) => toolbarMenus.clicked(e.target), true);
+// A small question asked from a menu belongs to it, so answering leaves the menu open
+const inQuestion = (target) => Boolean(target.closest?.('dialog.input-dialog'));
+document.addEventListener('click', (e) => {
+  if (!inQuestion(e.target)) toolbarMenus.clicked(e.target);
+}, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') toolbarMenus.closeAll();
+  if (e.key === 'Escape' && !inQuestion(e.target)) toolbarMenus.closeAll();
 }, true);
 
 function updateShieldsPopoverDisplay() {
@@ -1270,7 +1422,7 @@ function updateShieldsPopoverDisplay() {
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
     try {
-      host = new URL(activeTab.url).hostname;
+      host = isAppAddress(activeTab.url) ? '' : new URL(activeTab.url).hostname;
       domain = host;
     } catch {
       domain = activeTab.url;
@@ -1350,9 +1502,7 @@ popoverToggleSite.addEventListener('change', (e) => {
   }
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try {
-      host = new URL(activeTab.url).hostname;
-    } catch {}
+    host = siteOf(activeTab.url);
   }
 
   ipcRenderer.send('set-site-shields', { host, enabled: siteActive });
@@ -1590,6 +1740,8 @@ function dohMessage(enabled) {
 
 function showDnsState(state) {
   dnsState = state;
+  // The five choices, plus an earlier default if this person had picked it
+  selectDohProvider.replaceChildren(...state.choices.map(c => new Option(c.label, c.id)));
   selectDohProvider.value = state.provider;
   document.getElementById('doh-provider-note').textContent = state.description;
   if (btnVerifyDoh) btnVerifyDoh.textContent = `🔍 Test DoH (${state.label})`;
@@ -1645,6 +1797,37 @@ if (btnVerifyDoh) {
     }
   });
 }
+
+// ==========================================================================
+// Scam & malware protection settings, held by the main process
+// ==========================================================================
+const toggleBadSites = document.getElementById('toggle-bad-sites');
+const toggleListUpdates = document.getElementById('toggle-list-updates');
+
+function showProtectionState(state) {
+  toggleBadSites.checked = state.blockBadSites;
+  toggleListUpdates.checked = state.updateLists;
+  toggleListUpdates.disabled = !state.blockBadSites;
+  const count = (n) => n.toLocaleString('en-US');
+  const parts = [`Built-in list: ${count(state.bundled)} sites.`];
+  if (state.updateLists && state.blockBadSites) {
+    if (state.updating) parts.push('Downloading the public list…');
+    else if (state.downloaded) {
+      parts.push(`Downloaded: ${count(state.downloaded)} sites${state.updatedAt ? `, updated ${new Date(state.updatedAt).toLocaleString()}` : ''}.`);
+    }
+    if (state.error) parts.push(`${state.error}.`);
+  }
+  document.getElementById('bad-sites-status').textContent = state.blockBadSites ? parts.join(' ') : 'Blocking is off.';
+}
+
+ipcRenderer.invoke('protection:get').then(showProtectionState);
+ipcRenderer.on('protection-changed', (_event, state) => showProtectionState(state));
+toggleBadSites.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { blockBadSites: e.target.checked }));
+});
+toggleListUpdates.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { updateLists: e.target.checked }));
+});
 
 // Initial DoH sync to main process
 ipcRenderer.send('toggle-doh', localStorage.getItem('recon_doh_enabled') !== 'false');
@@ -2269,7 +2452,7 @@ async function openResearchClipModal(meta, preferredTargetId = null) {
 
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -2363,7 +2546,7 @@ async function sendActiveClip() {
 
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2391,7 +2574,7 @@ async function sendActiveClip() {
 async function copyActiveClipAsMarkdown() {
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2433,7 +2616,7 @@ ipcRenderer.on('copy-clip-as-markdown', async (event, data) => {
   const cleanMarkdown = await ipcRenderer.invoke('app-link:clean-html', meta.selectionHtml || meta.selectionText);
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -2583,6 +2766,7 @@ const btnNewBookmarkFolder = document.getElementById('btn-new-bookmark-folder');
 const selectBookmarkSort = document.getElementById('select-bookmark-sort');
 const selectBookmarkFolder = document.getElementById('select-bookmark-folder');
 const bookmarksList = document.getElementById('bookmarks-list');
+const bookmarkFolderList = document.getElementById('bookmark-folder-list');
 const toggleBookmarksBar = document.getElementById('toggle-bookmarks-bar');
 const settingsToggleBookmarksBar = document.getElementById('settings-toggle-bookmarks-bar');
 const bookmarksBar = document.getElementById('bookmarks-bar');
@@ -2609,7 +2793,124 @@ function saveFolders(names) {
   } catch (err) {}
 }
 
-const allFolders = () => bookmarkFolders.folderNames(loadFolders(), loadBookmarks());
+const allFolders = () => folderHistory.listFolders(loadFolders(), loadBookmarks(), loadFolderOrder());
+
+// The order folders are listed in, kept once one has been renamed so that it holds its place
+function loadFolderOrder() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folder_order'));
+}
+
+// What was created, renamed and deleted, so that sync and restore don't undo it
+function loadFolderChanges() {
+  return folderHistory.readStored(localStorage.getItem('recon_bookmark_folder_changes'));
+}
+
+/** A folder made here is a new one, whatever an earlier one of its name was. */
+function forgetSynced(name) {
+  const synced = loadSyncedFolders();
+  if (!synced.includes(name)) return;
+  try {
+    localStorage.setItem('recon_bookmark_folders_synced', JSON.stringify(synced.filter(other => other !== name)));
+  } catch (err) {}
+}
+
+function noteFoldersMade(names) {
+  const made = names.map(name => folderHistory.newChange('create', name));
+  try {
+    localStorage.setItem('recon_bookmark_folder_changes', JSON.stringify(folderHistory.joinChanges(loadFolderChanges(), made)));
+  } catch (err) {}
+}
+
+// This computer's folders that have been through folder sync. Not sent anywhere.
+function loadSyncedFolders() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folders_synced'));
+}
+
+const folderState = () => ({
+  bookmarks: loadBookmarks(), folders: loadFolders(), order: loadFolderOrder(), changes: loadFolderChanges(),
+  synced: loadSyncedFolders()
+});
+
+/**
+ * Saves bookmarks and folders after a folder was renamed or deleted, here or on
+ * another computer. Unlike saveBookmarks, it does not bring back a folder that
+ * the old list of bookmarks was in.
+ */
+function saveFolderState(state) {
+  const values = {
+    recon_bookmarks: state.bookmarks,
+    recon_bookmark_folders: bookmarkFolders.keepFolders(state.folders, state.bookmarks),
+    recon_bookmark_folder_order: state.order,
+    recon_bookmark_folder_changes: state.changes,
+    recon_bookmark_folders_synced: state.synced || []
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const text = JSON.stringify(value);
+    const stored = localStorage.getItem(key);
+    // What has not changed is not written, and nothing empty is added
+    if (text === stored || (stored === null && !value.length)) continue;
+    try {
+      localStorage.setItem(key, text);
+    } catch (err) {}
+  }
+  renderBookmarks();
+}
+
+/** Keeps the folder filter on a renamed folder, or on everything once it has gone. */
+function followInFilter(from, to) {
+  if (!selectBookmarkFolder || selectBookmarkFolder.value !== from) return;
+  if (to) selectBookmarkFolder.add(new Option(to, to));
+  selectBookmarkFolder.value = to || 'all';
+}
+
+function renameBookmarkFolder(from, typed) {
+  const result = folderHistory.renameFolder(folderState(), from, typed);
+  if (result.problem) {
+    showToast(result.problem);
+    return false;
+  }
+  if (!result.changed) return true;
+  followInFilter(from, result.name);
+  saveFolderState(result.state);
+  showToast(`📁 Renamed “${from}” to “${result.name}”`);
+  return true;
+}
+
+function deleteBookmarkFolder(name) {
+  const result = folderHistory.deleteFolder(folderState(), name);
+  if (result.problem) {
+    showToast(result.problem);
+    return false;
+  }
+  followInFilter(name, null);
+  saveFolderState(result.state);
+  showToast(result.moved
+    ? `📁 Deleted “${name}”. Moved to Favorites: ${result.moved}`
+    : `📁 Removed the empty folder “${name}”`);
+  return true;
+}
+
+/** The folders in the bookmarks menu: click to show one, right-click or ⋯ to rename or delete. */
+function renderFolderList(folders, bookmarks, filter) {
+  if (!bookmarkFolderList) return;
+  const focused = document.activeElement?.closest?.('.bookmark-folder-row')?.dataset.folder;
+  document.getElementById('bookmark-folder-section').hidden = folders.length === 0;
+  bookmarkFolderList.innerHTML = folders.map(name => {
+    const count = bookmarks.filter(b => bookmarkFolders.folderOf(b) === name).length;
+    const more = name === bookmarkFolders.DEFAULT_FOLDER ? '' :
+      `<button type="button" class="bookmark-folder-more" tabindex="-1" title="Rename or delete" aria-label="Rename or delete the folder ${escapeHtml(name)}">⋯</button>`;
+    return `
+      <div class="bookmark-folder-row${filter === name ? ' active' : ''}" role="button" aria-pressed="${filter === name}" data-folder="${escapeHtml(name)}">
+        <span class="bm-info"><span aria-hidden="true">📁</span><span class="bm-title">${escapeHtml(name)}</span></span>
+        <span class="bookmark-folder-count">${count}</span>
+        ${more}
+      </div>`;
+  }).join('');
+  const rows = [...bookmarkFolderList.querySelectorAll('.bookmark-folder-row')];
+  const current = rows.find(row => row.dataset.folder === focused) || rows.find(row => row.classList.contains('active'));
+  setTabStop(rows, current);
+  if (focused) current?.focus();
+}
 
 /** Adds an empty folder. No bookmark is touched. */
 function createFolder(typed) {
@@ -2619,6 +2920,8 @@ function createFolder(typed) {
     return null;
   }
   saveFolders([...bookmarkFolders.keepFolders(loadFolders(), loadBookmarks()), name]);
+  noteFoldersMade([name]);
+  forgetSynced(name);
   renderBookmarks();
   showToast(`📁 Created folder: ${name}`);
   return name;
@@ -2673,13 +2976,15 @@ function renderBookmarks() {
   // Populate folder select filter
   if (selectBookmarkFolder) {
     const currentFolder = selectBookmarkFolder.value || 'all';
-    const folders = bookmarkFolders.folderNames(loadFolders(), bms);
+    const folders = folderHistory.listFolders(loadFolders(), bms, loadFolderOrder());
     selectBookmarkFolder.innerHTML = `<option value="all">All Folders</option>` +
       folders.map(f => `<option value="${escapeHtml(f)}" ${currentFolder === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`).join('');
   }
 
   const sortMode = selectBookmarkSort ? selectBookmarkSort.value : 'recent';
   const folderFilter = selectBookmarkFolder ? selectBookmarkFolder.value : 'all';
+  const folderPlaces = folderHistory.listFolders(loadFolders(), bms, loadFolderOrder());
+  renderFolderList(folderPlaces, bms, folderFilter);
 
   let filtered = [...bms];
   if (folderFilter !== 'all') {
@@ -2689,7 +2994,7 @@ function renderBookmarks() {
   if (sortMode === 'az') {
     filtered.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   } else if (sortMode === 'folder') {
-    filtered.sort((a, b) => (a.folder || 'Favorites').localeCompare(b.folder || 'Favorites') || (a.title || '').localeCompare(b.title || ''));
+    filtered.sort((a, b) => folderPlaces.indexOf(a.folder || 'Favorites') - folderPlaces.indexOf(b.folder || 'Favorites') || (a.title || '').localeCompare(b.title || ''));
   } else {
     // Recent
     filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -2706,7 +3011,7 @@ function renderBookmarks() {
       filtered.forEach(b => {
         const fName = b.folder || 'Favorites';
         if (sortMode === 'folder' && fName !== lastFolder) {
-          html += `<div class="bookmark-folder-header">📁 ${escapeHtml(fName)}</div>`;
+          html += `<div class="bookmark-folder-header" data-folder="${escapeHtml(fName)}">📁 ${escapeHtml(fName)}</div>`;
           lastFolder = fName;
         }
         html += `
@@ -2798,6 +3103,18 @@ async function openBookmarkInNewTab(url) {
 
 if (selectBookmarkSort) selectBookmarkSort.addEventListener('change', renderBookmarks);
 if (selectBookmarkFolder) selectBookmarkFolder.addEventListener('change', renderBookmarks);
+bookmarkFolderList?.addEventListener('click', (e) => {
+  const row = e.target.closest('.bookmark-folder-row');
+  if (!row) return;
+  if (e.target.closest('.bookmark-folder-more')) {
+    const box = e.target.getBoundingClientRect();
+    showFolderMenu(row.dataset.folder, { x: box.left, y: box.bottom });
+    return;
+  }
+  // A second click on the folder being shown shows everything again
+  selectBookmarkFolder.value = selectBookmarkFolder.value === row.dataset.folder ? 'all' : row.dataset.folder;
+  renderBookmarks();
+});
 if (btnNewBookmarkFolder) {
   btnNewBookmarkFolder.addEventListener('click', async () => {
     const typed = await askForText(inputDlg, {
@@ -3299,7 +3616,7 @@ function openAddLoginModal(editItem = null) {
     const activeTab = tabs.get(activeTabId);
     let host = '';
     if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-      try { host = new URL(activeTab.url).hostname; } catch {}
+      host = siteOf(activeTab.url);
     }
     if (vaultFormDomain) vaultFormDomain.value = host;
     if (vaultFormUsername) vaultFormUsername.value = '';
@@ -3387,7 +3704,7 @@ async function renderVaultDropdown() {
   const activeTab = tabs.get(activeTabId);
   let domain = '';
   if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try { domain = new URL(activeTab.url).hostname; } catch {}
+    domain = siteOf(activeTab.url);
   }
 
   if (vaultDropdownDomainLabel) {
@@ -3435,11 +3752,7 @@ async function renderVaultDropdown() {
 
 /** The hostname showing in a tab, or ''. */
 function tabHost(tab) {
-  try {
-    return new URL(webviewAddress(tab.webviewEl) || tab.url).hostname;
-  } catch {
-    return '';
-  }
+  return siteOf(webviewAddress(tab.webviewEl) || tab.url);
 }
 
 /** Fetches the chosen password and puts it in the page it was offered for. */
@@ -3689,6 +4002,9 @@ async function executeFolderSyncNow() {
     const localData = {
       bookmarks: loadBookmarks(),
       bookmarkFolders: loadFolders(),
+      bookmarkFolderOrder: loadFolderOrder(),
+      bookmarkFolderChanges: loadFolderChanges(),
+      bookmarkFoldersSynced: loadSyncedFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -3699,9 +4015,9 @@ async function executeFolderSyncNow() {
 
     const res = await ipcRenderer.invoke('sync:execute-now', { passphrase, localData });
     if (res && res.success) {
-      const bookmarks = applySyncedData(res.mergedData);
+      const { added, folderChanges } = applySyncedData(res.mergedData, 'sync');
       if (syncLastTime) syncLastTime.textContent = new Date().toLocaleTimeString();
-      showToast(`✓ Sync complete. Added here: ${describeAdded(bookmarks, res)}`, 5000);
+      showToast(`✓ Sync complete. Added here: ${describeAdded(added, res)}${describeFolderChanges(folderChanges)}`, 7000);
     } else {
       showToast(`Sync failed: ${res && res.error ? res.error : 'Check sync folder and passphrase'}`);
     }
@@ -3711,33 +4027,19 @@ async function executeFolderSyncNow() {
 }
 
 /**
- * Takes in the bookmarks and settings from a backup or sync (logins and history
- * are added by the main process). Bookmarks here are never removed.
+ * Takes in the bookmarks and settings from a backup ('restore') or from folder
+ * sync ('sync'). The main process adds logins and history itself. Bookmarks here
+ * are never removed. Sync also repeats folders renamed or deleted elsewhere.
  */
-function applySyncedData(data = {}) {
-  let added = 0;
-  if (Array.isArray(data.bookmarks)) {
-    const mine = loadBookmarks();
-    const known = new Set(mine.map(b => b.url));
-    for (const bookmark of data.bookmarks) {
-      if (!bookmark || !bookmark.url || known.has(bookmark.url)) continue;
-      known.add(bookmark.url);
-      mine.push(bookmark);
-      added++;
-    }
-    if (added) {
-      saveBookmarks(mine);
-      renderBookmarks();
-    }
-  }
-  if (Array.isArray(data.bookmarkFolders)) {
-    const saved = loadFolders();
-    const folders = [...new Set([...saved, ...data.bookmarkFolders.filter(f => typeof f === 'string' && f)])];
-    if (folders.length !== saved.length) {
-      saveFolders(folders);
-      renderBookmarks();
-    }
-  }
+function applySyncedData(data = {}, mode = 'restore') {
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const result = folderHistory.takeIn(folderState(), {
+    bookmarks: list(data.bookmarks),
+    folders: list(data.bookmarkFolders),
+    order: list(data.bookmarkFolderOrder),
+    changes: list(data.bookmarkFolderChanges)
+  }, { mode });
+  saveFolderState(result.state);
   const settings = data.settings || {};
   if (settings.theme || settings.aspect) {
     applyThemeAndAspect(settings.theme || localStorage.getItem('recon_theme') || 'cyber',
@@ -3745,7 +4047,16 @@ function applySyncedData(data = {}) {
   }
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-  return added;
+  return { added: result.added, folderChanges: result.applied };
+}
+
+function describeFolderChanges(changes) {
+  if (!changes.length) return '';
+  const said = changes.slice(0, 3).map(c => (c.type === 'rename'
+    ? `“${c.name}” renamed to “${c.to}”`
+    : `“${c.name}” deleted, its bookmarks moved to Favorites`));
+  if (changes.length > said.length) said.push(`and ${changes.length - said.length} more`);
+  return `. Folders, as on your other computer: ${said.join('; ')}`;
 }
 
 function describeAdded(bookmarks, { added = {}, updatedLogins = 0 }) {
@@ -3767,14 +4078,19 @@ async function importBookmarksHtml() {
     if (res.success && Array.isArray(res.bookmarks)) {
       const current = loadBookmarks();
       const currentUrls = new Set(current.map(b => b.url));
+      const hadFolders = new Set(allFolders());
+      const broughtIn = new Set();
       let added = 0;
       for (const bm of res.bookmarks) {
         if (!currentUrls.has(bm.url)) {
           current.push(bm);
           currentUrls.add(bm.url);
+          broughtIn.add(bookmarkFolders.folderOf(bm));
           added++;
         }
       }
+      // A folder brought in on purpose is a new one, even if it was deleted before
+      noteFoldersMade([...broughtIn].filter(name => !hadFolders.has(name)));
       saveBookmarks(current);
       renderBookmarks();
       showToast(`✓ Imported ${added} bookmarks (Brave, Chrome, Firefox, Edge compatible)`);
@@ -3844,6 +4160,8 @@ async function createSystemBackup() {
     const localData = {
       bookmarks: loadBookmarks(),
       bookmarkFolders: loadFolders(),
+      bookmarkFolderOrder: loadFolderOrder(),
+      bookmarkFolderChanges: loadFolderChanges(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -3877,8 +4195,8 @@ async function restoreSystemBackup() {
     const res = await ipcRenderer.invoke('sync:restore-backup', { passphrase });
     if (res.canceled) return;
     if (res.success && res.data) {
-      const bookmarks = applySyncedData(res.data);
-      showToast(`✓ Backup restored. Added: ${describeAdded(bookmarks, res)}. Nothing was removed.`, 6000);
+      const { added } = applySyncedData(res.data, 'restore');
+      showToast(`✓ Backup restored. Added: ${describeAdded(added, res)}. Nothing was removed.`, 6000);
     } else {
       showToast(`Restore failed: ${res.error || 'Wrong passphrase or corrupted backup'}`);
     }
@@ -3957,8 +4275,7 @@ async function loadAndRenderArchives(query = '') {
     archiveListContainer.innerHTML = archives.map(item => {
       const dateStr = item.savedAt ? new Date(item.savedAt).toLocaleDateString() : '—';
       const sizeKb = ((item.fileSizeBytes || 0) / 1024).toFixed(1);
-      let domain = '';
-      try { domain = new URL(item.url).hostname; } catch {}
+      const domain = siteOf(item.url);
       return `
         <div class="archive-card" data-archive-id="${escapeHtml(item.id)}">
           <div class="archive-card-left">
@@ -4058,7 +4375,7 @@ async function refreshNetworkInspectorLogs() {
       webContentsId = tab.webviewEl.getWebContentsId();
     } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4302,7 +4619,7 @@ async function loadZapperRules() {
   const tab = tabs.get(activeTabId);
   let domain = '';
   if (tab && tab.url && !tab.url.includes('startpage.html')) {
-    try { domain = new URL(tab.url).hostname; } catch {}
+    domain = siteOf(tab.url);
   }
 
   if (!domain) {
@@ -4784,7 +5101,7 @@ async function refreshAudioDetection() {
   if (tab && tab.webviewEl && typeof tab.webviewEl.getWebContentsId === 'function') {
     try { wcId = tab.webviewEl.getWebContentsId(); } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4840,7 +5157,7 @@ function renderDetectedAudioStreams(streams, from = { contentsId: null, canPrevi
           url,
           title: title || 'Audio Sample',
           pageUrl: tab ? tab.url : '',
-          domain: tab && tab.url ? new URL(tab.url).hostname : ''
+          domain: siteOf(tab?.url)
         });
         if (res && res.success) {
           showToast(`✓ Saved audio clip to Audio Studio library (${(res.clip.sizeBytes / 1024).toFixed(1)} KB)`);
@@ -4874,7 +5191,7 @@ async function loadSavedAudioClips() {
         </div>
         <div class="audio-stream-url" title="${escapeHtml(c.filePath)}">${escapeHtml(c.filename)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="file:///${c.filePath.replace(/\\/g, '/')}" style="height: 26px; max-width: 240px;"></audio>
+          <audio controls preload="metadata" src="/clips/${encodeURIComponent(c.id)}" style="height: 26px; max-width: 240px;"></audio>
           <div style="display: flex; gap: 4px;">
             <button class="btn-subtle btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
           </div>
@@ -6249,6 +6566,7 @@ const sharedSettingAppliers = {
     [key, (value) => switches.forEach(el => { el.checked = value !== 'false'; })])),
   recon_bookmarks: () => renderBookmarks(),
   recon_bookmark_folders: () => renderBookmarks(),
+  recon_bookmark_folder_order: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),
   recon_show_navbar_apps: (value) => {

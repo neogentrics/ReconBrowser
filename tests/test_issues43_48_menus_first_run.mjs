@@ -61,10 +61,12 @@ describe('#43: toolbar drop-downs', () => {
     for (const id of ['btn-ecosystem', 'btn-bookmarks-toggle', 'btn-vault-toggle', 'omnibar-container-badge', 'workspace-pill']) {
       assert.ok(html.includes(`id="${id}"`), id);
     }
-    assert.match(renderer, /addEventListener\('click', \(e\) => toolbarMenus\.clicked\(e\.target\), true\)/);
+    // Except in a small question asked from a menu, which leaves that menu open (#69)
+    assert.match(renderer, /addEventListener\('click', \(e\) => \{\s*if \(!inQuestion\(e\.target\)\) toolbarMenus\.clicked\(e\.target\);\s*\}, true\)/);
+    assert.match(renderer, /const inQuestion = \(target\) => Boolean\(target\.closest\?\.\('dialog\.input-dialog'\)\);/);
     assert.match(renderer, /webviewEl\.addEventListener\('focus', \(\) => toolbarMenus\.closeAll\(\)\)/);
     assert.match(renderer, /function switchTab\(id\) \{\s*if \(!tabs\.has\(id\)\) return;\s*toolbarMenus\.closeAll\(\);/);
-    assert.match(renderer, /if \(e\.key === 'Escape'\) toolbarMenus\.closeAll\(\);\s*\}, true\)/);
+    assert.match(renderer, /if \(e\.key === 'Escape' && !inQuestion\(e\.target\)\) toolbarMenus\.closeAll\(\);\s*\}, true\)/);
     assert.ok(html.indexOf('src="menus.js"') < html.indexOf('src="renderer.js"'));
   });
 });

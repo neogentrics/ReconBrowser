@@ -19,6 +19,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-pages-'));
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
+// The shared theme's stylesheet, which the pages load from beside their own
+const SHARED_THEME = 'shared/theme/theme.css';
 const { ORIGIN, WINDOW_PAGE, pageHandler, pageFile, byteRange, guardAppPages, TAB_PAGES } = appPages;
 const get = (handler, address, headers = {}, method = 'GET') => handler(new Request(address, { method, headers }));
 
@@ -60,10 +62,13 @@ describe('#65: only the app’s own files are served', () => {
       const answer = await get(forTab, `${ORIGIN}/renderer/${name}?url=gemini%3A%2F%2Fa#b`);
       assert.equal(answer.status, 200, name);
       for (const [, reference] of (await answer.text()).matchAll(/<(?:script src|link [^>]*href)="(?!https?:)([^"]+)"/g)) {
-        assert.ok(TAB_PAGES.includes(reference), `${name} asks for ${reference}`);
+        if (reference === SHARED_THEME) assert.equal((await get(forTab, `${ORIGIN}/renderer/${reference}`)).status, 200, reference);
+        else assert.ok(TAB_PAGES.includes(reference), `${name} asks for ${reference}`);
       }
     }
-    for (const refused of ['renderer/index.html', 'renderer/renderer.js', 'build/icon.png', 'blank', 'clips/clip_1']) {
+    // Of the shared theme's files, only the stylesheet the pages load is served
+    const otherShared = ['themes.json', 'glass.css', 'metallic.css', 'brand.js'].map(name => `renderer/shared/theme/${name}`);
+    for (const refused of ['renderer/index.html', 'renderer/renderer.js', 'build/icon.png', 'blank', 'clips/clip_1', ...otherShared]) {
       assert.equal((await get(forTab, `${ORIGIN}/${refused}`)).status, 404, refused);
     }
   });

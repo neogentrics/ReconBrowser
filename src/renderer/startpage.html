@@ -1,12 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="cyber" data-tone="dark">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/I8oUiX5u76h0TQqs7WbODe333K93Ncge8+hFDwPKZA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-twmErF1pWjhKA2TSMLHuz4OxPhkLMNwEbSkZ7t9Ten8='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon Start</title>
+  <link rel="stylesheet" href="shared/theme/theme.css">
+  <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="startpage.css">
 </head>
-<body class="theme-cyber">
+<body class="aspect-solid">
   <div class="start-container">
     <div class="brand-hero">
       <div class="brand-logo">
@@ -124,10 +126,14 @@
       }
     };
 
-    window.applyReconTheme = function(theme, aspect = null) {
-      const activeTheme = theme || localStorage.getItem('recon_theme') || 'cyber';
-      const activeAspect = aspect || localStorage.getItem('recon_aspect') || 'solid';
-      document.body.className = `theme-${activeTheme} aspect-${activeAspect}`;
+    // The window hands the theme in: a tab's storage is not the window's, so it
+    // cannot be read here. With no theme named, the page stays as it is.
+    window.applyReconTheme = function(theme, surface, tone) {
+      if (!theme) return;
+      const root = document.documentElement;
+      root.dataset.theme = theme;
+      root.dataset.tone = tone;
+      document.body.className = `aspect-${surface}`;
     };
 
     window.applyReconShieldsState = function(active) {
@@ -174,14 +180,12 @@
 
     // Initialize from localStorage
     applyReconEngine(getEngine());
-    applyReconTheme(localStorage.getItem('recon_theme') || 'cyber', localStorage.getItem('recon_aspect') || 'solid');
     window.applyReconShieldsState(localStorage.getItem('recon_shields_active') !== 'false');
     window.applyReconDohState(localStorage.getItem('recon_doh_enabled') !== 'false');
     window.applyReconAppsVisibility(localStorage.getItem('recon_show_startpage_apps') !== 'false');
 
     window.addEventListener('storage', () => {
       applyReconEngine(getEngine());
-      applyReconTheme(localStorage.getItem('recon_theme') || 'cyber', localStorage.getItem('recon_aspect') || 'solid');
       window.applyReconShieldsState(localStorage.getItem('recon_shields_active') !== 'false');
       window.applyReconDohState(localStorage.getItem('recon_doh_enabled') !== 'false');
       window.applyReconAppsVisibility(localStorage.getItem('recon_show_startpage_apps') !== 'false');

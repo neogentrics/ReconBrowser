@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, Menu, shell, clipboard, dialog, safeStorage, webContents: electronWebContents } = require('electron');
+const { app, BrowserWindow, session, ipcMain, Menu, shell, clipboard, dialog, safeStorage, protocol, webContents: electronWebContents } = require('electron');
 
 // One process per profile. A second launch hands off to the running process, which
 // opens a new window. This must stay above every manager: a second process must not
@@ -48,6 +48,11 @@ const { launchTargets } = require('./launch-targets');
 const { showContextMenu } = require('./context-menus');
 const { createLookalike, loadTopSites } = require('./lookalike');
 const { BadSites } = require('./bad-sites');
+const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
+const { moveWindowStorage, electronStorage } = require('./storage-move');
+
+// The browser's own pages have their own address type. This must come before 'ready'.
+protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -117,6 +122,9 @@ function protectSession(ses) {
   shieldsGuard.attach(ses);
   if (!protectedSessions.has(ses)) {
     protectedSessions.add(ses);
+    // Each session serves the app's own pages itself. Only the window's gets all of them.
+    const forWindow = ses === session.defaultSession;
+    ses.protocol.handle(SCHEME, pageHandler({ forWindow, clips: forWindow ? audioGrabberManager : null }));
     ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
   }
 }
@@ -152,6 +160,7 @@ function coverPopupFrames(contents) {
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') coverPopupFrames(contents);
+  guardAppPages(contents);
   applyWebRtcPolicy(contents, '');
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) applyWebRtcPolicy(contents, details.url);
@@ -496,7 +505,7 @@ function createWindow() {
   windows.add(win);
   lockBrowserWindow(win.webContents, (url) => windows.send(win, 'open-link-new-tab', { url }));
   win.webContents.on('will-attach-webview', (_event, webPreferences) => lockWebviewPreferences(webPreferences));
-  win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  win.loadURL(WINDOW_PAGE);
   return win;
 }
 
@@ -1486,7 +1495,8 @@ app.on('web-contents-created', (event, contents) => {
       const sendToHost = (channel, payload) => windows.send(hostWindow, channel, payload);
 
       // 1. Link Context Actions (Bookmark link, open in new tab, copy address)
-      if (params.linkURL) {
+      // A website's link to one of the browser's own pages gets none of them
+      if (params.linkURL && (!isAppAddress(params.linkURL) || isAppAddress(contents.getURL()))) {
         menuTemplate.push(
           {
             label: 'Open Link in New Tab',
@@ -1668,6 +1678,37 @@ app.on('web-contents-created', (event, contents) => {
   }
 });
 
+/**
+ * Brings bookmarks and settings over from where earlier versions kept them. No
+ * window opens until that has worked, so nothing looks lost. False means quit.
+ */
+async function bringStorageAcross() {
+  const userData = app.getPath('userData');
+  const storage = electronStorage({ BrowserWindow, session, userData, blankPage: BLANK_PAGE });
+  for (;;) {
+    try {
+      const result = await moveWindowStorage({ userData, ...storage });
+      if (result.state === 'copied') console.log(`[Recon] Moved ${result.items} stored settings to the app's new address.`);
+      return true;
+    } catch (err) {
+      console.error('[Recon] Could not move the stored settings:', err.message);
+      const { response } = await dialog.showMessageBox({
+        type: 'error',
+        message: 'Recon Browser couldn’t load your bookmarks and settings',
+        detail: `Nothing has been deleted. ${err.message}`,
+        buttons: ['Try again', 'Quit'],
+        defaultId: 0,
+        cancelId: 1
+      });
+      if (response === 1) return false;
+    }
+  }
+}
+
+// The hidden windows used while starting close before the first real one opens,
+// which must not count as the last window closing
+let starting = true;
+
 const startup = app.whenReady().then(async () => {
   try {
     await migrationManager.runAuditAndMigrate();
@@ -1680,10 +1721,15 @@ const startup = app.whenReady().then(async () => {
   filterLists.loadSaved();
   badSites.load();
   setupDefaultSession();
+  if (!await bringStorageAcross()) {
+    app.quit();
+    return;
+  }
   // Before the first window, so a container's first page already uses its proxy
   await containerManager.applyAllProxies();
   buildMenu();
   const first = createWindow();
+  starting = false;
   // A link or an HTML file the system started the browser with
   const asked = launchTargets(process.argv);
   if (asked.length) showTargets(first, asked, { fresh: true });
@@ -1716,7 +1762,7 @@ app.on('will-quit', async () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && !starting) app.quit();
 });
 
 app.on('activate', () => {

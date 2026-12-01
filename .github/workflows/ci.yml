@@ -56,6 +56,8 @@ jobs:
         if: runner.os != 'Linux'
         shell: bash
         run: node --test tests/test_issue5[4-9]_*.mjs tests/test_issue6[0-9]_*.mjs
+      - name: Fetch the unpackaged Electron (stores data as earlier versions did)
+        run: npx install-electron
       - name: Build the unpacked app
         run: npx electron-builder --dir --publish never
       - name: Fuses

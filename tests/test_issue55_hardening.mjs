@@ -18,6 +18,7 @@ describe('#55: release hardening', () => {
       onlyLoadAppFromAsar: true,
       enableNodeCliInspectArguments: false,
       enableNodeOptionsEnvironmentVariable: false,
+      grantFileProtocolExtraPrivileges: false,
       resetAdHocDarwinSignature: true
     });
   });

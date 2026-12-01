@@ -8,9 +8,11 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
-import { findApp, copyApp, start, tempFolder, until, wait, within } from './app.mjs';
+import { spawnSync } from 'node:child_process';
+import { findApp, copyApp, start, tempFolder, until, wait, within, root } from './app.mjs';
 
-const { flipFuses, FuseVersion, FuseV1Options } = createRequire(import.meta.url)('@electron/fuses');
+const require = createRequire(import.meta.url);
+const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses');
 // Electron checks the app file against its recorded hashes on these only
 const CHECKS_INTEGRITY = process.platform === 'win32' || process.platform === 'darwin';
 const app = findApp();
@@ -100,6 +102,69 @@ await check('the release build starts and loads a page', async () => {
   assert.equal(await run('typeof window.recon.invoke'), 'function');
   await visit(run, `${origin}/first?n=1`);
   await browser.quit(run);
+});
+
+await check('the app’s pages come from their own address, and work', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  assert.equal(await run('location.href'), 'recon-app://app/renderer/index.html');
+  const inTab = (code) => run(`tabs.get(activeTabId).webviewEl.executeJavaScript(${JSON.stringify(code)})`).catch(() => null);
+  await until('the start page', () => inTab(`location.protocol === 'recon-app:' && typeof window.applyReconDohState === 'function' && document.styleSheets.length > 0`));
+  await visit(run, `${origin}/for-history?n=1`);
+  await wait(1000);
+  await run('openHistoryTab(), true');
+  await until('the history page to list the visit', () => inTab(`typeof window.renderHistoryData === 'function' && document.getElementById('history-page-list').innerText.includes('Packaged test')`));
+  await run(`openGeminiTab('gemini://127.0.0.1:1/'), true`);
+  await until('the Gemini viewer to answer', () => inTab(`typeof window.__renderGeminiResponse === 'function' && !/Connecting|Loading/i.test(document.getElementById('capsule-body').textContent)`));
+  await browser.quit(run);
+});
+
+await check('bookmarks and settings saved by an earlier version come across, once', async () => {
+  const profile = tempFolder('profile');
+  const bookmarks = [
+    { id: 'bm_1', title: 'Café “quotes” 😀', url: 'https://a.example/', folder: 'Work', favicon: '★', createdAt: 1 },
+    { id: 'bm_2', title: 'Second', url: 'https://b.example/?q=1&r=%20', folder: 'Favorites', favicon: '★', createdAt: 2 }
+  ];
+  const earlier = [
+    ['recon_bookmarks', JSON.stringify(bookmarks)],
+    ['recon_bookmark_folders', JSON.stringify(['Work', 'Empty folder'])],
+    ['recon_theme', 'sepia'],
+    ['recon_default_engine', 'bing']
+  ];
+  const dataFile = path.join(fs.mkdtempSync(path.join(scratch, 'earlier-')), 'entries.json');
+  fs.writeFileSync(dataFile, JSON.stringify(earlier));
+  const flags = process.platform === 'linux' ? ['--no-sandbox'] : process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
+  const seeded = spawnSync(require('electron'), [...flags, path.join(root, 'tests', 'packaged', 'earlier-storage.cjs'), profile, dataFile], { encoding: 'utf8', timeout: 60000 });
+  assert.match(seeded.stdout || '', /stored 4/, `could not store the earlier data: ${seeded.stderr || seeded.error}`);
+
+  const marker = path.join(profile, 'window-storage.json');
+  const stored = (run) => run(`JSON.stringify(${JSON.stringify(earlier.map(([key]) => key))}.map(key => [key, localStorage.getItem(key)]))`).then(JSON.parse);
+  const once = async (steps) => {
+    const browser = launch(app, { userData: profile });
+    const run = await browser.window();
+    const result = await steps(run);
+    await wait(1500);
+    await browser.quit(run);
+    running.delete(browser);
+    return result;
+  };
+
+  await once(async (run) => {
+    assert.deepEqual(await stored(run), earlier);
+    assert.equal(await run(`document.body.className.includes('theme-sepia')`), true, 'the theme was not applied');
+    // As the bookmarks list reads them
+    assert.deepEqual(await run('loadBookmarks()'), bookmarks);
+    assert.deepEqual(await run('loadFolders()'), ['Work', 'Empty folder']);
+    assert.equal(await run(`document.body.textContent.includes('Second')`), true, 'the bookmarks are not shown');
+  });
+  assert.equal(fs.existsSync(marker), false);
+  await once(async (run) => {
+    assert.deepEqual(await stored(run), earlier);
+    await run(`localStorage.setItem('recon_theme', 'slate'), true`);
+  });
+  assert.equal(fs.existsSync(marker), true, 'the second start did not find the copy on disk');
+  const theme = await once((run) => run(`localStorage.getItem('recon_theme')`));
+  assert.equal(theme, 'slate', 'the old value came back over a newer one');
 });
 
 await check('--inspect opens no debugger, though it does with that fuse on', async () => {

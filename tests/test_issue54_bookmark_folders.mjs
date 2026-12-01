@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 const folders = require('../src/renderer/bookmark-folders.js');
+const folderHistory = require('../src/renderer/folder-history.js');
 const renderer = read('src/renderer/renderer.js');
 
 const piece = (from, to) => renderer.slice(renderer.indexOf(from), renderer.indexOf(to));
@@ -21,6 +22,7 @@ function app(stored = {}) {
   const toasts = [];
   const context = vm.createContext({
     bookmarkFolders: folders,
+    folderHistory,
     selectBookmarkFolder: { value: 'all' },
     renderBookmarks() {},
     showToast: (text) => toasts.push(text),
@@ -46,7 +48,8 @@ describe('#54: + Folder', () => {
     const browser = app({ recon_bookmarks: existing });
     assert.equal(browser.run("createFolder('Reading')"), 'Reading');
     assert.equal(browser.text('recon_bookmarks'), existing, 'the saved bookmarks are byte for byte the same');
-    assert.deepEqual(browser.writes, ['recon_bookmark_folders']);
+    // The folder, and a note that it was made (see #69)
+    assert.deepEqual(browser.writes, ['recon_bookmark_folders', 'recon_bookmark_folder_changes']);
     assert.deepEqual(browser.run('allFolders()'), ['Favorites', 'Reading']);
   });
 
@@ -103,7 +106,7 @@ describe('#54: folders stay', () => {
 
   it('fills the folder list from the saved folders, and says when one is empty', () => {
     const render = piece('function renderBookmarks() {', 'function setBookmarksBarVisibility');
-    assert.match(render, /bookmarkFolders\.folderNames\(loadFolders\(\), bms\)/);
+    assert.match(render, /folderHistory\.listFolders\(loadFolders\(\), bms, loadFolderOrder\(\)\)/);
     assert.match(render, /This folder is empty\./);
     assert.match(renderer, /recon_bookmark_folders: \(\) => renderBookmarks\(\)/, 'other windows redraw too');
     const html = read('src/renderer/index.html');
@@ -130,6 +133,6 @@ describe('#54: backup and sync keep empty folders', () => {
   it('hands them to the window, which adds them to its own list', () => {
     assert.match(read('src/main/index.js'), /forWindow: \{ bookmarks: data\.bookmarks, bookmarkFolders: data\.bookmarkFolders/);
     assert.equal(renderer.split('bookmarkFolders: loadFolders(),').length - 1, 2, 'backup and sync both send them');
-    assert.match(renderer, /data\.bookmarkFolders\.filter/);
+    assert.match(renderer, /folders: list\(data\.bookmarkFolders\),/);
   });
 });

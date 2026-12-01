@@ -1405,9 +1405,13 @@ const toolbarMenus = createMenus([
 
 // Seen on the way down, before any button's own handler, so that opening one menu
 // closes the others and a handler that stops the click cannot leave one open
-document.addEventListener('click', (e) => toolbarMenus.clicked(e.target), true);
+// A small question asked from a menu belongs to it, so answering leaves the menu open
+const inQuestion = (target) => Boolean(target.closest?.('dialog.input-dialog'));
+document.addEventListener('click', (e) => {
+  if (!inQuestion(e.target)) toolbarMenus.clicked(e.target);
+}, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') toolbarMenus.closeAll();
+  if (e.key === 'Escape' && !inQuestion(e.target)) toolbarMenus.closeAll();
 }, true);
 
 function updateShieldsPopoverDisplay() {
@@ -2762,6 +2766,7 @@ const btnNewBookmarkFolder = document.getElementById('btn-new-bookmark-folder');
 const selectBookmarkSort = document.getElementById('select-bookmark-sort');
 const selectBookmarkFolder = document.getElementById('select-bookmark-folder');
 const bookmarksList = document.getElementById('bookmarks-list');
+const bookmarkFolderList = document.getElementById('bookmark-folder-list');
 const toggleBookmarksBar = document.getElementById('toggle-bookmarks-bar');
 const settingsToggleBookmarksBar = document.getElementById('settings-toggle-bookmarks-bar');
 const bookmarksBar = document.getElementById('bookmarks-bar');
@@ -2788,7 +2793,124 @@ function saveFolders(names) {
   } catch (err) {}
 }
 
-const allFolders = () => bookmarkFolders.folderNames(loadFolders(), loadBookmarks());
+const allFolders = () => folderHistory.listFolders(loadFolders(), loadBookmarks(), loadFolderOrder());
+
+// The order folders are listed in, kept once one has been renamed so that it holds its place
+function loadFolderOrder() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folder_order'));
+}
+
+// What was created, renamed and deleted, so that sync and restore don't undo it
+function loadFolderChanges() {
+  return folderHistory.readStored(localStorage.getItem('recon_bookmark_folder_changes'));
+}
+
+/** A folder made here is a new one, whatever an earlier one of its name was. */
+function forgetSynced(name) {
+  const synced = loadSyncedFolders();
+  if (!synced.includes(name)) return;
+  try {
+    localStorage.setItem('recon_bookmark_folders_synced', JSON.stringify(synced.filter(other => other !== name)));
+  } catch (err) {}
+}
+
+function noteFoldersMade(names) {
+  const made = names.map(name => folderHistory.newChange('create', name));
+  try {
+    localStorage.setItem('recon_bookmark_folder_changes', JSON.stringify(folderHistory.joinChanges(loadFolderChanges(), made)));
+  } catch (err) {}
+}
+
+// This computer's folders that have been through folder sync. Not sent anywhere.
+function loadSyncedFolders() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folders_synced'));
+}
+
+const folderState = () => ({
+  bookmarks: loadBookmarks(), folders: loadFolders(), order: loadFolderOrder(), changes: loadFolderChanges(),
+  synced: loadSyncedFolders()
+});
+
+/**
+ * Saves bookmarks and folders after a folder was renamed or deleted, here or on
+ * another computer. Unlike saveBookmarks, it does not bring back a folder that
+ * the old list of bookmarks was in.
+ */
+function saveFolderState(state) {
+  const values = {
+    recon_bookmarks: state.bookmarks,
+    recon_bookmark_folders: bookmarkFolders.keepFolders(state.folders, state.bookmarks),
+    recon_bookmark_folder_order: state.order,
+    recon_bookmark_folder_changes: state.changes,
+    recon_bookmark_folders_synced: state.synced || []
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const text = JSON.stringify(value);
+    const stored = localStorage.getItem(key);
+    // What has not changed is not written, and nothing empty is added
+    if (text === stored || (stored === null && !value.length)) continue;
+    try {
+      localStorage.setItem(key, text);
+    } catch (err) {}
+  }
+  renderBookmarks();
+}
+
+/** Keeps the folder filter on a renamed folder, or on everything once it has gone. */
+function followInFilter(from, to) {
+  if (!selectBookmarkFolder || selectBookmarkFolder.value !== from) return;
+  if (to) selectBookmarkFolder.add(new Option(to, to));
+  selectBookmarkFolder.value = to || 'all';
+}
+
+function renameBookmarkFolder(from, typed) {
+  const result = folderHistory.renameFolder(folderState(), from, typed);
+  if (result.problem) {
+    showToast(result.problem);
+    return false;
+  }
+  if (!result.changed) return true;
+  followInFilter(from, result.name);
+  saveFolderState(result.state);
+  showToast(`📁 Renamed “${from}” to “${result.name}”`);
+  return true;
+}
+
+function deleteBookmarkFolder(name) {
+  const result = folderHistory.deleteFolder(folderState(), name);
+  if (result.problem) {
+    showToast(result.problem);
+    return false;
+  }
+  followInFilter(name, null);
+  saveFolderState(result.state);
+  showToast(result.moved
+    ? `📁 Deleted “${name}”. Moved to Favorites: ${result.moved}`
+    : `📁 Removed the empty folder “${name}”`);
+  return true;
+}
+
+/** The folders in the bookmarks menu: click to show one, right-click or ⋯ to rename or delete. */
+function renderFolderList(folders, bookmarks, filter) {
+  if (!bookmarkFolderList) return;
+  const focused = document.activeElement?.closest?.('.bookmark-folder-row')?.dataset.folder;
+  document.getElementById('bookmark-folder-section').hidden = folders.length === 0;
+  bookmarkFolderList.innerHTML = folders.map(name => {
+    const count = bookmarks.filter(b => bookmarkFolders.folderOf(b) === name).length;
+    const more = name === bookmarkFolders.DEFAULT_FOLDER ? '' :
+      `<button type="button" class="bookmark-folder-more" tabindex="-1" title="Rename or delete" aria-label="Rename or delete the folder ${escapeHtml(name)}">⋯</button>`;
+    return `
+      <div class="bookmark-folder-row${filter === name ? ' active' : ''}" role="button" aria-pressed="${filter === name}" data-folder="${escapeHtml(name)}">
+        <span class="bm-info"><span aria-hidden="true">📁</span><span class="bm-title">${escapeHtml(name)}</span></span>
+        <span class="bookmark-folder-count">${count}</span>
+        ${more}
+      </div>`;
+  }).join('');
+  const rows = [...bookmarkFolderList.querySelectorAll('.bookmark-folder-row')];
+  const current = rows.find(row => row.dataset.folder === focused) || rows.find(row => row.classList.contains('active'));
+  setTabStop(rows, current);
+  if (focused) current?.focus();
+}
 
 /** Adds an empty folder. No bookmark is touched. */
 function createFolder(typed) {
@@ -2798,6 +2920,8 @@ function createFolder(typed) {
     return null;
   }
   saveFolders([...bookmarkFolders.keepFolders(loadFolders(), loadBookmarks()), name]);
+  noteFoldersMade([name]);
+  forgetSynced(name);
   renderBookmarks();
   showToast(`📁 Created folder: ${name}`);
   return name;
@@ -2852,13 +2976,15 @@ function renderBookmarks() {
   // Populate folder select filter
   if (selectBookmarkFolder) {
     const currentFolder = selectBookmarkFolder.value || 'all';
-    const folders = bookmarkFolders.folderNames(loadFolders(), bms);
+    const folders = folderHistory.listFolders(loadFolders(), bms, loadFolderOrder());
     selectBookmarkFolder.innerHTML = `<option value="all">All Folders</option>` +
       folders.map(f => `<option value="${escapeHtml(f)}" ${currentFolder === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`).join('');
   }
 
   const sortMode = selectBookmarkSort ? selectBookmarkSort.value : 'recent';
   const folderFilter = selectBookmarkFolder ? selectBookmarkFolder.value : 'all';
+  const folderPlaces = folderHistory.listFolders(loadFolders(), bms, loadFolderOrder());
+  renderFolderList(folderPlaces, bms, folderFilter);
 
   let filtered = [...bms];
   if (folderFilter !== 'all') {
@@ -2868,7 +2994,7 @@ function renderBookmarks() {
   if (sortMode === 'az') {
     filtered.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   } else if (sortMode === 'folder') {
-    filtered.sort((a, b) => (a.folder || 'Favorites').localeCompare(b.folder || 'Favorites') || (a.title || '').localeCompare(b.title || ''));
+    filtered.sort((a, b) => folderPlaces.indexOf(a.folder || 'Favorites') - folderPlaces.indexOf(b.folder || 'Favorites') || (a.title || '').localeCompare(b.title || ''));
   } else {
     // Recent
     filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -2885,7 +3011,7 @@ function renderBookmarks() {
       filtered.forEach(b => {
         const fName = b.folder || 'Favorites';
         if (sortMode === 'folder' && fName !== lastFolder) {
-          html += `<div class="bookmark-folder-header">📁 ${escapeHtml(fName)}</div>`;
+          html += `<div class="bookmark-folder-header" data-folder="${escapeHtml(fName)}">📁 ${escapeHtml(fName)}</div>`;
           lastFolder = fName;
         }
         html += `
@@ -2977,6 +3103,18 @@ async function openBookmarkInNewTab(url) {
 
 if (selectBookmarkSort) selectBookmarkSort.addEventListener('change', renderBookmarks);
 if (selectBookmarkFolder) selectBookmarkFolder.addEventListener('change', renderBookmarks);
+bookmarkFolderList?.addEventListener('click', (e) => {
+  const row = e.target.closest('.bookmark-folder-row');
+  if (!row) return;
+  if (e.target.closest('.bookmark-folder-more')) {
+    const box = e.target.getBoundingClientRect();
+    showFolderMenu(row.dataset.folder, { x: box.left, y: box.bottom });
+    return;
+  }
+  // A second click on the folder being shown shows everything again
+  selectBookmarkFolder.value = selectBookmarkFolder.value === row.dataset.folder ? 'all' : row.dataset.folder;
+  renderBookmarks();
+});
 if (btnNewBookmarkFolder) {
   btnNewBookmarkFolder.addEventListener('click', async () => {
     const typed = await askForText(inputDlg, {
@@ -3864,6 +4002,9 @@ async function executeFolderSyncNow() {
     const localData = {
       bookmarks: loadBookmarks(),
       bookmarkFolders: loadFolders(),
+      bookmarkFolderOrder: loadFolderOrder(),
+      bookmarkFolderChanges: loadFolderChanges(),
+      bookmarkFoldersSynced: loadSyncedFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -3874,9 +4015,9 @@ async function executeFolderSyncNow() {
 
     const res = await ipcRenderer.invoke('sync:execute-now', { passphrase, localData });
     if (res && res.success) {
-      const bookmarks = applySyncedData(res.mergedData);
+      const { added, folderChanges } = applySyncedData(res.mergedData, 'sync');
       if (syncLastTime) syncLastTime.textContent = new Date().toLocaleTimeString();
-      showToast(`✓ Sync complete. Added here: ${describeAdded(bookmarks, res)}`, 5000);
+      showToast(`✓ Sync complete. Added here: ${describeAdded(added, res)}${describeFolderChanges(folderChanges)}`, 7000);
     } else {
       showToast(`Sync failed: ${res && res.error ? res.error : 'Check sync folder and passphrase'}`);
     }
@@ -3886,33 +4027,19 @@ async function executeFolderSyncNow() {
 }
 
 /**
- * Takes in the bookmarks and settings from a backup or sync (logins and history
- * are added by the main process). Bookmarks here are never removed.
+ * Takes in the bookmarks and settings from a backup ('restore') or from folder
+ * sync ('sync'). The main process adds logins and history itself. Bookmarks here
+ * are never removed. Sync also repeats folders renamed or deleted elsewhere.
  */
-function applySyncedData(data = {}) {
-  let added = 0;
-  if (Array.isArray(data.bookmarks)) {
-    const mine = loadBookmarks();
-    const known = new Set(mine.map(b => b.url));
-    for (const bookmark of data.bookmarks) {
-      if (!bookmark || !bookmark.url || known.has(bookmark.url)) continue;
-      known.add(bookmark.url);
-      mine.push(bookmark);
-      added++;
-    }
-    if (added) {
-      saveBookmarks(mine);
-      renderBookmarks();
-    }
-  }
-  if (Array.isArray(data.bookmarkFolders)) {
-    const saved = loadFolders();
-    const folders = [...new Set([...saved, ...data.bookmarkFolders.filter(f => typeof f === 'string' && f)])];
-    if (folders.length !== saved.length) {
-      saveFolders(folders);
-      renderBookmarks();
-    }
-  }
+function applySyncedData(data = {}, mode = 'restore') {
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const result = folderHistory.takeIn(folderState(), {
+    bookmarks: list(data.bookmarks),
+    folders: list(data.bookmarkFolders),
+    order: list(data.bookmarkFolderOrder),
+    changes: list(data.bookmarkFolderChanges)
+  }, { mode });
+  saveFolderState(result.state);
   const settings = data.settings || {};
   if (settings.theme || settings.aspect) {
     applyThemeAndAspect(settings.theme || localStorage.getItem('recon_theme') || 'cyber',
@@ -3920,7 +4047,16 @@ function applySyncedData(data = {}) {
   }
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-  return added;
+  return { added: result.added, folderChanges: result.applied };
+}
+
+function describeFolderChanges(changes) {
+  if (!changes.length) return '';
+  const said = changes.slice(0, 3).map(c => (c.type === 'rename'
+    ? `“${c.name}” renamed to “${c.to}”`
+    : `“${c.name}” deleted, its bookmarks moved to Favorites`));
+  if (changes.length > said.length) said.push(`and ${changes.length - said.length} more`);
+  return `. Folders, as on your other computer: ${said.join('; ')}`;
 }
 
 function describeAdded(bookmarks, { added = {}, updatedLogins = 0 }) {
@@ -3942,14 +4078,19 @@ async function importBookmarksHtml() {
     if (res.success && Array.isArray(res.bookmarks)) {
       const current = loadBookmarks();
       const currentUrls = new Set(current.map(b => b.url));
+      const hadFolders = new Set(allFolders());
+      const broughtIn = new Set();
       let added = 0;
       for (const bm of res.bookmarks) {
         if (!currentUrls.has(bm.url)) {
           current.push(bm);
           currentUrls.add(bm.url);
+          broughtIn.add(bookmarkFolders.folderOf(bm));
           added++;
         }
       }
+      // A folder brought in on purpose is a new one, even if it was deleted before
+      noteFoldersMade([...broughtIn].filter(name => !hadFolders.has(name)));
       saveBookmarks(current);
       renderBookmarks();
       showToast(`✓ Imported ${added} bookmarks (Brave, Chrome, Firefox, Edge compatible)`);
@@ -4019,6 +4160,8 @@ async function createSystemBackup() {
     const localData = {
       bookmarks: loadBookmarks(),
       bookmarkFolders: loadFolders(),
+      bookmarkFolderOrder: loadFolderOrder(),
+      bookmarkFolderChanges: loadFolderChanges(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
         theme: localStorage.getItem('recon_theme'),
@@ -4052,8 +4195,8 @@ async function restoreSystemBackup() {
     const res = await ipcRenderer.invoke('sync:restore-backup', { passphrase });
     if (res.canceled) return;
     if (res.success && res.data) {
-      const bookmarks = applySyncedData(res.data);
-      showToast(`✓ Backup restored. Added: ${describeAdded(bookmarks, res)}. Nothing was removed.`, 6000);
+      const { added } = applySyncedData(res.data, 'restore');
+      showToast(`✓ Backup restored. Added: ${describeAdded(added, res)}. Nothing was removed.`, 6000);
     } else {
       showToast(`Restore failed: ${res.error || 'Wrong passphrase or corrupted backup'}`);
     }
@@ -6423,6 +6566,7 @@ const sharedSettingAppliers = {
     [key, (value) => switches.forEach(el => { el.checked = value !== 'false'; })])),
   recon_bookmarks: () => renderBookmarks(),
   recon_bookmark_folders: () => renderBookmarks(),
+  recon_bookmark_folder_order: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),
   recon_show_navbar_apps: (value) => {

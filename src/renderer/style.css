@@ -2009,6 +2009,82 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
+.bookmark-folder-heading {
+  padding: 5px 10px 2px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#bookmark-folder-list {
+  max-height: 138px; /* five rows; more scroll */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.bookmark-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.bookmark-folder-row:hover,
+.bookmark-folder-row.active {
+  background-color: var(--bg-hover);
+}
+
+.bookmark-folder-row:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: -2px;
+}
+
+.bookmark-folder-row .bm-info {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.bookmark-folder-row .bm-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmark-folder-count {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+/* Keeps the counts in line where a folder has no ⋯ button */
+.bookmark-folder-row:not(:has(.bookmark-folder-more)) {
+  padding-right: 40px;
+}
+
+.bookmark-folder-more {
+  width: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.bookmark-folder-more:hover {
+  background: var(--bg-secondary);
+  color: var(--text-main);
+}
+
 .bookmark-dropdown-item {
   display: flex;
   align-items: center;

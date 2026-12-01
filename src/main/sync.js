@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const os = require('os');
+const { takeIn } = require('../renderer/folder-history');
 
 function getUserDataPath() {
   try {
@@ -183,9 +184,9 @@ class SyncManager {
   }
 
   only(data, chosen) {
-    // Empty folders travel with the bookmarks
+    // Folders, their order and what was renamed or deleted travel with the bookmarks
     return Object.fromEntries(Object.entries(data || {})
-      .filter(([name]) => chosen[name === 'bookmarkFolders' ? 'bookmarks' : name]));
+      .filter(([name]) => chosen[name.startsWith('bookmarkFolder') ? 'bookmarks' : name]));
   }
 
   executeFolderSync(passphrase, localData) {
@@ -258,21 +259,33 @@ class SyncManager {
     };
   }
 
+  mergeBookmarks(local, remote) {
+    const side = (data) => ({
+      bookmarks: data.bookmarks || [],
+      folders: data.bookmarkFolders || [],
+      order: data.bookmarkFolderOrder || [],
+      changes: data.bookmarkFolderChanges || [],
+      synced: data.bookmarkFoldersSynced || []
+    });
+    // With bookmarks unticked there is nothing here to compare: theirs stay as they are
+    const state = Array.isArray(local.bookmarks)
+      ? takeIn(side(local), side(remote), { mode: 'sync' }).state
+      : side(remote);
+    return {
+      bookmarks: state.bookmarks,
+      bookmarkFolders: state.folders,
+      bookmarkFolderOrder: state.order,
+      bookmarkFolderChanges: state.changes
+    };
+  }
+
   mergeData(local, remote) {
     const r = (remote && (remote.data || remote)) || {};
     const l = local || {};
 
-    // Merge Bookmarks (Union by URL)
-    const mergedBookmarks = [...(l.bookmarks || [])];
-    const existingBmUrls = new Set(mergedBookmarks.map(b => b.url));
-    if (Array.isArray(r.bookmarks)) {
-      for (const rBm of r.bookmarks) {
-        if (!existingBmUrls.has(rBm.url)) {
-          mergedBookmarks.push(rBm);
-          existingBmUrls.add(rBm.url);
-        }
-      }
-    }
+    // Bookmarks and folders (union by URL). Folders renamed or deleted on either
+    // side stay that way.
+    const bookmarkPart = this.mergeBookmarks(l, r);
 
     // Merge Vault (by domain + username, newer updatedAt wins)
     const mergedVault = [...(l.vault || [])];
@@ -306,8 +319,7 @@ class SyncManager {
     }
 
     return {
-      bookmarks: mergedBookmarks,
-      bookmarkFolders: [...new Set([...(l.bookmarkFolders || []), ...(r.bookmarkFolders || [])])],
+      ...bookmarkPart,
       vault: mergedVault,
       history: mergedHistory,
       // This device's settings win, but one it has never set does not

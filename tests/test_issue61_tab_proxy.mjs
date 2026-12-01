@@ -24,7 +24,7 @@ async function containers(run) {
         let rules = '';
         sessions.set(name, {
           setProxy: async (config) => { rules = config.proxyRules || ''; },
-          resolveProxy: async () => (rules ? 'PROXY p:1' : 'DIRECT'),
+          resolveProxy: async () => (rules.startsWith('blocked:') ? '' : rules ? 'PROXY p:1' : 'DIRECT'),
           closeAllConnections: async () => {},
           clearStorageData: async () => {},
           clearCache: async () => {}

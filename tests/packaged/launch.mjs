@@ -190,6 +190,55 @@ await check('cookies saved by an unencrypted build are still sent', async () => 
   return `after updating, the old cookie was sent (it stays unencrypted until the site sets it again). Going back to an unencrypted build, it was sent: [${afterGoingBack.join(', ') || 'none'}]`;
 });
 
+await check('a container’s proxy is used from the first time, and again after a restart', async () => {
+  // A proxy that notes what it is asked for. The site's name leads to this computer,
+  // so a request sent without the proxy would reach the site and be noted there.
+  const asked = [];
+  const proxy = http.createServer((req, res) => { asked.push(req.url); res.end('<title>Via proxy</title>'); });
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+  const through = `127.0.0.1:${proxy.address().port}`;
+  const host = 'proxy-check-site.test';
+  const profile = tempFolder('profile');
+  const open = async () => {
+    const browser = launch(app, { userData: profile, args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`] });
+    return { browser, run: await browser.window() };
+  };
+  const save = (run, rules) => run(`window.recon.invoke('containers:save', { id: 'research', name: 'Research', icon: 'R', color: '#06b6d4', proxy: ${JSON.stringify(rules)} }).then(() => true)`);
+  /** Opens a page in the container. Says where its request arrived, if anywhere. */
+  const goes = async (run, tag, expected) => {
+    await run(`createTab(${JSON.stringify(`http://${host}:${site.address().port}/${tag}`)}, true, 'research'), true`);
+    const arrived = () => [
+      ...(asked.some(a => a.endsWith(`/${tag}`)) ? ['proxy'] : []),
+      ...(seen.some(r => r.path === `/${tag}`) ? ['direct'] : [])
+    ].join(' and ');
+    if (expected) await until(`${tag} to arrive`, arrived);
+    await wait(expected ? 500 : 4000);
+    assert.equal(arrived(), expected, `where ${tag} arrived`);
+  };
+
+  try {
+    let { browser, run } = await open();
+    await save(run, `http://${through}`);
+    await goes(run, 'first-time', 'proxy');
+    await browser.quit(run);
+    running.delete(browser);
+
+    ({ browser, run } = await open());
+    await goes(run, 'after-restart', 'proxy');
+    assert.doesNotMatch(browser.output(), /\[Containers\] Blocking/);
+    await save(run, `http://127.0.0.1:${await freePort()}`);
+    await goes(run, 'proxy-down', '');
+    await save(run, `https=${through}`); // would leave plain http pages without it
+    await goes(run, 'refused-setting', '');
+    await save(run, `http://${through}`);
+    await goes(run, 'good-again', 'proxy');
+    await browser.quit(run);
+  } finally {
+    proxy.closeAllConnections();
+    proxy.close();
+  }
+});
+
 site.close();
 fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 const failed = results.filter(([state]) => state === 'FAIL').length;

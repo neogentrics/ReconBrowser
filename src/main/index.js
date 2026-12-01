@@ -39,7 +39,7 @@ const { exportBookmarksToHtml, parseBookmarksHtml, exportVaultToCsv, parseVaultC
 const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
-const { createShieldsGuard, parseFilterList, isPaused } = require('./shields-guard');
+const { createShieldsGuard, createPageHeadings, parseFilterList, isPaused } = require('./shields-guard');
 const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
@@ -158,8 +158,12 @@ function coverPopupFrames(contents) {
   contents.on('did-create-window', (child) => coverPopupFrames(child.webContents));
 }
 
+// Where each tab is going, for Shields: a tab's address changes a moment late
+const pageHeadings = createPageHeadings();
+
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') coverPopupFrames(contents);
+  pageHeadings.watch(contents);
   guardAppPages(contents);
   applyWebRtcPolicy(contents, '');
   contents.on('did-start-navigation', (details) => {
@@ -183,6 +187,7 @@ const shieldsGuard = createShieldsGuard({
     const contents = electronWebContents.fromId(id);
     return contents && !contents.isDestroyed() ? contents.getURL() : '';
   },
+  headingOf: (id) => pageHeadings.of(id),
   cleanNavigation: (details) => privacy.cleanNavigation(details),
   log: (id, entry) => shieldsManager.logRequest(id, entry),
   onBlocked: (details, host) => {

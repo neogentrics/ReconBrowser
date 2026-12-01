@@ -47,15 +47,26 @@ describe('Issue #73: the app icon', () => {
     for (const wanted of [16, 32, 48, 256]) assert.ok(sizes.includes(wanted), `no ${wanted} pixel picture in ${sizes}`);
   });
 
-  it('leaves the builder to find the icons in build/, for every system', () => {
+  it('leaves the builder to find the icons in build/, except for what the Mac needs', () => {
     const { build } = JSON.parse(text('package.json'));
     assert.equal(build.directories.buildResources, 'build');
-    // An icon named for one system would leave that system on a different picture
+    // An icon named for one system would leave that system on a different picture.
+    // The exception: the Mac is given the same drawing at 1024 pixels, because its
+    // largest Retina size cannot be made from the 512 pixel one. The builder gives
+    // Linux the Mac's picture when Linux has none named, so Linux names the 512
+    // pixel one: a 1024 pixel icon alone is not found by every Linux desktop
+    const named = { 'mac.icon': 'build/icon-1024.png', 'linux.icon': 'build/icon.png' };
     for (const part of ['win', 'nsis', 'portable', 'mac', 'dmg', 'linux', 'appImage', 'deb']) {
       for (const key of ['icon', 'installerIcon', 'uninstallerIcon', 'installerHeaderIcon']) {
-        assert.equal(build[part]?.[key], undefined, `build.${part}.${key}`);
+        assert.equal(build[part]?.[key], named[`${part}.${key}`], `build.${part}.${key}`);
       }
     }
+  });
+
+  it('gives the Mac a 1024 pixel picture, which only the build needs', () => {
+    assert.deepEqual(pngSize(bytes('build/icon-1024.png')), [1024, 1024]);
+    const { files } = JSON.parse(text('package.json')).build;
+    assert.ok(files.indexOf('!build/icon-1024.png') > files.indexOf('build/**'), 'it is not packed into the app');
   });
 
   it('shows the same drawing on the start page as in build/icon.svg', () => {

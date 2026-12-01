@@ -1,6 +1,7 @@
 // The window has no Node access; src/preload/ui.js provides this bridge
 const ipcRenderer = window.recon;
 const { internalPageName, isAllowedTabMessage, isZapMessage, hasScheme } = window.tabMessages;
+const { isAppAddress, upToDate, siteOf } = window.appAddresses;
 
 // The browser's own pages sit next to this one
 const pageURL = (name) => new URL(name, window.location.href).href;
@@ -259,7 +260,7 @@ let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = initialUrl || getStartPageURL();
+  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -491,7 +492,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         popoverToggleSite.checked = true;
         let domain = 'startpage';
         if (tabData.url && !tabData.url.includes('startpage.html')) {
-          try { domain = new URL(tabData.url).hostname; } catch {}
+          domain = siteOf(tabData.url);
         }
         ipcRenderer.send('set-site-shields', { host: domain, enabled: true });
         updateShieldsPopoverDisplay();
@@ -520,8 +521,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
       const selector = msg.replace('RECON_ZAP:', '').trim();
-      let domain = '';
-      try { domain = new URL(tabData.url).hostname; } catch {}
+      const domain = siteOf(tabData.url);
       if (domain && selector) {
         ipcRenderer.invoke('zapper:add-rule', { domain, selector }).then(() => {
           showToast(`⚡ Zapped element: ${selector} on ${domain}`);
@@ -530,6 +530,8 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
+      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -837,7 +839,7 @@ function onTabNavigated(id, newUrl) {
     onTabTitleUpdated(id, 'Recon Start');
   } else {
     try {
-      const host = new URL(newUrl).hostname;
+      const host = isAppAddress(newUrl) ? '' : new URL(newUrl).hostname;
       onTabTitleUpdated(id, host);
     } catch {
       onTabTitleUpdated(id, newUrl);
@@ -1270,7 +1272,7 @@ function updateShieldsPopoverDisplay() {
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
     try {
-      host = new URL(activeTab.url).hostname;
+      host = isAppAddress(activeTab.url) ? '' : new URL(activeTab.url).hostname;
       domain = host;
     } catch {
       domain = activeTab.url;
@@ -1350,9 +1352,7 @@ popoverToggleSite.addEventListener('change', (e) => {
   }
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try {
-      host = new URL(activeTab.url).hostname;
-    } catch {}
+    host = siteOf(activeTab.url);
   }
 
   ipcRenderer.send('set-site-shields', { host, enabled: siteActive });
@@ -2269,7 +2269,7 @@ async function openResearchClipModal(meta, preferredTargetId = null) {
 
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -2363,7 +2363,7 @@ async function sendActiveClip() {
 
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2391,7 +2391,7 @@ async function sendActiveClip() {
 async function copyActiveClipAsMarkdown() {
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2433,7 +2433,7 @@ ipcRenderer.on('copy-clip-as-markdown', async (event, data) => {
   const cleanMarkdown = await ipcRenderer.invoke('app-link:clean-html', meta.selectionHtml || meta.selectionText);
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -3299,7 +3299,7 @@ function openAddLoginModal(editItem = null) {
     const activeTab = tabs.get(activeTabId);
     let host = '';
     if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-      try { host = new URL(activeTab.url).hostname; } catch {}
+      host = siteOf(activeTab.url);
     }
     if (vaultFormDomain) vaultFormDomain.value = host;
     if (vaultFormUsername) vaultFormUsername.value = '';
@@ -3387,7 +3387,7 @@ async function renderVaultDropdown() {
   const activeTab = tabs.get(activeTabId);
   let domain = '';
   if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try { domain = new URL(activeTab.url).hostname; } catch {}
+    domain = siteOf(activeTab.url);
   }
 
   if (vaultDropdownDomainLabel) {
@@ -3435,11 +3435,7 @@ async function renderVaultDropdown() {
 
 /** The hostname showing in a tab, or ''. */
 function tabHost(tab) {
-  try {
-    return new URL(webviewAddress(tab.webviewEl) || tab.url).hostname;
-  } catch {
-    return '';
-  }
+  return siteOf(webviewAddress(tab.webviewEl) || tab.url);
 }
 
 /** Fetches the chosen password and puts it in the page it was offered for. */
@@ -3957,8 +3953,7 @@ async function loadAndRenderArchives(query = '') {
     archiveListContainer.innerHTML = archives.map(item => {
       const dateStr = item.savedAt ? new Date(item.savedAt).toLocaleDateString() : '—';
       const sizeKb = ((item.fileSizeBytes || 0) / 1024).toFixed(1);
-      let domain = '';
-      try { domain = new URL(item.url).hostname; } catch {}
+      const domain = siteOf(item.url);
       return `
         <div class="archive-card" data-archive-id="${escapeHtml(item.id)}">
           <div class="archive-card-left">
@@ -4058,7 +4053,7 @@ async function refreshNetworkInspectorLogs() {
       webContentsId = tab.webviewEl.getWebContentsId();
     } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4302,7 +4297,7 @@ async function loadZapperRules() {
   const tab = tabs.get(activeTabId);
   let domain = '';
   if (tab && tab.url && !tab.url.includes('startpage.html')) {
-    try { domain = new URL(tab.url).hostname; } catch {}
+    domain = siteOf(tab.url);
   }
 
   if (!domain) {
@@ -4784,7 +4779,7 @@ async function refreshAudioDetection() {
   if (tab && tab.webviewEl && typeof tab.webviewEl.getWebContentsId === 'function') {
     try { wcId = tab.webviewEl.getWebContentsId(); } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4840,7 +4835,7 @@ function renderDetectedAudioStreams(streams, from = { contentsId: null, canPrevi
           url,
           title: title || 'Audio Sample',
           pageUrl: tab ? tab.url : '',
-          domain: tab && tab.url ? new URL(tab.url).hostname : ''
+          domain: siteOf(tab?.url)
         });
         if (res && res.success) {
           showToast(`✓ Saved audio clip to Audio Studio library (${(res.clip.sizeBytes / 1024).toFixed(1)} KB)`);
@@ -4874,7 +4869,7 @@ async function loadSavedAudioClips() {
         </div>
         <div class="audio-stream-url" title="${escapeHtml(c.filePath)}">${escapeHtml(c.filename)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="file:///${c.filePath.replace(/\\/g, '/')}" style="height: 26px; max-width: 240px;"></audio>
+          <audio controls preload="metadata" src="/clips/${encodeURIComponent(c.id)}" style="height: 26px; max-width: 240px;"></audio>
           <div style="display: flex; gap: 4px;">
             <button class="btn-subtle btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
           </div>

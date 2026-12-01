@@ -18,7 +18,7 @@ const main = read('src/main/index.js');
 const renderer = read('src/renderer/renderer.js');
 
 /** The bridge the real preload exposes to a page at `address`, plus what reaches IPC. */
-function loadBridge(address = 'file:///app/src/renderer/index.html') {
+function loadBridge(address = 'recon-app://app/renderer/index.html') {
   const calls = [];
   const exposed = {};
   const ipcRenderer = {
@@ -29,7 +29,7 @@ function loadBridge(address = 'file:///app/src/renderer/index.html') {
   const url = new URL(address);
   vm.runInNewContext(read('src/preload/ui.js'), {
     require: () => ({ ipcRenderer, contextBridge: { exposeInMainWorld: (k, v) => { exposed[k] = v; } } }),
-    window: { location: { protocol: url.protocol, pathname: url.pathname } }
+    window: { location: { protocol: url.protocol, host: url.host, pathname: url.pathname } }
   });
   return { bridge: exposed.recon, calls };
 }
@@ -73,6 +73,8 @@ describe('Issue #14: the browser window has no Node', () => {
     assert.deepEqual(got, [[null, { url: 'u' }]]);
     assert.equal(loadBridge('https://evil.example/src/renderer/index.html').bridge, undefined);
     assert.equal(loadBridge('file:///tmp/other.html').bridge, undefined);
+    assert.equal(loadBridge('file:///tmp/renderer/index.html').bridge, undefined);
+    assert.equal(loadBridge('recon-app://other/renderer/index.html').bridge, undefined);
   });
 
   it('keeps the window on its own page and sends web links to a tab', () => {

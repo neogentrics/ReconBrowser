@@ -303,7 +303,9 @@ async function worker(themes, origin, { failures, empty, counted }) {
       if (file === 'history.html') await win.run(`openHistoryTab()`);
       const found = await until(`the ${name}`, async () => (await app.targets()).find(t => t.type === 'webview' && t.url.includes(file)));
       pages[name] = await connect(found.webSocketDebuggerUrl);
-      await wait(800);
+      // A tab is listed before its page has loaded, which takes longer on a slow computer
+      await until(`the ${name} to load`, () => pages[name].run(`document.readyState === 'complete' && typeof window.applyReconTheme === 'function'`).catch(() => false), 60000);
+      await wait(300);
       await pages[name].run(STILL);
     }
 

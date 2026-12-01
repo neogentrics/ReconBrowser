@@ -43,7 +43,56 @@
     return justOpened && !isOwnPage ? 'back' : 'stay';
   }
 
-  const api = { warningText, wayBack, SENT_AWAY_MS };
+  // A warning can go up while the tab is still loading something else, and news of
+  // that load (its page, title or failure) can arrive afterwards. Each tab keeps
+  // note of what it is on the way to, so such news is not taken for a new page.
+  const written = (address) => {
+    try {
+      return new URL(address).href;
+    } catch {
+      return String(address || '');
+    }
+  };
+
+  /** The tab is on its way to an address: a new tab's first one, a new load, or a redirect. */
+  function headingTo(tab, address) {
+    (tab.heading || (tab.heading = new Set())).add(written(address));
+  }
+
+  /** A redirect. If something was loading under the warning, this may be where it leads. */
+  function redirectedTo(tab, address) {
+    headingTo(tab, address);
+    if (tab.warning?.older?.size) tab.warning.older.add(written(address));
+  }
+
+  /** Nothing is loading any more. */
+  function doneLoading(tab) {
+    tab.heading?.clear();
+  }
+
+  /** Notes on a warning, as it goes up, what the tab was already on the way to. */
+  function noteWhatIsLoading(tab, warning) {
+    warning.older = new Set(tab.heading);
+    return warning;
+  }
+
+  /**
+   * A load has ended, in a page or a failure. True when the tab's warning stays up:
+   * the news is of the warning's own address, or of a load that was already on its
+   * way when it went up. Each of those is excused once.
+   */
+  function staysUp(tab, address) {
+    const ended = written(address);
+    tab.heading?.delete(ended);
+    const warning = tab.warning;
+    if (!warning) return false;
+    return Boolean(warning.older?.delete(ended)) || ended === written(warning.url);
+  }
+
+  const api = {
+    warningText, wayBack, SENT_AWAY_MS,
+    headingTo, redirectedTo, doneLoading, noteWhatIsLoading, staysUp
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.siteWarning = api;
 })(globalThis);

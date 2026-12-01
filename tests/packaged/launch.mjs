@@ -231,12 +231,23 @@ await check('the bundled safety lists are in the build and work', async () => {
   const run = await browser.window();
   // Neither address is loaded: one is asked about first, the other is stopped
   const type = (text) => run(`(() => { const bar = document.getElementById('omnibar'); bar.value = ${JSON.stringify(text)}; bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true })()`);
-  const title = (wanted) => until(`the warning "${wanted}"`, () =>
-    run(`!document.getElementById('site-warning').hidden && document.getElementById('site-warning-title').textContent === ${JSON.stringify(wanted)}`));
+  const showing = (wanted) => run(`!document.getElementById('site-warning').hidden && document.getElementById('site-warning-title').textContent === ${JSON.stringify(wanted)}`);
+  // A warning must come up and stay: late news of an earlier page once removed it
+  const title = async (wanted) => {
+    await until(`the warning "${wanted}"`, () => showing(wanted));
+    await wait(1500);
+    assert.ok(await showing(wanted), `the warning "${wanted}" did not stay`);
+  };
   await type('crunchyrol.com');
   await title('Did you mean crunchyroll.com?');
   await type('scam-test.invalid');
   await title('This site is known for scams or malware');
+  // The same in tabs that are only just opening, their first page still on its way
+  for (const pause of [0, 10, 20, 40, 80]) {
+    await run(`(async () => { createTab(); await new Promise(r => setTimeout(r, ${pause})); return true })()`);
+    await type('scam-test.invalid');
+    await title('This site is known for scams or malware');
+  }
   const dns = await run(`ipcRenderer.invoke('dns:get').then(s => s.label)`);
   assert.equal(dns, 'Quad9, then Cloudflare');
   const { bundled, updateLists } = await run(`ipcRenderer.invoke('protection:get')`);

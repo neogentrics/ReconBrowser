@@ -49,15 +49,17 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      # Before the tests: some of them load Electron, and on a fresh machine each
+      # would start its own download, which can collide while unpacking
+      - name: Fetch the unpackaged Electron
+        run: npx install-electron
       - name: Node tests
         if: runner.os == 'Linux'
         run: node --test tests/*.mjs
       - name: Node tests for startup, privacy and hardening
         if: runner.os != 'Linux'
         shell: bash
-        run: node --test tests/test_issue5[4-9]_*.mjs tests/test_issue6[0-9]_*.mjs tests/test_issue71_*.mjs
-      - name: Fetch the unpackaged Electron (stores data as earlier versions did)
-        run: npx install-electron
+        run: node --test tests/test_issue5[4-9]_*.mjs tests/test_issue6[0-9]_*.mjs tests/test_issue7[0-9]_*.mjs
       - name: Build the unpacked app
         run: npx electron-builder --dir --publish never
       - name: Fuses

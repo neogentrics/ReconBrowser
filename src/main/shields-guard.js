@@ -58,6 +58,8 @@ function isPaused(pausedHosts, hosts) {
  * @param {() => boolean} options.isEnabled  the global switch
  * @param {Set<string>} options.pausedHosts  sites the user paused
  * @param {(webContentsId: number) => string} [options.pageUrlOf]  the page a tab is showing
+ * @param {(host: string) => string|null} [options.knownBad]  the listed name covering a known bad host
+ * @param {(request: object, host: string, listed: string) => void} [options.onKnownBad]
  */
 function createShieldsGuard({
   rules,
@@ -69,7 +71,9 @@ function createShieldsGuard({
   cleanNavigation = () => null,
   log = () => {},
   onBlocked = () => {},
-  onMedia = () => {}
+  onMedia = () => {},
+  knownBad = () => null,
+  onKnownBad = () => {}
 }) {
   const attached = new WeakSet();
 
@@ -105,6 +109,21 @@ function createShieldsGuard({
       if (details.resourceType === 'media' || MEDIA_FILE.test(details.url)) onMedia(details);
       return {};
     };
+
+    // Known scam and malware sites have their own switch, so this comes before the
+    // global one. It covers pages the user opens too. A paused site is left alone:
+    // for a page, the site being opened; for what a page loads, the page as well.
+    const listed = knownBad(entry.host);
+    if (listed) {
+      const hosts = details.resourceType === 'mainFrame'
+        ? [entry.host]
+        : [entry.host, hostOf(details.referrer), hostOf(details.webContentsId ? pageUrlOf(details.webContentsId) : '')];
+      if (!isPaused(pausedHosts, hosts)) {
+        log(details.webContentsId, { ...entry, blocked: true, reason: 'Known scam or malware site' });
+        onKnownBad(details, entry.host, listed);
+        return { cancel: true };
+      }
+    }
 
     if (!isEnabled()) return allow('Shields Global Disabled');
 

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, Menu, shell, clipboard, dialog, safeStorage, webContents: electronWebContents } = require('electron');
+const { app, BrowserWindow, session, ipcMain, Menu, shell, clipboard, dialog, safeStorage, protocol, webContents: electronWebContents } = require('electron');
 
 // One process per profile. A second launch hands off to the running process, which
 // opens a new window. This must stay above every manager: a second process must not
@@ -46,6 +46,13 @@ const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
 const { launchTargets } = require('./launch-targets');
 const { showContextMenu } = require('./context-menus');
+const { createLookalike, loadTopSites } = require('./lookalike');
+const { BadSites } = require('./bad-sites');
+const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
+const { moveWindowStorage, electronStorage } = require('./storage-move');
+
+// The browser's own pages have their own address type. This must come before 'ready'.
+protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
 
 const { cleanUserAgent } = require('./user-agent');
 
@@ -78,6 +85,22 @@ spotlightManager.setManagers({ historyManager, archiveManager });
 // The window a renderer request came from, for parenting its dialogs
 const dialogParent = (event) => windows.windowFor(event.sender) || windows.active();
 
+// Look-alike addresses and known bad sites. Both are checked here, on this computer.
+const safetyFile = (name) => path.join(__dirname, '../../config/safety', name);
+let wellKnownSites = [];
+try {
+  wellKnownSites = loadTopSites(safetyFile('top-sites.txt'));
+} catch (err) {
+  console.warn('[Recon Protection] Could not load the list of well-known sites:', err.message);
+}
+const lookalike = createLookalike(wellKnownSites);
+const badSites = new BadSites({
+  dir: app.getPath('userData'),
+  bundled: [safetyFile('bad-sites-recon.txt'), safetyFile('bad-sites-cert-pl.txt')],
+  wellKnown: new Set(wellKnownSites),
+  fetch: (address, options) => require('electron').net.fetch(address, options) // usable after 'ready'
+});
+
 // Load tracking domains blocklist
 const filterPath = path.join(__dirname, '../../config/filters/default-trackers.txt');
 let trackerRules;
@@ -99,6 +122,9 @@ function protectSession(ses) {
   shieldsGuard.attach(ses);
   if (!protectedSessions.has(ses)) {
     protectedSessions.add(ses);
+    // Each session serves the app's own pages itself. Only the window's gets all of them.
+    const forWindow = ses === session.defaultSession;
+    ses.protocol.handle(SCHEME, pageHandler({ forWindow, clips: forWindow ? audioGrabberManager : null }));
     ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
   }
 }
@@ -134,6 +160,7 @@ function coverPopupFrames(contents) {
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') coverPopupFrames(contents);
+  guardAppPages(contents);
   applyWebRtcPolicy(contents, '');
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) applyWebRtcPolicy(contents, details.url);
@@ -167,8 +194,34 @@ const shieldsGuard = createShieldsGuard({
   onMedia: (details) => {
     audioGrabberManager.recordDetectedMedia(details.webContentsId, { url: details.url });
     sendToRequestWindow(details, 'media-detected-update', { url: details.url });
+  },
+  knownBad: (host) => badSites.match(host),
+  onKnownBad: (details, host, listed) => {
+    if (details.resourceType !== 'mainFrame') {
+      blockedCount++;
+      sendToRequestWindow(details, 'shield-blocked-update', {
+        count: blockedCount, blockedUrl: host, webContentsId: details.webContentsId
+      });
+      return;
+    }
+    warnOfBadSite(details, host, listed);
   }
 });
+
+/**
+ * A page was stopped. A tab shows the warning over itself. A popup is its own
+ * window with no room for one, so it is closed and the window that is open says so.
+ */
+function warnOfBadSite(details, host, listed) {
+  const contents = details.webContentsId ? electronWebContents.fromId(details.webContentsId) : null;
+  const popup = contents && contents.getType() !== 'webview' && !isBrowserUi(contents)
+    ? BrowserWindow.fromWebContents(contents)
+    : null;
+  windows.send(windows.windowFor(contents), 'bad-site-blocked', {
+    contentsId: popup ? null : details.webContentsId, popup: Boolean(popup), url: details.url, host, listed
+  });
+  if (popup) setImmediate(() => { if (!popup.isDestroyed()) popup.close(); });
+}
 app.on('session-created', protectSession);
 
 function buildMenu() {
@@ -452,7 +505,7 @@ function createWindow() {
   windows.add(win);
   lockBrowserWindow(win.webContents, (url) => windows.send(win, 'open-link-new-tab', { url }));
   win.webContents.on('will-attach-webview', (_event, webPreferences) => lockWebviewPreferences(webPreferences));
-  win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  win.loadURL(WINDOW_PAGE);
   return win;
 }
 
@@ -660,6 +713,27 @@ async function ownLookupWorks() {
   }
 }
 
+ipcMain.handle('protection:get', () => badSites.state());
+ipcMain.handle('protection:save', (_event, next) => {
+  const state = badSites.save(next);
+  updateBadSiteLists();
+  return { ...state, updating: badSites.running !== null };
+});
+// "Continue anyway for this site", until the browser is closed
+ipcMain.handle('protection:allow', (_event, listed) => badSites.allow(listed));
+ipcMain.handle('protection:check-typed', (_event, address) => lookalike.check(address));
+
+/** Downloads the public lists if that is switched on and due, and tells the windows. */
+function updateBadSiteLists(options) {
+  if (!badSites.settings.updateLists || !badSites.settings.blockBadSites) {
+    windows.broadcast('protection-changed', badSites.state());
+    return;
+  }
+  const job = badSites.refresh(options);
+  windows.broadcast('protection-changed', badSites.state());
+  job.then(() => windows.broadcast('protection-changed', badSites.state()));
+}
+
 // Settings → Test DoH: asks each provider of the choice, and tries the browser's own lookup
 ipcMain.handle('dns:test', async () => {
   const { provider, enabled } = dnsSettings;
@@ -677,7 +751,7 @@ ipcMain.handle('dns:explain-failure', async (event, errorCode) => {
   if (!await ownLookupWorks()) return { reason: unreachableMessage(dnsSettings.provider) };
   // Quad9 answers "no such address" for the domains it blocks
   return errorCode === -105 && CHOICES[dnsSettings.provider][0] === 'quad9'
-    ? { note: 'Quad9 also blocks known malware domains, which look like this.' }
+    ? { note: 'Quad9 blocks known malware domains, which look like this, and may occasionally block a harmless site. If you trust this address, you can choose another provider in Settings → Privacy & Shields.' }
     : null;
 });
 
@@ -1423,7 +1497,8 @@ app.on('web-contents-created', (event, contents) => {
       const sendToHost = (channel, payload) => windows.send(hostWindow, channel, payload);
 
       // 1. Link Context Actions (Bookmark link, open in new tab, copy address)
-      if (params.linkURL) {
+      // A website's link to one of the browser's own pages gets none of them
+      if (params.linkURL && (!isAppAddress(params.linkURL) || isAppAddress(contents.getURL()))) {
         menuTemplate.push(
           {
             label: 'Open Link in New Tab',
@@ -1605,6 +1680,37 @@ app.on('web-contents-created', (event, contents) => {
   }
 });
 
+/**
+ * Brings bookmarks and settings over from where earlier versions kept them. No
+ * window opens until that has worked, so nothing looks lost. False means quit.
+ */
+async function bringStorageAcross() {
+  const userData = app.getPath('userData');
+  const storage = electronStorage({ BrowserWindow, session, userData, blankPage: BLANK_PAGE });
+  for (;;) {
+    try {
+      const result = await moveWindowStorage({ userData, ...storage });
+      if (result.state === 'copied') console.log(`[Recon] Moved ${result.items} stored settings to the app's new address.`);
+      return true;
+    } catch (err) {
+      console.error('[Recon] Could not move the stored settings:', err.message);
+      const { response } = await dialog.showMessageBox({
+        type: 'error',
+        message: 'Recon Browser couldn’t load your bookmarks and settings',
+        detail: `Nothing has been deleted. ${err.message}`,
+        buttons: ['Try again', 'Quit'],
+        defaultId: 0,
+        cancelId: 1
+      });
+      if (response === 1) return false;
+    }
+  }
+}
+
+// The hidden windows used while starting close before the first real one opens,
+// which must not count as the last window closing
+let starting = true;
+
 const startup = app.whenReady().then(async () => {
   try {
     await migrationManager.runAuditAndMigrate();
@@ -1615,16 +1721,25 @@ const startup = app.whenReady().then(async () => {
   await initAppLink();
   // Saved copies of the lists that are on, so the first page is already filtered
   filterLists.loadSaved();
+  badSites.load();
   setupDefaultSession();
+  if (!await bringStorageAcross()) {
+    app.quit();
+    return;
+  }
   // Before the first window, so a container's first page already uses its proxy
   await containerManager.applyAllProxies();
   buildMenu();
   const first = createWindow();
+  starting = false;
   // A link or an HTML file the system started the browser with
   const asked = launchTargets(process.argv);
   if (asked.length) showTargets(first, asked, { fresh: true });
   filterLists.refreshStale();
   setInterval(() => filterLists.refreshStale(), 24 * 60 * 60 * 1000).unref();
+  updateBadSiteLists();
+  // Looks every hour whether a download is due. It does nothing while updating is off.
+  setInterval(() => { if (badSites.isDue()) updateBadSiteLists(); }, 60 * 60 * 1000).unref();
   startUpdater();
   checkAppVersions().catch(() => {});
 });
@@ -1649,7 +1764,7 @@ app.on('will-quit', async () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && !starting) app.quit();
 });
 
 app.on('activate', () => {

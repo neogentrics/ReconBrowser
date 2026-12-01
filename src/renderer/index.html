@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <!-- No inline or remote script. Inline styles are used throughout; Reader View and
        the audio list show images and media from the web. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src 'self' file: data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Recon Browser</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -217,6 +217,17 @@
   <!-- Split Workspace: Webviews & Docked Author Desk Companion Rail (v1.6.0) -->
   <div id="workspace-container" class="workspace-container">
     <main id="browser-container">
+      <!-- Shown over a tab to ask about a look-alike address, or in place of a known bad site -->
+      <div id="site-warning" role="alertdialog" aria-labelledby="site-warning-title" aria-describedby="site-warning-message" hidden>
+        <div class="site-warning-card">
+          <div class="site-warning-icon" aria-hidden="true">⚠️</div>
+          <h2 id="site-warning-title"></h2>
+          <p id="site-warning-message"></p>
+          <p id="site-warning-url" class="load-error-url"></p>
+          <div id="site-warning-buttons" class="site-warning-buttons"></div>
+          <p id="site-warning-note" class="load-error-detail"></p>
+        </div>
+      </div>
       <!-- Shown over a tab whose page could not be loaded -->
       <div id="load-error" role="alert" hidden>
         <div class="load-error-card">
@@ -601,14 +612,32 @@
                 <option value="cloudflare">Cloudflare only</option>
                 <option value="google">Google only</option>
                 <option value="quad9">Quad9 only</option>
-                <option value="cloudflare-quad9" selected>Cloudflare + Quad9</option>
-                <option value="cloudflare-google">Cloudflare + Google</option>
+                <option value="quad9-cloudflare" selected>Quad9, then Cloudflare</option>
+                <option value="cloudflare-google">Cloudflare, then Google</option>
               </select>
             </div>
             <div style="margin: 6px 0 12px;">
               <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH</button>
               <div id="doh-test-result" class="doh-test-result" role="status" hidden></div>
             </div>
+
+            <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Scam &amp; Malware Protection</h5>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong><label for="toggle-bad-sites">Block known scam and malware sites</label></strong>
+                <small>Stops sites that are on a list of known scam, phishing and malware sites, and warns you. The check is made on this computer: the addresses you visit are never sent anywhere. Pausing Shields for a site pauses this for it too. Turning Shields off as a whole does not. The built-in list is small, so it can’t catch every bad site.</small>
+              </div>
+              <input type="checkbox" id="toggle-bad-sites" class="recon-checkbox" checked />
+            </div>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong><label for="toggle-list-updates">Update the list from public feeds</label></strong>
+                <small>Off unless you turn it on, because it is a network request. When on, Recon Browser downloads the whole CERT Polska Warning List from hole.cert.pl, now and about every 6 hours. That server sees your IP address, never the sites you visit. No account or key is needed.</small>
+                <small id="bad-sites-status" role="status"></small>
+              </div>
+              <input type="checkbox" id="toggle-list-updates" class="recon-checkbox" />
+            </div>
+            <p class="load-error-detail">Also, when an address you type is one letter away from a well-known site, you are asked before it loads.</p>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Global Shield Protections</h5>
             <div class="setting-toggle-row">
@@ -1710,9 +1739,11 @@
   </div>
 
   <script src="input-dialog.js"></script>
+  <script src="app-addresses.js"></script>
   <script src="tab-messages.js"></script>
   <script src="reader-sanitize.js"></script>
   <script src="page-loading.js"></script>
+  <script src="site-warning.js"></script>
   <script src="menus.js"></script>
   <script src="bookmark-folders.js"></script>
   <script src="folder-history.js"></script>

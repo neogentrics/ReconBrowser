@@ -28,20 +28,27 @@ const PROVIDERS = {
   quad9: { name: 'Quad9', servers: ['https://9.9.9.9/dns-query', 'https://149.112.112.112/dns-query'] }
 };
 
-// The only choices offered. In a pair the first named is the main provider.
+// In a pair the first named is the main provider. Never all three, and never
+// Quad9 with Google.
 const CHOICES = {
   cloudflare: ['cloudflare'],
   google: ['google'],
   quad9: ['quad9'],
-  'cloudflare-quad9': ['cloudflare', 'quad9'],
-  'cloudflare-google': ['cloudflare', 'google']
+  'quad9-cloudflare': ['quad9', 'cloudflare'],
+  'cloudflare-google': ['cloudflare', 'google'],
+  // The default up to 1.10.8. Kept only for someone who picked it themselves.
+  'cloudflare-quad9': ['cloudflare', 'quad9']
 };
-const DEFAULT_CHOICE = 'cloudflare-quad9';
+// The five offered to everyone
+const OFFERED = ['cloudflare', 'google', 'quad9', 'quad9-cloudflare', 'cloudflare-google'];
+// Quad9 first, so that its blocking of known bad domains is used
+const DEFAULT_CHOICE = 'quad9-cloudflare';
+const QUAD9_BLOCKS = 'Quad9 blocks known malware domains, and may occasionally block a harmless site.';
 
 const isChoice = (id) => Object.hasOwn(CHOICES, id);
 const namesOf = (id) => CHOICES[id].map(p => PROVIDERS[p].name);
 
-const labelOf = (id) => (CHOICES[id].length === 1 ? `${namesOf(id)[0]} only` : namesOf(id).join(' + '));
+const labelOf = (id) => (CHOICES[id].length === 1 ? `${namesOf(id)[0]} only` : namesOf(id).join(', then '));
 
 const serversFor = (id) => CHOICES[isChoice(id) ? id : DEFAULT_CHOICE].flatMap(p => PROVIDERS[p].servers);
 
@@ -51,12 +58,14 @@ function describe(id) {
   const text = [];
   if (!backup) {
     text.push(`${main} answers every lookup. If it can’t be reached, pages don’t load.`);
-    if (main === 'Quad9') text.push('Quad9 blocks known malware domains.');
+    if (main === 'Quad9') text.push(QUAD9_BLOCKS);
   } else {
-    text.push(`Not shared between them: ${main} answers every lookup.`);
-    text.push(`${backup} takes over only if ${main} stops answering, and can then go on answering until you restart the browser or it stops too.`);
+    text.push(`Not shared between them: ${main} is the main provider and answers every lookup.`);
+    if (main === 'Quad9') text.push(QUAD9_BLOCKS);
+    text.push(`${backup} is the backup. It takes over only if ${main} stops answering, and can then go on answering until you restart the browser or it stops too.`);
+    if (main === 'Quad9') text.push(`While ${backup} is answering, Quad9’s blocking is not used.`);
     text.push(`Otherwise ${backup} only gets a routine availability check, so it sees your IP address but not the sites you visit.`);
-    if (backup === 'Quad9') text.push('Quad9 blocks known malware domains, but only in lookups it answers, so not while Cloudflare is answering.');
+    if (backup === 'Quad9') text.push(`${QUAD9_BLOCKS} It does so only in lookups it answers, so not while ${main} is answering.`);
     text.push('If neither can be reached, pages don’t load.');
   }
   return text.join(' ');
@@ -123,7 +132,8 @@ class DnsSettings {
       label: labelOf(this.provider),
       description: describe(this.provider),
       main: CHOICES[this.provider][0],
-      choices: Object.keys(CHOICES).map(id => ({ id, label: labelOf(id) }))
+      choices: [...OFFERED, ...(OFFERED.includes(this.provider) ? [] : [this.provider])]
+        .map(id => ({ id, label: labelOf(id) }))
     };
   }
 }
@@ -236,5 +246,5 @@ function resolverConfig({ enabled, provider }) {
 module.exports = {
   DnsSettings, resolverConfig, serversFor, describe, unreachableMessage, labelOf,
   buildQuery, readAnswer, checkChoice, checkReport,
-  PROVIDERS, CHOICES, DEFAULT_CHOICE
+  PROVIDERS, CHOICES, OFFERED, DEFAULT_CHOICE
 };

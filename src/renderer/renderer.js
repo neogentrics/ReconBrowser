@@ -1,6 +1,7 @@
 // The window has no Node access; src/preload/ui.js provides this bridge
 const ipcRenderer = window.recon;
 const { internalPageName, isAllowedTabMessage, isZapMessage, hasScheme } = window.tabMessages;
+const { isAppAddress, upToDate, siteOf } = window.appAddresses;
 
 // The browser's own pages sit next to this one
 const pageURL = (name) => new URL(name, window.location.href).href;
@@ -8,6 +9,8 @@ const pageURL = (name) => new URL(name, window.location.href).href;
 const browserContainer = document.getElementById('browser-container');
 const { navigate, describeLoadFailure } = window.pageLoading;
 const loadErrorPanel = document.getElementById('load-error');
+const siteWarningPanel = document.getElementById('site-warning');
+const { warningText, wayBack } = window.siteWarning;
 const tabsContainer = document.getElementById('tabs-container');
 const btnNewTab = document.getElementById('btn-new-tab');
 const omnibar = document.getElementById('omnibar');
@@ -259,7 +262,7 @@ let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = initialUrl || getStartPageURL();
+  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -455,13 +458,24 @@ function wireWebviewEvents(tabData, webviewEl) {
   webviewEl.addEventListener('did-fail-load', (e) => {
     const failure = describeLoadFailure(e);
     if (!failure) return;
+    // A page stopped as a known bad site has its own warning
+    if (tabData.warning?.kind === 'blocked' && failure.url === tabData.warning.url) return;
     setLoadError(tabData, failure);
     explainDnsFailure(tabData, failure, e.errorCode);
   });
 
   // Attach webview lifecycle events
+  // Known here before the page is ready, so a stopped first page can be matched to its tab
+  webviewEl.addEventListener('did-attach', () => {
+    try {
+      tabData.contentsId = webviewEl.getWebContentsId();
+    } catch {}
+  });
+
   webviewEl.addEventListener('did-navigate', (e) => {
     tabData.zapperArmed = false;
+    tabData.committedAt = Date.now();
+    if (tabData.warning && e.url !== tabData.warning.url) setWarning(tabData, null);
     onTabNavigated(id, e.url);
   });
   webviewEl.addEventListener('did-navigate-in-page', (e) => {
@@ -491,7 +505,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         popoverToggleSite.checked = true;
         let domain = 'startpage';
         if (tabData.url && !tabData.url.includes('startpage.html')) {
-          try { domain = new URL(tabData.url).hostname; } catch {}
+          domain = siteOf(tabData.url);
         }
         ipcRenderer.send('set-site-shields', { host: domain, enabled: true });
         updateShieldsPopoverDisplay();
@@ -520,8 +534,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
       const selector = msg.replace('RECON_ZAP:', '').trim();
-      let domain = '';
-      try { domain = new URL(tabData.url).hostname; } catch {}
+      const domain = siteOf(tabData.url);
       if (domain && selector) {
         ipcRenderer.invoke('zapper:add-rule', { domain, selector }).then(() => {
           showToast(`⚡ Zapped element: ${selector} on ${domain}`);
@@ -530,6 +543,8 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
+      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -598,6 +613,7 @@ function replyToPage(webviewEl, page, code) {
 }
 
 function setLoadError(tab, failure) {
+  if (failure) setWarning(tab, null);
   if (!failure && !tab.loadError) return;
   tab.loadError = failure;
   // The tab is named after what it tried to open, not the page before it
@@ -638,6 +654,128 @@ document.getElementById('load-error-retry').addEventListener('click', () => {
   if (tab?.webviewEl && tab.loadError) navigate(tab.webviewEl, tab.loadError.url);
 });
 
+// ==========================================================================
+// Warnings over a tab: a look-alike address typed, or a known bad site
+// ==========================================================================
+// Typed addresses the user chose to go to anyway, in this window, until it closes
+const acceptedTyped = new Set();
+
+function setWarning(tab, warning) {
+  if (!warning && !tab.warning) return;
+  tab.warning = warning;
+  if (warning?.kind === 'blocked') {
+    // A stopped page is not a failed one. A question about a typed address leaves
+    // any failure underneath, to come back to.
+    setLoadError(tab, null);
+    onTabTitleUpdated(tab.id, warning.host);
+  }
+  if (tab.id !== activeTabId) return;
+  showWarning(tab);
+  if (warning) updateOmnibar(warning.url);
+}
+
+function showWarning(tab) {
+  const warning = tab.warning;
+  siteWarningPanel.hidden = !warning;
+  if (!warning) return;
+  const text = warningText(warning);
+  siteWarningPanel.dataset.kind = warning.kind;
+  document.getElementById('site-warning-title').textContent = text.title;
+  document.getElementById('site-warning-message').textContent = text.message;
+  document.getElementById('site-warning-url').textContent = text.address;
+  document.getElementById('site-warning-note').textContent = text.note;
+  const buttons = text.buttons.map(({ id, label, primary }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = primary ? 'btn-primary' : 'btn-subtle';
+    button.dataset.choice = id;
+    button.textContent = label;
+    button.addEventListener('click', () => chooseOnWarning(tab, warning, id));
+    return button;
+  });
+  document.getElementById('site-warning-buttons').replaceChildren(...buttons);
+  // The safe choice has the keyboard, not the page underneath
+  buttons[0].focus();
+}
+
+/** Whether a typed address was held back to ask about it first. */
+async function warnBeforeTyped(tab, input, targetUrl) {
+  // Enter on the address of the page already showing is not typing a new one
+  if (input === webviewAddress(tab.webviewEl)) return false;
+  const found = await ipcRenderer.invoke('protection:check-typed', targetUrl);
+  if (!found || acceptedTyped.has(found.typed) || !tabs.has(tab.id)) return false;
+  setWarning(tab, { kind: 'lookalike', url: targetUrl, query: input, ...found });
+  return true;
+}
+
+const isOwnPage = (address) => Boolean(internalPageName(address, window.location.href));
+
+/** Back to the page the tab was on, with no warning. */
+function leaveWarning(tab) {
+  const warning = tab.warning;
+  if (!warning || !tab.webviewEl) return;
+  const shown = webviewAddress(tab.webviewEl);
+  const way = wayBack(warning, shown, isOwnPage(shown));
+  setWarning(tab, null);
+  if (way === 'back' && tab.webviewEl.canGoBack()) {
+    tab.webviewEl.goBack();
+    return;
+  }
+  // Nothing under the warning to return to, as in a new tab
+  if (way === 'back' || !shown || shown === 'about:blank') {
+    navigate(tab.webviewEl, getStartPageURL());
+    return;
+  }
+  if (tab.loadError) {
+    if (tab.id === activeTabId) updateOmnibar(tab.loadError.url);
+    return;
+  }
+  tab.url = shown;
+  let title = '';
+  try {
+    title = tab.webviewEl.getTitle();
+  } catch {}
+  if (title) onTabTitleUpdated(tab.id, title);
+  if (tab.id === activeTabId) {
+    updateOmnibar(tab.url);
+    updateNavButtons();
+    updateShieldsPopoverDisplay();
+  }
+}
+
+async function chooseOnWarning(tab, warning, choice) {
+  if (tab.warning !== warning || !tab.webviewEl) return;
+  if (choice === 'back') return leaveWarning(tab);
+  let target = warning.url;
+  if (warning.kind === 'lookalike') {
+    if (choice === 'go') target = warning.address;
+    else if (choice === 'search') target = searchAddress(warning.query);
+    else acceptedTyped.add(warning.typed);
+  } else {
+    await ipcRenderer.invoke('protection:allow', warning.listed);
+  }
+  setWarning(tab, null);
+  navigate(tab.webviewEl, target);
+}
+
+siteWarningPanel.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const tab = tabs.get(activeTabId);
+  if (tab) leaveWarning(tab);
+});
+
+// A page was stopped as a known scam or malware site
+ipcRenderer.on('bad-site-blocked', (_event, { contentsId, popup, url, host, listed }) => {
+  if (popup) {
+    showToast(`Blocked a pop-up to a known scam or malware site: ${host}`, 6000);
+    return;
+  }
+  const tab = tabByWebContentsId(contentsId) || [...tabs.values()].find(t => t.contentsId === contentsId);
+  if (!tab) return;
+  const pageAge = tab.committedAt ? Date.now() - tab.committedAt : null;
+  setWarning(tab, { kind: 'blocked', url, host, listed, pageAge });
+});
+
 function sleepTab(id) {
   if (id === activeTabId) return;
   const tab = tabs.get(id);
@@ -658,6 +796,7 @@ function sleepTab(id) {
 
   tab.isSleeping = true;
   tab.loadError = null; // waking loads the page again
+  tab.warning = null;
   tab.tabEl.classList.add('tab-sleeping');
 
   const titleEl = tab.tabEl.querySelector('.tab-title');
@@ -759,8 +898,9 @@ function switchTab(id) {
   });
 
   const activeTab = tabs.get(id);
-  updateOmnibar(activeTab.loadError ? activeTab.loadError.url : activeTab.url);
+  updateOmnibar(activeTab.warning?.url || activeTab.loadError?.url || activeTab.url);
   showLoadError(activeTab);
+  showWarning(activeTab);
   updateNavButtons();
   updateShieldsPopoverDisplay();
   updateOmnibarContainerBadge(activeTab.containerObj);
@@ -837,7 +977,7 @@ function onTabNavigated(id, newUrl) {
     onTabTitleUpdated(id, 'Recon Start');
   } else {
     try {
-      const host = new URL(newUrl).hostname;
+      const host = isAppAddress(newUrl) ? '' : new URL(newUrl).hostname;
       onTabTitleUpdated(id, host);
     } catch {
       onTabTitleUpdated(id, newUrl);
@@ -901,6 +1041,15 @@ function updateNavButtons() {
 // ==========================================================================
 // Omnibar & Search Routing
 // ==========================================================================
+/** The chosen search engine's results page for some words. */
+function searchAddress(text) {
+  const engine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+  const words = encodeURIComponent(text);
+  if (engine === 'google') return `https://www.google.com/search?q=${words}`;
+  if (engine === 'bing') return `https://www.bing.com/search?q=${words}`;
+  return `https://duckduckgo.com/?q=${words}`;
+}
+
 function getEngineDisplayName(engine) {
   if (engine === 'google') return 'Google';
   if (engine === 'bing') return 'Bing';
@@ -926,7 +1075,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (!input) return;
 
     let targetUrl = '';
-    const selectedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+    let isAddress = false; // a website's address, as opposed to a search or a page of ours
 
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
@@ -948,22 +1097,20 @@ omnibar.addEventListener('keydown', async (e) => {
       targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input.substring(3).trim())}`;
     } else if (input.startsWith('http://') || input.startsWith('https://') || input.startsWith('file://')) {
       targetUrl = input;
+      isAddress = true;
     } else if (input.includes('.') && !input.includes(' ')) {
       targetUrl = 'https://' + input;
+      isAddress = true;
     } else {
-      if (selectedEngine === 'google') {
-        targetUrl = `https://www.google.com/search?q=${encodeURIComponent(input)}`;
-      } else if (selectedEngine === 'bing') {
-        targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input)}`;
-      } else {
-        targetUrl = `https://duckduckgo.com/?q=${encodeURIComponent(input)}`;
-      }
+      targetUrl = searchAddress(input);
     }
 
     const activeTab = tabs.get(activeTabId);
     if (activeTab) {
       if (activeTab.isSleeping) wakeTab(activeTabId);
       if (activeTab.webviewEl) {
+        if (isAddress && await warnBeforeTyped(activeTab, input, targetUrl)) return;
+        setWarning(activeTab, null);
         navigate(activeTab.webviewEl, targetUrl);
       }
     }
@@ -973,6 +1120,7 @@ omnibar.addEventListener('keydown', async (e) => {
 // Navigation Controls
 btnBack.addEventListener('click', () => {
   const activeTab = tabs.get(activeTabId);
+  if (activeTab?.warning) return leaveWarning(activeTab);
   if (activeTab && activeTab.webviewEl.canGoBack()) activeTab.webviewEl.goBack();
 });
 
@@ -1274,7 +1422,7 @@ function updateShieldsPopoverDisplay() {
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
     try {
-      host = new URL(activeTab.url).hostname;
+      host = isAppAddress(activeTab.url) ? '' : new URL(activeTab.url).hostname;
       domain = host;
     } catch {
       domain = activeTab.url;
@@ -1354,9 +1502,7 @@ popoverToggleSite.addEventListener('change', (e) => {
   }
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try {
-      host = new URL(activeTab.url).hostname;
-    } catch {}
+    host = siteOf(activeTab.url);
   }
 
   ipcRenderer.send('set-site-shields', { host, enabled: siteActive });
@@ -1594,6 +1740,8 @@ function dohMessage(enabled) {
 
 function showDnsState(state) {
   dnsState = state;
+  // The five choices, plus an earlier default if this person had picked it
+  selectDohProvider.replaceChildren(...state.choices.map(c => new Option(c.label, c.id)));
   selectDohProvider.value = state.provider;
   document.getElementById('doh-provider-note').textContent = state.description;
   if (btnVerifyDoh) btnVerifyDoh.textContent = `🔍 Test DoH (${state.label})`;
@@ -1649,6 +1797,37 @@ if (btnVerifyDoh) {
     }
   });
 }
+
+// ==========================================================================
+// Scam & malware protection settings, held by the main process
+// ==========================================================================
+const toggleBadSites = document.getElementById('toggle-bad-sites');
+const toggleListUpdates = document.getElementById('toggle-list-updates');
+
+function showProtectionState(state) {
+  toggleBadSites.checked = state.blockBadSites;
+  toggleListUpdates.checked = state.updateLists;
+  toggleListUpdates.disabled = !state.blockBadSites;
+  const count = (n) => n.toLocaleString('en-US');
+  const parts = [`Built-in list: ${count(state.bundled)} sites.`];
+  if (state.updateLists && state.blockBadSites) {
+    if (state.updating) parts.push('Downloading the public list…');
+    else if (state.downloaded) {
+      parts.push(`Downloaded: ${count(state.downloaded)} sites${state.updatedAt ? `, updated ${new Date(state.updatedAt).toLocaleString()}` : ''}.`);
+    }
+    if (state.error) parts.push(`${state.error}.`);
+  }
+  document.getElementById('bad-sites-status').textContent = state.blockBadSites ? parts.join(' ') : 'Blocking is off.';
+}
+
+ipcRenderer.invoke('protection:get').then(showProtectionState);
+ipcRenderer.on('protection-changed', (_event, state) => showProtectionState(state));
+toggleBadSites.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { blockBadSites: e.target.checked }));
+});
+toggleListUpdates.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { updateLists: e.target.checked }));
+});
 
 // Initial DoH sync to main process
 ipcRenderer.send('toggle-doh', localStorage.getItem('recon_doh_enabled') !== 'false');
@@ -2273,7 +2452,7 @@ async function openResearchClipModal(meta, preferredTargetId = null) {
 
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -2367,7 +2546,7 @@ async function sendActiveClip() {
 
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2395,7 +2574,7 @@ async function sendActiveClip() {
 async function copyActiveClipAsMarkdown() {
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2437,7 +2616,7 @@ ipcRenderer.on('copy-clip-as-markdown', async (event, data) => {
   const cleanMarkdown = await ipcRenderer.invoke('app-link:clean-html', meta.selectionHtml || meta.selectionText);
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -3437,7 +3616,7 @@ function openAddLoginModal(editItem = null) {
     const activeTab = tabs.get(activeTabId);
     let host = '';
     if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-      try { host = new URL(activeTab.url).hostname; } catch {}
+      host = siteOf(activeTab.url);
     }
     if (vaultFormDomain) vaultFormDomain.value = host;
     if (vaultFormUsername) vaultFormUsername.value = '';
@@ -3525,7 +3704,7 @@ async function renderVaultDropdown() {
   const activeTab = tabs.get(activeTabId);
   let domain = '';
   if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try { domain = new URL(activeTab.url).hostname; } catch {}
+    domain = siteOf(activeTab.url);
   }
 
   if (vaultDropdownDomainLabel) {
@@ -3573,11 +3752,7 @@ async function renderVaultDropdown() {
 
 /** The hostname showing in a tab, or ''. */
 function tabHost(tab) {
-  try {
-    return new URL(webviewAddress(tab.webviewEl) || tab.url).hostname;
-  } catch {
-    return '';
-  }
+  return siteOf(webviewAddress(tab.webviewEl) || tab.url);
 }
 
 /** Fetches the chosen password and puts it in the page it was offered for. */
@@ -4100,8 +4275,7 @@ async function loadAndRenderArchives(query = '') {
     archiveListContainer.innerHTML = archives.map(item => {
       const dateStr = item.savedAt ? new Date(item.savedAt).toLocaleDateString() : '—';
       const sizeKb = ((item.fileSizeBytes || 0) / 1024).toFixed(1);
-      let domain = '';
-      try { domain = new URL(item.url).hostname; } catch {}
+      const domain = siteOf(item.url);
       return `
         <div class="archive-card" data-archive-id="${escapeHtml(item.id)}">
           <div class="archive-card-left">
@@ -4201,7 +4375,7 @@ async function refreshNetworkInspectorLogs() {
       webContentsId = tab.webviewEl.getWebContentsId();
     } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4445,7 +4619,7 @@ async function loadZapperRules() {
   const tab = tabs.get(activeTabId);
   let domain = '';
   if (tab && tab.url && !tab.url.includes('startpage.html')) {
-    try { domain = new URL(tab.url).hostname; } catch {}
+    domain = siteOf(tab.url);
   }
 
   if (!domain) {
@@ -4927,7 +5101,7 @@ async function refreshAudioDetection() {
   if (tab && tab.webviewEl && typeof tab.webviewEl.getWebContentsId === 'function') {
     try { wcId = tab.webviewEl.getWebContentsId(); } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4983,7 +5157,7 @@ function renderDetectedAudioStreams(streams, from = { contentsId: null, canPrevi
           url,
           title: title || 'Audio Sample',
           pageUrl: tab ? tab.url : '',
-          domain: tab && tab.url ? new URL(tab.url).hostname : ''
+          domain: siteOf(tab?.url)
         });
         if (res && res.success) {
           showToast(`✓ Saved audio clip to Audio Studio library (${(res.clip.sizeBytes / 1024).toFixed(1)} KB)`);
@@ -5017,7 +5191,7 @@ async function loadSavedAudioClips() {
         </div>
         <div class="audio-stream-url" title="${escapeHtml(c.filePath)}">${escapeHtml(c.filename)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="file:///${c.filePath.replace(/\\/g, '/')}" style="height: 26px; max-width: 240px;"></audio>
+          <audio controls preload="metadata" src="/clips/${encodeURIComponent(c.id)}" style="height: 26px; max-width: 240px;"></audio>
           <div style="display: flex; gap: 4px;">
             <button class="btn-subtle btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
           </div>

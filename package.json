@@ -42,6 +42,7 @@
       "src/**",
       "config/**",
       "build/**",
+      "!build/icon-1024.png",
       "package.json"
     ],
     "win": {
@@ -62,11 +63,13 @@
       "artifactName": "ReconBrowser-${version}-Portable.exe"
     },
     "mac": {
+      "icon": "build/icon-1024.png",
       "category": "public.app-category.developer-tools",
       "target": ["dmg"],
       "artifactName": "ReconBrowser-${version}-mac-${arch}.dmg"
     },
     "linux": {
+      "icon": "build/icon.png",
       "category": "Network;WebBrowser",
       "target": ["AppImage", "deb"],
       "artifactName": "ReconBrowser-${version}-linux-${arch}.${ext}",

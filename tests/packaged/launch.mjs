@@ -151,7 +151,9 @@ await check('bookmarks and settings saved by an earlier version come across, onc
 
   await once(async (run) => {
     assert.deepEqual(await stored(run), earlier);
-    assert.equal(await run(`document.body.className.includes('theme-sepia')`), true, 'the theme was not applied');
+    assert.equal(await run('document.documentElement.dataset.theme'), 'sepia', 'the theme was not applied');
+    // The shared theme list is in the build: the picker is drawn from it
+    assert.deepEqual(await run(`[document.getElementById('select-theme').options.length, window.reconThemes.themes.length]`), [26, 26]);
     // As the bookmarks list reads them
     assert.deepEqual(await run('loadBookmarks()'), bookmarks);
     assert.deepEqual(await run('loadFolders()'), ['Work', 'Empty folder']);

@@ -60,6 +60,8 @@ const check = (list, channel) => {
 
 // Only the app's own window page gets the bridge
 if (window.location.protocol === 'recon-app:' && window.location.host === 'app' && window.location.pathname === '/renderer/index.html') {
+  // The shared theme list. Asked for at once: the window draws its theme before anything else.
+  contextBridge.exposeInMainWorld('reconThemes', ipcRenderer.sendSync('themes:list'));
   contextBridge.exposeInMainWorld('recon', {
     invoke: (channel, ...args) => ipcRenderer.invoke(check(INVOKE, channel), ...args),
     send: (channel, ...args) => ipcRenderer.send(check(SEND, channel), ...args),

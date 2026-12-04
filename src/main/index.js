@@ -50,6 +50,9 @@ const { createLookalike, loadTopSites } = require('./lookalike');
 const { BadSites } = require('./bad-sites');
 const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
 const { moveWindowStorage, electronStorage } = require('./storage-move');
+const { themeMenuItems } = require('./theme-menu');
+// The shared theme list. The Themes menu and the window's picker are built from it.
+const THEMES = require('../renderer/shared/theme/themes.json');
 
 // The browser's own pages have their own address type. This must come before 'ready'.
 protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
@@ -131,6 +134,10 @@ function protectSession(ses) {
 
 // The browser's own pages are never altered, only tabs and the popups they open
 const isBrowserUi = (contents) => windows.all().some(w => w.webContents === contents);
+
+ipcMain.on('themes:list', (event) => {
+  event.returnValue = THEMES;
+});
 
 ipcMain.on('privacy:page-config', (event) => {
   const frame = event.senderFrame;
@@ -229,6 +236,8 @@ function warnOfBadSite(details, host, listed) {
 }
 app.on('session-created', protectSession);
 
+const themeMenu = () => themeMenuItems(THEMES, (id, win) => windows.send(win, 'menu-set-theme', id));
+
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
@@ -325,35 +334,7 @@ function buildMenu() {
           click: (_item, win) => windows.send(win, 'menu-stop-reading')
         },
         { type: 'separator' },
-        {
-          label: 'Themes',
-          submenu: [
-            { label: 'Recon Cyber Dark (Default)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'cyber') },
-            { label: 'Pure Obsidian', click: (_item, win) => windows.send(win, 'menu-set-theme', 'obsidian') },
-            { label: 'Recon Slate', click: (_item, win) => windows.send(win, 'menu-set-theme', 'slate') },
-            { label: 'Warm Sepia', click: (_item, win) => windows.send(win, 'menu-set-theme', 'sepia') },
-            { label: 'Nordic Mist', click: (_item, win) => windows.send(win, 'menu-set-theme', 'mist') },
-            { type: 'separator' },
-            { label: 'Cobalt Abyss (Deep Blue)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'ocean') },
-            { label: 'Glacial Azure (Light Blue)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'azure') },
-            { type: 'separator' },
-            { label: 'Midnight Dusk (Royal Purple)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'dusk') },
-            { label: 'Classic Recon Dark', click: (_item, win) => windows.send(win, 'menu-set-theme', 'dark') },
-            { type: 'separator' },
-            { label: 'Crimson Horizon (Burgundy Red)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'red') },
-            { label: 'Scarlet Blaze (Vivid Red)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'scarlet') },
-            { type: 'separator' },
-            { label: 'Amber Sunset (Bronze Yellow)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'yellow') },
-            { label: 'Solar Flare (Cyber Gold)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'solar') },
-            { type: 'separator' },
-            { label: 'Deep Forest (Dark Green)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'forest') },
-            { label: 'Evergreen (Vivid Green)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'evergreen') },
-            { type: 'separator' },
-            { label: 'High Contrast (ADA Compliant)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'contrast') },
-            { label: 'Colorblind Blue-Orange (ADA)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'colorblind-blue-orange') },
-            { label: 'Colorblind Cyan-Magenta (ADA)', click: (_item, win) => windows.send(win, 'menu-set-theme', 'colorblind-cyan-magenta') }
-          ]
-        },
+        { label: 'Themes', submenu: themeMenu() },
         {
           label: 'Theme Finishes & Aspects',
           submenu: [

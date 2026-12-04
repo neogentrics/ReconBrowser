@@ -22,7 +22,9 @@ const SCHEME_PRIVILEGES = { scheme: SCHEME, privileges: { standard: true, secure
 
 const APP_ROOT = path.join(__dirname, '..', '..');
 // What a tab may load. The browser window may load these and its own files.
-const TAB_PAGES = ['startpage.html', 'startpage.css', 'history.html', 'gemini-viewer.html'];
+const TAB_PAGES = ['startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html'];
+// The one shared theme file the pages load. The other copies are never served.
+const SHARED_STYLES = '/renderer/shared/theme/theme.css';
 
 const PAGE_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -40,6 +42,7 @@ const isAppAddress = (address) => String(address || '').toLowerCase().startsWith
 /** The file behind an address, or null. Nothing outside the list can be named. */
 function pageFile(pathname, { forWindow, root = APP_ROOT }) {
   if (forWindow && pathname === '/build/icon.png') return path.join(root, 'build', 'icon.png');
+  if (pathname === SHARED_STYLES) return path.join(root, 'src', ...SHARED_STYLES.slice(1).split('/'));
   const name = /^\/renderer\/([a-z0-9-]+\.(?:html|js|css))$/.exec(pathname)?.[1];
   if (!name || (!forWindow && !TAB_PAGES.includes(name))) return null;
   return path.join(root, 'src', 'renderer', name);

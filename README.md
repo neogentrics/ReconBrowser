@@ -306,6 +306,9 @@ npm start
 
 # Run automated test suite
 npm test
+
+# Check that words can be read in every theme and finish (on Linux without a screen: xvfb-run -a npm run test:looks)
+npm run test:looks
 ```
 
 ---

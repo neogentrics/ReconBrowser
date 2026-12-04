@@ -1,0 +1,2 @@
+# The shared theme files are checked against theme.lock byte for byte, so no system may change their line endings
+src/renderer/shared/** -text

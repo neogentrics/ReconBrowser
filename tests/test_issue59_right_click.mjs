@@ -320,7 +320,7 @@ describe('#59: closing a tab remembers it', () => {
 
 describe('#59: the keyboard', () => {
   it('can reach tabs, bookmarks and the bar, and use arrow keys between them', () => {
-    assert.match(html, /id="bookmarks-bar" class="bookmarks-bar" tabindex="0"/);
+    assert.match(html, /id="bookmarks-bar" class="bookmarks-bar toolbar" tabindex="0"/);
     assert.match(renderer, /tab\.tabEl\.tabIndex = tabId === id \? 0 : -1;/);
     assert.match(renderer, /setTabStop\(\[\.\.\.bookmarksBar\.querySelectorAll\('\.bookmark-bar-item'\)\]\);/);
     for (const wired of ["tabsContainer, '.tab', ['ArrowLeft', 'ArrowRight']", "bookmarksList, '.bookmark-dropdown-item', ['ArrowUp', 'ArrowDown']"]) {

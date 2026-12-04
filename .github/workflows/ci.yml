@@ -33,7 +33,7 @@ jobs:
   packaged:
     name: Packaged app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +59,16 @@ jobs:
       - name: Node tests for startup, privacy and hardening
         if: runner.os != 'Linux'
         shell: bash
-        run: node --test tests/test_issue5[4-9]_*.mjs tests/test_issue6[0-9]_*.mjs tests/test_issue7[0-9]_*.mjs
+        run: node --test tests/test_issue5[4-9]_*.mjs tests/test_issue6[0-9]_*.mjs tests/test_issue7[0-9]_*.mjs tests/test_issue8[0-9]_*.mjs
+      # Every theme and finish, measured on the app's own screens
+      - name: Words can be read in every theme (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 25
+        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" npm run test:looks
+      - name: Words can be read in every theme
+        if: runner.os != 'Linux'
+        timeout-minutes: 25
+        run: npm run test:looks
       - name: Build the unpacked app
         run: npx electron-builder --dir --publish never
       - name: Fuses

@@ -1456,11 +1456,11 @@ function updateShieldsPopoverDisplay() {
   const isPaused = activeTab.shieldsPaused || !shieldsGlobalActive;
   popoverToggleSite.checked = !isPaused;
   document.getElementById('site-protection-state').textContent = !isPaused ? 'Active protection enabled' : 'Shields paused for this site';
-  document.getElementById('site-protection-state').style.color = !isPaused ? '#22c55e' : '#ef4444';
+  document.getElementById('site-protection-state').style.color = !isPaused ? 'var(--accent-green)' : 'var(--accent-red)';
 
   if (isPaused) {
     shieldStatus.textContent = shieldsGlobalActive ? 'PAUSED' : 'OFF';
-    shieldStatus.style.color = '#ef4444';
+    shieldStatus.style.color = 'var(--accent-red)';
     shieldsWidget.classList.add('shields-paused');
     popoverProtectionsList.classList.add('protections-disabled');
     blockedCountEl.textContent = '0';
@@ -1468,7 +1468,7 @@ function updateShieldsPopoverDisplay() {
     blockedCountEl.classList.remove('has-blocked');
   } else {
     shieldStatus.textContent = 'ON';
-    shieldStatus.style.color = '#22c55e';
+    shieldStatus.style.color = 'var(--accent-green)';
     shieldsWidget.classList.remove('shields-paused');
     popoverProtectionsList.classList.remove('protections-disabled');
     const count = activeTab.blockedCount || 0;
@@ -1578,22 +1578,52 @@ sendPrivacyOptions();
 // ==========================================================================
 // Themes & Aspects Management
 // ==========================================================================
-function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
-  const activeTheme = theme || localStorage.getItem('recon_theme') || 'cyber';
-  const activeAspect = aspect || localStorage.getItem('recon_aspect') || 'solid';
+// The shared theme list, from the main process (shared/theme/themes.json)
+const themeList = window.reconThemes;
 
-  document.body.className = `theme-${activeTheme} aspect-${activeAspect}`;
+/** The theme and finish to show: those asked for, else the saved ones. */
+function currentLook(theme = null, aspect = null) {
+  const entry = themeChoice.findTheme(themeList,
+    theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME);
+  const finish = themeChoice.validAspect(aspect || localStorage.getItem('recon_aspect'));
+  return { entry, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
+}
+
+/** The picker: every theme in the list, one heading for each of its groups. */
+function fillThemePicker() {
+  selectTheme.replaceChildren(...themeList.groups.map(group => {
+    const heading = document.createElement('optgroup');
+    heading.label = group.label;
+    heading.append(...themeList.themes.filter(t => t.group === group.id).map(t =>
+      new Option(t.id === themeChoice.DEFAULT_THEME ? `${t.label} (default)` : t.label, t.id)));
+    return heading;
+  }));
+}
+
+function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
+  const look = currentLook(theme, aspect);
+
+  const page = document.documentElement;
+  Object.assign(page.dataset, { theme: look.entry.id, tone: look.entry.tone, surface: look.surface });
+  document.body.className = `aspect-${look.surface}`;
+  // A light page can have a dark top bar, so the address bar goes by the bar's own colours
+  page.dataset.barTone = getComputedStyle(document.getElementById('recon-navbar')).colorScheme;
+
   if (persist) {
-    localStorage.setItem('recon_theme', activeTheme);
-    localStorage.setItem('recon_aspect', activeAspect);
+    localStorage.setItem('recon_theme', look.entry.id);
+    localStorage.setItem('recon_aspect', look.aspect);
   }
 
-  if (selectTheme) selectTheme.value = activeTheme;
-  if (selectAspect) selectAspect.value = activeAspect;
+  if (selectTheme) selectTheme.value = look.entry.id;
+  if (selectAspect) {
+    selectAspect.value = look.surface;
+    selectAspect.disabled = look.entry.flat;
+    document.getElementById('aspect-note').hidden = !look.entry.flat;
+  }
 
   // Broadcast to all active webviews
   tabs.forEach(tab => {
-    syncThemeToWebview(tab, activeTheme, activeAspect);
+    syncThemeToWebview(tab, look.entry.id, look.aspect);
   });
 }
 
@@ -1616,8 +1646,7 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   // Settings go to the browser's own pages only, never to websites
   if (!webviewEl || !internalPageName(webviewAddress(webviewEl), window.location.href)) return;
 
-  const activeTheme = theme || localStorage.getItem('recon_theme') || 'cyber';
-  const activeAspect = aspect || localStorage.getItem('recon_aspect') || 'solid';
+  const look = currentLook(theme, aspect);
   const engine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
   const showApps = localStorage.getItem('recon_show_startpage_apps') !== 'false';
   
@@ -1628,7 +1657,7 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   try {
     webviewEl.executeJavaScript(`
       if (typeof window.applyReconTheme === 'function') {
-        window.applyReconTheme('${activeTheme}', '${activeAspect}');
+        window.applyReconTheme(${JSON.stringify(look.entry.id)}, ${JSON.stringify(look.surface)}, ${JSON.stringify(look.entry.tone)});
       }
       if (typeof window.applyReconEngine === 'function') {
         window.applyReconEngine('${engine}');
@@ -1646,12 +1675,14 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   } catch (err) {}
 }
 
+fillThemePicker();
+
 selectTheme.addEventListener('change', (e) => {
-  applyThemeAndAspect(e.target.value, localStorage.getItem('recon_aspect') || 'solid');
+  applyThemeAndAspect(e.target.value, null);
 });
 
 selectAspect.addEventListener('change', (e) => {
-  applyThemeAndAspect(localStorage.getItem('recon_theme') || 'cyber', e.target.value);
+  applyThemeAndAspect(null, e.target.value);
 });
 
 // ==========================================================================
@@ -2382,7 +2413,7 @@ async function refreshAppLinkStatus() {
     });
   } catch (err) {
     console.error('App Link status error:', err);
-    appLinkStatusList.innerHTML = `<div style="font-size: 11px; color: #ef4444;">Error scanning App Link presence.</div>`;
+    appLinkStatusList.innerHTML = `<div style="font-size: 11px; color: var(--accent-red);">Error scanning App Link presence.</div>`;
   }
 }
 
@@ -3353,7 +3384,7 @@ async function loadAndRenderHistory(query = '') {
     });
   } catch (err) {
     console.error('[Recon History] Failed to load history:', err);
-    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: #ef4444; padding: 20px;">Failed to load history</div>`;
+    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load history</div>`;
   }
 }
 
@@ -3610,7 +3641,7 @@ async function loadAndRenderVault(query = '') {
 
   } catch (err) {
     console.error('[Recon Vault] Failed to load vault:', err);
-    vaultLoginsContainer.innerHTML = `<div style="text-align: center; color: #ef4444; padding: 20px;">Failed to load vault</div>`;
+    vaultLoginsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load vault</div>`;
   }
 }
 
@@ -4030,7 +4061,7 @@ async function executeFolderSyncNow() {
       bookmarkFoldersSynced: loadSyncedFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
-        theme: localStorage.getItem('recon_theme'),
+        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
         engine: localStorage.getItem('recon_default_engine')
       }
@@ -4064,10 +4095,8 @@ function applySyncedData(data = {}, mode = 'restore') {
   }, { mode });
   saveFolderState(result.state);
   const settings = data.settings || {};
-  if (settings.theme || settings.aspect) {
-    applyThemeAndAspect(settings.theme || localStorage.getItem('recon_theme') || 'cyber',
-      settings.aspect || localStorage.getItem('recon_aspect') || 'solid');
-  }
+  const theme = themeChoice.fromSettings(themeList, settings);
+  if (theme || settings.aspect) applyThemeAndAspect(theme, settings.aspect);
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
   return { added: result.added, folderChanges: result.applied };
@@ -4187,7 +4216,7 @@ async function createSystemBackup() {
       bookmarkFolderChanges: loadFolderChanges(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
-        theme: localStorage.getItem('recon_theme'),
+        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
         engine: localStorage.getItem('recon_default_engine')
       }
@@ -4900,8 +4929,8 @@ function renderMarkdownPreview(md) {
   }
 
   let html = escapeHtml(md);
-  html = html.replace(/^### (.*$)/gim, '<h4 style="margin: 8px 0 4px; color: var(--accent-purple); font-size: 13px;">$1</h4>');
-  html = html.replace(/^## (.*$)/gim, '<h3 style="margin: 10px 0 4px; color: var(--accent-purple); font-size: 14px;">$1</h3>');
+  html = html.replace(/^### (.*$)/gim, '<h4 style="margin: 8px 0 4px; color: var(--accent-ink); font-size: 13px;">$1</h4>');
+  html = html.replace(/^## (.*$)/gim, '<h3 style="margin: 10px 0 4px; color: var(--accent-ink); font-size: 14px;">$1</h3>');
   html = html.replace(/^# (.*$)/gim, '<h2 style="margin: 12px 0 6px; color: var(--text-main); font-size: 16px;">$1</h2>');
   html = html.replace(/^\> (.*$)/gim, '<blockquote style="border-left: 3px solid var(--accent-purple); padding-left: 8px; margin: 4px 0; color: var(--text-muted); font-style: italic;">$1</blockquote>');
   html = html.replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>');
@@ -5153,7 +5182,7 @@ function renderDetectedAudioStreams(streams, from = { contentsId: null, canPrevi
       <div class="audio-stream-card">
         <div class="audio-stream-meta">
           <strong style="color: var(--text-main);">${escapeHtml(s.title || 'Audio Stream')}</strong>
-          <span style="text-transform: uppercase; font-size: 10px; color: var(--accent-purple);">${escapeHtml(s.mimeType || 'audio')}</span>
+          <span style="text-transform: uppercase; font-size: 10px; color: var(--accent-ink);">${escapeHtml(s.mimeType || 'audio')}</span>
         </div>
         <div class="audio-stream-url" title="${escapeHtml(s.url)}">${escapeHtml(s.url)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
@@ -5386,8 +5415,8 @@ function updateOmnibarContainerBadge(container) {
 
   if (container.isEphemeral || container.id === 'ephemeral') {
     badgeEl.classList.add('badge-ephemeral');
-    badgeEl.style.borderColor = '#ef4444';
-    badgeEl.style.color = '#f87171';
+    badgeEl.style.borderColor = 'var(--accent-red)';
+    badgeEl.style.color = 'var(--accent-red)';
     badgeEl.title = 'Ephemeral Tab (Volatile RAM only · Burn on Close)';
   } else {
     badgeEl.classList.remove('badge-ephemeral');
@@ -5488,7 +5517,7 @@ async function loadAndRenderContainersSettings() {
       : `<span style="font-size: 11px; color: var(--text-muted);">Direct Connection</span>`;
 
     const deleteBtn = !c.isDefault
-      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
+      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: var(--accent-red); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
       : '';
 
     row.innerHTML = `
@@ -5497,7 +5526,7 @@ async function loadAndRenderContainersSettings() {
         <span style="font-size: 16px;">${c.icon}</span>
         <div>
           <strong style="font-size: 12.5px; color: var(--text-main);">${c.name}</strong>
-          ${c.isDefault ? '<span style="font-size: 10px; background: rgba(124, 58, 237, 0.2); color: var(--accent-purple); padding: 1px 5px; border-radius: 3px; margin-left: 6px;">Default</span>' : ''}
+          ${c.isDefault ? '<span style="font-size: 10px; background: rgba(124, 58, 237, 0.2); color: var(--accent-ink); padding: 1px 5px; border-radius: 3px; margin-left: 6px;">Default</span>' : ''}
           <div style="margin-top: 2px;">${proxyBadge}</div>
         </div>
       </div>
@@ -5656,9 +5685,9 @@ ipcRenderer.invoke('containers:get-all').then(res => {
 // ==========================================================================
 // Initialization
 // ==========================================================================
-const savedTheme = localStorage.getItem('recon_theme') || 'cyber';
-const savedAspect = localStorage.getItem('recon_aspect') || 'solid';
-applyThemeAndAspect(savedTheme, savedAspect);
+// A theme saved by an earlier version may go by another name now
+themeChoice.migrate(localStorage, themeList);
+applyThemeAndAspect(null, null);
 
 const savedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
 setEngine(savedEngine);
@@ -5751,7 +5780,7 @@ createTab(getStartPageURL());
       if (result.connected) {
         aiStatusPill.textContent = `🟢 Ollama Connected — ${result.models.length} model${result.models.length === 1 ? '' : 's'} available`;
         aiStatusPill.style.background = 'rgba(34,197,94,0.15)';
-        aiStatusPill.style.color = '#4ade80';
+        aiStatusPill.style.color = 'var(--accent-green)';
         aiStatusPill.style.borderColor = 'rgba(34,197,94,0.3)';
 
         // Populate model selects
@@ -5770,7 +5799,7 @@ createTab(getStartPageURL());
         const settingsStatus = document.getElementById('ai-settings-status');
         if (settingsStatus) {
           settingsStatus.textContent = `🟢 Connected — ${result.models.length} model(s)`;
-          settingsStatus.style.color = '#4ade80';
+          settingsStatus.style.color = 'var(--accent-green)';
         }
         const settingsModelList = document.getElementById('ai-settings-model-list');
         if (settingsModelList) {
@@ -5781,13 +5810,13 @@ createTab(getStartPageURL());
       } else {
         aiStatusPill.textContent = '🔴 Ollama Offline';
         aiStatusPill.style.background = 'rgba(239,68,68,0.15)';
-        aiStatusPill.style.color = '#f87171';
+        aiStatusPill.style.color = 'var(--accent-red)';
         aiStatusPill.style.borderColor = 'rgba(239,68,68,0.3)';
 
         const settingsStatus = document.getElementById('ai-settings-status');
         if (settingsStatus) {
           settingsStatus.textContent = `🔴 Offline — ${result.error || 'Cannot reach Ollama'}`;
-          settingsStatus.style.color = '#f87171';
+          settingsStatus.style.color = 'var(--accent-red)';
         }
       }
     } catch (err) {
@@ -5832,7 +5861,7 @@ createTab(getStartPageURL());
     const result = document.getElementById(outputId.replace('-output', '-result'));
     if (output && result) {
       result.textContent = `⚠️ Error: ${msg}`;
-      result.style.color = '#f87171';
+      result.style.color = 'var(--accent-red)';
       output.style.display = 'block';
     }
   }
@@ -6002,7 +6031,7 @@ async function loadGatewaySettings() {
       const res = await ipcRenderer.invoke('ipfs:check-local', { port: 5001 });
       if (res && res.online) {
         statusEl.textContent = `🟢 Online (v${res.version || '0.x'})`;
-        statusEl.style.color = '#34d399';
+        statusEl.style.color = 'var(--accent-green)';
       } else {
         statusEl.textContent = '⚪ Inactive (Falling back to Web Gateways)';
         statusEl.style.color = 'var(--text-muted)';
@@ -6216,12 +6245,12 @@ async function loadWorkspacesSettings() {
             <span style="font-size: 16px;">${escapeHtml(ws.icon || '📁')}</span>
             <div>
               <strong style="font-size: 13px; color: var(--text-main);">${escapeHtml(ws.name)}</strong>
-              ${isDefault ? '<span style="font-size: 10px; color: var(--accent-purple); margin-left: 6px; font-weight: 700;">DEFAULT</span>' : ''}
+              ${isDefault ? '<span style="font-size: 10px; color: var(--accent-ink); margin-left: 6px; font-weight: 700;">DEFAULT</span>' : ''}
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${count} open ${count === 1 ? 'tab' : 'tabs'}</div>
             </div>
           </div>
           <div style="display: flex; gap: 6px;">
-            ${!isDefault ? `<button class="btn-subtle btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: #f87171; padding: 3px 8px;">Delete</button>` : ''}
+            ${!isDefault ? `<button class="btn-subtle btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
           </div>
         </div>
       `;
@@ -6248,7 +6277,7 @@ async function loadWorkspacesSettings() {
       });
     });
   } catch (err) {
-    container.innerHTML = `<div style="color: #f87171; font-size: 12px;">Error: ${escapeHtml(err.message)}</div>`;
+    container.innerHTML = `<div style="color: var(--accent-red); font-size: 12px;">Error: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -6311,7 +6340,7 @@ async function runSpotlightSearch(query) {
     spotlightSelectedIndex = 0;
     renderSpotlightResults();
   } catch (err) {
-    container.innerHTML = `<div style="padding: 16px; color: #f87171; font-size: 12.5px;">Search error: ${escapeHtml(err.message)}</div>`;
+    container.innerHTML = `<div style="padding: 16px; color: var(--accent-red); font-size: 12.5px;">Search error: ${escapeHtml(err.message)}</div>`;
   }
 }
 

@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.10.9](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.10.9).
+The latest release is [v1.10.10](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.10.10).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic and Glass finishes
@@ -20,6 +20,7 @@ The latest release is [v1.10.9](https://github.com/neogentrics/ReconBrowser/rele
 - Container proxies after a restart, folder sync and backup, filter lists, Electron 45, a DNS provider choice, and menus and first-run fixes (1.10.7)
 - Right-click menus on tabs and bookmarks, empty bookmark folders, a stricter release build, browser registration in the Windows installer, and privacy fixes for private tabs and proxied containers (1.10.8)
 - A look-alike address warning, blocking of known scam and malware sites with Quad9 as the main DNS provider, renaming and deleting bookmark folders, stricter loading of the app's own pages, fixes for container proxies blocked on first use and for a Shields pause carrying over to the next page, and a new app icon (1.10.9)
+- The shared Recon Towers themes, 26 in all, readability fixes in every theme, and Reader View keeping to a container's proxy (1.10.10)
 
 ## In progress
 
@@ -32,7 +33,6 @@ The latest release is [v1.10.9](https://github.com/neogentrics/ReconBrowser/rele
 - Edge-style workspaces and Chrome-style tab groups
 - One settings store shared by every window
 - Opening images, PDF, audio, video, JSON and CSV files in a tab
-- The shared Recon Towers themes, taken in from one place so every app matches
 - App Link parity with the other apps: an apps panel, app status, and handling the files an app sends back
 - An optional local AI helper (Ollama) that connects only when you ask, and optional Claude and Gemini AI sign-in
 - Audio Grabber fixes: detect, preview and save audio from a page

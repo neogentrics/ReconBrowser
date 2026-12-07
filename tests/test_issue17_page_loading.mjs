@@ -41,7 +41,10 @@ describe('Issue #17: interrupted loads', () => {
 
   it('is the only way the window loads pages', () => {
     assert.doesNotMatch(renderer, /\.loadURL\(/);
-    assert.ok((renderer.match(/\bnavigate\(/g) || []).length >= 8);
+    // The two bookmark click handlers share openBookmark(), which uses it too
+    assert.ok((renderer.match(/\bnavigate\(/g) || []).length >= 7);
+    assert.match(renderer, /async function openBookmark\(url\) \{[\s\S]{0,200}navigate\(activeTab\.webviewEl, target\)/);
+    assert.doesNotMatch(read('right-click.js'), /\.loadURL\(/);
     const html = read('index.html');
     assert.ok(html.indexOf('src="page-loading.js"') < html.indexOf('src="renderer.js"'));
   });

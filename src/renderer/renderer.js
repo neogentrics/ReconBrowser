@@ -1,6 +1,7 @@
 // The window has no Node access; src/preload/ui.js provides this bridge
 const ipcRenderer = window.recon;
 const { internalPageName, isAllowedTabMessage, isZapMessage, hasScheme } = window.tabMessages;
+const { isAppAddress, upToDate, siteOf } = window.appAddresses;
 
 // The browser's own pages sit next to this one
 const pageURL = (name) => new URL(name, window.location.href).href;
@@ -8,6 +9,8 @@ const pageURL = (name) => new URL(name, window.location.href).href;
 const browserContainer = document.getElementById('browser-container');
 const { navigate, describeLoadFailure } = window.pageLoading;
 const loadErrorPanel = document.getElementById('load-error');
+const siteWarningPanel = document.getElementById('site-warning');
+const { warningText, wayBack } = window.siteWarning;
 const tabsContainer = document.getElementById('tabs-container');
 const btnNewTab = document.getElementById('btn-new-tab');
 const omnibar = document.getElementById('omnibar');
@@ -206,6 +209,46 @@ function reorderTabsFromDom() {
   newTabsMap.forEach((val, key) => tabs.set(key, val));
 }
 
+// ---- pinned, muted and closed tabs (used by the tab's right-click menu) ----
+
+// Tabs closed in this window that can be reopened. Held in memory only.
+let closedTabs = [];
+
+/** Keeps pinned tabs at the left of the strip. */
+function keepPinnedTabsFirst() {
+  const shown = [...tabsContainer.querySelectorAll('.tab')];
+  const wanted = tabOrder.pinnedFirst(shown, el => el.classList.contains('tab-pinned'));
+  if (wanted.some((el, i) => el !== shown[i])) wanted.forEach(el => tabsContainer.appendChild(el));
+  reorderTabsFromDom();
+}
+
+function placeTabAfter(id, otherId) {
+  tabs.get(otherId).tabEl.after(tabs.get(id).tabEl);
+  keepPinnedTabsFirst();
+}
+
+function setTabPinned(tab, pinned) {
+  tab.pinned = pinned;
+  tab.tabEl.classList.toggle('tab-pinned', pinned);
+  keepPinnedTabsFirst();
+}
+
+/** Silences a tab's page. A tab that is asleep or still loading is muted when its page is ready. */
+function setTabMuted(tab, muted) {
+  tab.muted = muted;
+  tab.tabEl.classList.toggle('tab-muted', muted);
+  try {
+    tab.webviewEl?.setAudioMuted(muted);
+  } catch {}
+}
+
+/** The address a tab is at, whether it is showing, asleep or failed to load. */
+function currentTabAddress(tab) {
+  if (tab.loadError) return tab.loadError.url;
+  if (tab.isSleeping) return tab.savedUrl || tab.url;
+  return (tab.webviewEl && webviewAddress(tab.webviewEl)) || tab.url;
+}
+
 // Container and Persona State (v1.7.0)
 const DEFAULT_CONTAINERS_CLIENT = [
   { id: 'default', name: 'Default', icon: '🌐', color: '#7c3aed', proxy: '', isDefault: true },
@@ -219,7 +262,7 @@ let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = initialUrl || getStartPageURL();
+  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -255,6 +298,10 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
   if (isEphemeral) tabEl.classList.add('tab-ephemeral');
   tabEl.setAttribute('data-tab-id', id);
   tabEl.setAttribute('draggable', 'true');
+  tabEl.setAttribute('role', 'tab');
+  tabEl.tabIndex = -1;
+  // A pinned tab shows only its icon, so its name is in the tooltip
+  tabEl.addEventListener('mouseenter', () => { tabEl.title = tabs.get(id)?.title || ''; });
   tabEl.style.setProperty('--tab-container-color', containerObj.color);
 
   const containerBadgeHtml = `<div class="tab-container-strip" style="background-color: ${containerObj.color};"></div>`;
@@ -264,6 +311,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     ${containerBadgeHtml}
     <span class="tab-favicon">${iconDisplay}</span>
     <span class="tab-title">${title}</span>
+    <span class="tab-muted-mark" title="Muted" aria-label="Muted">🔇</span>
     <span class="tab-close" title="Close Tab (Ctrl+W)">×</span>
   `;
 
@@ -311,7 +359,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     } else {
       tabsContainer.insertBefore(draggedTabEl, tabEl.nextSibling);
     }
-    reorderTabsFromDom();
+    keepPinnedTabsFirst();
   });
 
   tabEl.addEventListener('click', (e) => {
@@ -357,6 +405,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     tabEl.style.display = 'none';
   }
 
+  siteWarning.headingTo(tabData, url); // its first page, which may report starting late
   wireWebviewEvents(tabData, webviewEl);
   browserContainer.appendChild(webviewEl);
   tabs.set(id, tabData);
@@ -395,35 +444,63 @@ function wireWebviewEvents(tabData, webviewEl) {
     }
   });
 
+  // Muting is a setting of the page, so a woken tab needs it again
+  webviewEl.addEventListener('dom-ready', () => {
+    if (tabData.muted) webviewEl.setAudioMuted(true);
+  });
+
   // Clicks inside a page do not reach this window, but the tab takes the focus
   webviewEl.addEventListener('focus', () => toolbarMenus.closeAll());
 
   // A failed page is blank, so say what happened. A new load clears the message.
   webviewEl.addEventListener('did-start-navigation', (e) => {
-    if (e.isMainFrame && !e.isInPlace) setLoadError(tabData, null);
+    if (!e.isMainFrame || e.isInPlace) return;
+    siteWarning.headingTo(tabData, e.url);
+    setLoadError(tabData, null);
+  });
+  webviewEl.addEventListener('did-redirect-navigation', (e) => {
+    if (e.isMainFrame) siteWarning.redirectedTo(tabData, e.url);
   });
   webviewEl.addEventListener('did-fail-load', (e) => {
     const failure = describeLoadFailure(e);
     if (!failure) return;
-    setLoadError(tabData, failure);
+    // The warning's own page, or one that was already on its way when it went up
+    const kept = siteWarning.staysUp(tabData, failure.url);
+    // A stopped page has its own warning, and anything older no longer matters
+    if (kept && tabData.warning.kind === 'blocked') return;
+    // A question about a typed address stays, with the failure under it
+    setLoadError(tabData, failure, { keepWarning: kept });
     explainDnsFailure(tabData, failure, e.errorCode);
   });
 
   // Attach webview lifecycle events
+  // Known here before the page is ready, so a stopped first page can be matched to its tab
+  webviewEl.addEventListener('did-attach', () => {
+    try {
+      tabData.contentsId = webviewEl.getWebContentsId();
+    } catch {}
+  });
+
   webviewEl.addEventListener('did-navigate', (e) => {
     tabData.zapperArmed = false;
+    tabData.committedAt = Date.now();
+    if (!siteWarning.staysUp(tabData, e.url)) setWarning(tabData, null);
     onTabNavigated(id, e.url);
+    showWarningName(tabData);
   });
   webviewEl.addEventListener('did-navigate-in-page', (e) => {
     onTabNavigated(id, e.url);
+    showWarningName(tabData);
   });
   webviewEl.addEventListener('page-title-updated', (e) => {
-    onTabTitleUpdated(id, e.title);
+    // A page under a stopped one does not name the tab
+    if (tabData.warning?.kind !== 'blocked') onTabTitleUpdated(id, e.title);
   });
   webviewEl.addEventListener('did-start-loading', () => {
     if (id === activeTabId) btnReload.textContent = '✕';
   });
   webviewEl.addEventListener('did-stop-loading', () => {
+    siteWarning.doneLoading(tabData);
     if (id === activeTabId) btnReload.textContent = '↻';
     updateNavButtons();
     syncThemeToWebview(webviewEl);
@@ -441,7 +518,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         popoverToggleSite.checked = true;
         let domain = 'startpage';
         if (tabData.url && !tabData.url.includes('startpage.html')) {
-          try { domain = new URL(tabData.url).hostname; } catch {}
+          domain = siteOf(tabData.url);
         }
         ipcRenderer.send('set-site-shields', { host: domain, enabled: true });
         updateShieldsPopoverDisplay();
@@ -470,8 +547,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
       const selector = msg.replace('RECON_ZAP:', '').trim();
-      let domain = '';
-      try { domain = new URL(tabData.url).hostname; } catch {}
+      const domain = siteOf(tabData.url);
       if (domain && selector) {
         ipcRenderer.invoke('zapper:add-rule', { domain, selector }).then(() => {
           showToast(`⚡ Zapped element: ${selector} on ${domain}`);
@@ -480,6 +556,8 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
+      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -514,7 +592,7 @@ function wireWebviewEvents(tabData, webviewEl) {
       ipcRenderer.invoke('history:set-clear-on-quit', val);
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
-      ipcRenderer.invoke('gemini:fetch', { url: gUrl }).then(res => {
+      ipcRenderer.invoke('gemini:fetch', { url: gUrl, contentsId: webviewEl.getWebContentsId() }).then(res => {
         replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse(${JSON.stringify(res)});`);
       }).catch(err => {
         replyToPage(webviewEl, 'gemini-viewer.html', `if (typeof window.__renderGeminiResponse === 'function') window.__renderGeminiResponse({ error: ${JSON.stringify(err.message)}, status: 50, url: ${JSON.stringify(gUrl)} });`);
@@ -525,7 +603,7 @@ function wireWebviewEvents(tabData, webviewEl) {
         if (targetUrl.startsWith('gemini://')) {
           navigate(webviewEl, getGeminiViewerURL(targetUrl));
         } else if (hasScheme(targetUrl, ['http:', 'https:'])) {
-          createTab(targetUrl, true);
+          openLinkLike(tabData, targetUrl);
         }
       }
     }
@@ -547,7 +625,8 @@ function replyToPage(webviewEl, page, code) {
   webviewEl.executeJavaScript(code).catch(() => {});
 }
 
-function setLoadError(tab, failure) {
+function setLoadError(tab, failure, { keepWarning = false } = {}) {
+  if (failure && !keepWarning) setWarning(tab, null);
   if (!failure && !tab.loadError) return;
   tab.loadError = failure;
   // The tab is named after what it tried to open, not the page before it
@@ -558,7 +637,7 @@ function setLoadError(tab, failure) {
   }
   if (tab.id !== activeTabId) return;
   showLoadError(tab);
-  if (failure) updateOmnibar(failure.url);
+  if (failure) updateOmnibar(tab.warning?.url || failure.url);
 }
 
 // Offline, proxy, certificate and file errors are not about looking an address up
@@ -588,6 +667,136 @@ document.getElementById('load-error-retry').addEventListener('click', () => {
   if (tab?.webviewEl && tab.loadError) navigate(tab.webviewEl, tab.loadError.url);
 });
 
+// ==========================================================================
+// Warnings over a tab: a look-alike address typed, or a known bad site
+// ==========================================================================
+// Typed addresses the user chose to go to anyway, in this window, until it closes
+const acceptedTyped = new Set();
+
+function setWarning(tab, warning) {
+  if (!warning && !tab.warning) return;
+  tab.warning = warning && siteWarning.noteWhatIsLoading(tab, warning);
+  if (warning?.kind === 'blocked') {
+    // A stopped page is not a failed one. A question about a typed address leaves
+    // any failure underneath, to come back to.
+    setLoadError(tab, null);
+    onTabTitleUpdated(tab.id, warning.host);
+  }
+  if (tab.id !== activeTabId) return;
+  showWarning(tab);
+  if (warning) updateOmnibar(warning.url);
+}
+
+/** While a warning is up, the address bar and a stopped tab's name are the warning's. */
+function showWarningName(tab) {
+  const warning = tab.warning;
+  if (!warning) return;
+  if (warning.kind === 'blocked') onTabTitleUpdated(tab.id, warning.host);
+  if (tab.id === activeTabId) updateOmnibar(warning.url);
+}
+
+function showWarning(tab) {
+  const warning = tab.warning;
+  siteWarningPanel.hidden = !warning;
+  if (!warning) return;
+  const text = warningText(warning);
+  siteWarningPanel.dataset.kind = warning.kind;
+  document.getElementById('site-warning-title').textContent = text.title;
+  document.getElementById('site-warning-message').textContent = text.message;
+  document.getElementById('site-warning-url').textContent = text.address;
+  document.getElementById('site-warning-note').textContent = text.note;
+  const buttons = text.buttons.map(({ id, label, primary }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = primary ? 'btn-primary' : 'btn-subtle';
+    button.dataset.choice = id;
+    button.textContent = label;
+    button.addEventListener('click', () => chooseOnWarning(tab, warning, id));
+    return button;
+  });
+  document.getElementById('site-warning-buttons').replaceChildren(...buttons);
+  // The safe choice has the keyboard, not the page underneath
+  buttons[0].focus();
+}
+
+/** Whether a typed address was held back to ask about it first. */
+async function warnBeforeTyped(tab, input, targetUrl) {
+  // Enter on the address of the page already showing is not typing a new one
+  if (input === webviewAddress(tab.webviewEl)) return false;
+  const found = await ipcRenderer.invoke('protection:check-typed', targetUrl);
+  if (!found || acceptedTyped.has(found.typed) || !tabs.has(tab.id)) return false;
+  setWarning(tab, { kind: 'lookalike', url: targetUrl, query: input, ...found });
+  return true;
+}
+
+const isOwnPage = (address) => Boolean(internalPageName(address, window.location.href));
+
+/** Back to the page the tab was on, with no warning. */
+function leaveWarning(tab) {
+  const warning = tab.warning;
+  if (!warning || !tab.webviewEl) return;
+  const shown = webviewAddress(tab.webviewEl);
+  const way = wayBack(warning, shown, isOwnPage(shown));
+  setWarning(tab, null);
+  if (way === 'back' && tab.webviewEl.canGoBack()) {
+    tab.webviewEl.goBack();
+    return;
+  }
+  // Nothing under the warning to return to, as in a new tab
+  if (way === 'back' || !shown || shown === 'about:blank') {
+    navigate(tab.webviewEl, getStartPageURL());
+    return;
+  }
+  if (tab.loadError) {
+    if (tab.id === activeTabId) updateOmnibar(tab.loadError.url);
+    return;
+  }
+  tab.url = shown;
+  let title = '';
+  try {
+    title = tab.webviewEl.getTitle();
+  } catch {}
+  if (title) onTabTitleUpdated(tab.id, title);
+  if (tab.id === activeTabId) {
+    updateOmnibar(tab.url);
+    updateNavButtons();
+    updateShieldsPopoverDisplay();
+  }
+}
+
+async function chooseOnWarning(tab, warning, choice) {
+  if (tab.warning !== warning || !tab.webviewEl) return;
+  if (choice === 'back') return leaveWarning(tab);
+  let target = warning.url;
+  if (warning.kind === 'lookalike') {
+    if (choice === 'go') target = warning.address;
+    else if (choice === 'search') target = searchAddress(warning.query);
+    else acceptedTyped.add(warning.typed);
+  } else {
+    await ipcRenderer.invoke('protection:allow', warning.listed);
+  }
+  setWarning(tab, null);
+  navigate(tab.webviewEl, target);
+}
+
+siteWarningPanel.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const tab = tabs.get(activeTabId);
+  if (tab) leaveWarning(tab);
+});
+
+// A page was stopped as a known scam or malware site
+ipcRenderer.on('bad-site-blocked', (_event, { contentsId, popup, url, host, listed }) => {
+  if (popup) {
+    showToast(`Blocked a pop-up to a known scam or malware site: ${host}`, 6000);
+    return;
+  }
+  const tab = tabByWebContentsId(contentsId) || [...tabs.values()].find(t => t.contentsId === contentsId);
+  if (!tab) return;
+  const pageAge = tab.committedAt ? Date.now() - tab.committedAt : null;
+  setWarning(tab, { kind: 'blocked', url, host, listed, pageAge });
+});
+
 function sleepTab(id) {
   if (id === activeTabId) return;
   const tab = tabs.get(id);
@@ -608,6 +817,7 @@ function sleepTab(id) {
 
   tab.isSleeping = true;
   tab.loadError = null; // waking loads the page again
+  tab.warning = null;
   tab.tabEl.classList.add('tab-sleeping');
 
   const titleEl = tab.tabEl.querySelector('.tab-title');
@@ -649,8 +859,10 @@ function wakeTab(id) {
   }
   webviewEl.setAttribute('allowpopups', '');
   webviewEl.style.display = (id === activeTabId) ? 'flex' : 'none';
-  webviewEl.setAttribute('src', tab.savedUrl || tab.url || getStartPageURL());
+  const wakeUrl = tab.savedUrl || tab.url || getStartPageURL();
+  webviewEl.setAttribute('src', wakeUrl);
 
+  siteWarning.headingTo(tab, wakeUrl);
   wireWebviewEvents(tab, webviewEl);
   browserContainer.appendChild(webviewEl);
   tab.webviewEl = webviewEl;
@@ -703,9 +915,15 @@ function switchTab(id) {
     }
   });
 
+  tabs.forEach((tab, tabId) => {
+    tab.tabEl.tabIndex = tabId === id ? 0 : -1;
+    tab.tabEl.setAttribute('aria-selected', String(tabId === id));
+  });
+
   const activeTab = tabs.get(id);
-  updateOmnibar(activeTab.loadError ? activeTab.loadError.url : activeTab.url);
+  updateOmnibar(activeTab.warning?.url || activeTab.loadError?.url || activeTab.url);
   showLoadError(activeTab);
+  showWarning(activeTab);
   updateNavButtons();
   updateShieldsPopoverDisplay();
   updateOmnibarContainerBadge(activeTab.containerObj);
@@ -725,9 +943,22 @@ function switchTab(id) {
   }
 }
 
-function closeTab(id) {
+/** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. */
+function closeTab(id, { remember = true } = {}) {
   if (!tabs.has(id)) return;
   const tab = tabs.get(id);
+
+  if (remember) {
+    closedTabs = tabOrder.rememberClosed(closedTabs, {
+      url: currentTabAddress(tab),
+      containerId: tab.containerId,
+      isEphemeral: tab.isEphemeral,
+      pinned: Boolean(tab.pinned),
+      muted: Boolean(tab.muted),
+      workspaceId: tab.workspaceId || 'default',
+      position: [...tabsContainer.querySelectorAll('.tab')].indexOf(tab.tabEl)
+    });
+  }
 
   if (tab.isEphemeral && tab.partitionKey) {
     ipcRenderer.invoke('containers:wipe-ephemeral', tab.partitionKey).catch(err => {
@@ -769,7 +1000,7 @@ function onTabNavigated(id, newUrl) {
     onTabTitleUpdated(id, 'Recon Start');
   } else {
     try {
-      const host = new URL(newUrl).hostname;
+      const host = isAppAddress(newUrl) ? '' : new URL(newUrl).hostname;
       onTabTitleUpdated(id, host);
     } catch {
       onTabTitleUpdated(id, newUrl);
@@ -833,6 +1064,15 @@ function updateNavButtons() {
 // ==========================================================================
 // Omnibar & Search Routing
 // ==========================================================================
+/** The chosen search engine's results page for some words. */
+function searchAddress(text) {
+  const engine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+  const words = encodeURIComponent(text);
+  if (engine === 'google') return `https://www.google.com/search?q=${words}`;
+  if (engine === 'bing') return `https://www.bing.com/search?q=${words}`;
+  return `https://duckduckgo.com/?q=${words}`;
+}
+
 function getEngineDisplayName(engine) {
   if (engine === 'google') return 'Google';
   if (engine === 'bing') return 'Bing';
@@ -858,7 +1098,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (!input) return;
 
     let targetUrl = '';
-    const selectedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
+    let isAddress = false; // a website's address, as opposed to a search or a page of ours
 
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
@@ -880,22 +1120,20 @@ omnibar.addEventListener('keydown', async (e) => {
       targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input.substring(3).trim())}`;
     } else if (input.startsWith('http://') || input.startsWith('https://') || input.startsWith('file://')) {
       targetUrl = input;
+      isAddress = true;
     } else if (input.includes('.') && !input.includes(' ')) {
       targetUrl = 'https://' + input;
+      isAddress = true;
     } else {
-      if (selectedEngine === 'google') {
-        targetUrl = `https://www.google.com/search?q=${encodeURIComponent(input)}`;
-      } else if (selectedEngine === 'bing') {
-        targetUrl = `https://www.bing.com/search?q=${encodeURIComponent(input)}`;
-      } else {
-        targetUrl = `https://duckduckgo.com/?q=${encodeURIComponent(input)}`;
-      }
+      targetUrl = searchAddress(input);
     }
 
     const activeTab = tabs.get(activeTabId);
     if (activeTab) {
       if (activeTab.isSleeping) wakeTab(activeTabId);
       if (activeTab.webviewEl) {
+        if (isAddress && await warnBeforeTyped(activeTab, input, targetUrl)) return;
+        setWarning(activeTab, null);
         navigate(activeTab.webviewEl, targetUrl);
       }
     }
@@ -905,6 +1143,7 @@ omnibar.addEventListener('keydown', async (e) => {
 // Navigation Controls
 btnBack.addEventListener('click', () => {
   const activeTab = tabs.get(activeTabId);
+  if (activeTab?.warning) return leaveWarning(activeTab);
   if (activeTab && activeTab.webviewEl.canGoBack()) activeTab.webviewEl.goBack();
 });
 
@@ -1001,6 +1240,7 @@ function closeSettingsModal() {
 }
 
 function switchSettingsTab(tabId) {
+  maskAllPasswords();
   if (tabId === 'applink') checkAppVersions();
   const navBtns = document.querySelectorAll('.settings-nav-btn');
   const panels = document.querySelectorAll('.settings-panel');
@@ -1048,6 +1288,7 @@ settingsNavBtns.forEach(btn => {
 });
 
 if (settingsModal) {
+  settingsModal.addEventListener('close', () => maskAllPasswords()); // however it was closed
   settingsModal.addEventListener('click', (e) => {
     if (e.target === settingsModal) {
       closeSettingsModal();
@@ -1187,9 +1428,13 @@ const toolbarMenus = createMenus([
 
 // Seen on the way down, before any button's own handler, so that opening one menu
 // closes the others and a handler that stops the click cannot leave one open
-document.addEventListener('click', (e) => toolbarMenus.clicked(e.target), true);
+// A small question asked from a menu belongs to it, so answering leaves the menu open
+const inQuestion = (target) => Boolean(target.closest?.('dialog.input-dialog'));
+document.addEventListener('click', (e) => {
+  if (!inQuestion(e.target)) toolbarMenus.clicked(e.target);
+}, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') toolbarMenus.closeAll();
+  if (e.key === 'Escape' && !inQuestion(e.target)) toolbarMenus.closeAll();
 }, true);
 
 function updateShieldsPopoverDisplay() {
@@ -1200,7 +1445,7 @@ function updateShieldsPopoverDisplay() {
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
     try {
-      host = new URL(activeTab.url).hostname;
+      host = isAppAddress(activeTab.url) ? '' : new URL(activeTab.url).hostname;
       domain = host;
     } catch {
       domain = activeTab.url;
@@ -1211,11 +1456,11 @@ function updateShieldsPopoverDisplay() {
   const isPaused = activeTab.shieldsPaused || !shieldsGlobalActive;
   popoverToggleSite.checked = !isPaused;
   document.getElementById('site-protection-state').textContent = !isPaused ? 'Active protection enabled' : 'Shields paused for this site';
-  document.getElementById('site-protection-state').style.color = !isPaused ? '#22c55e' : '#ef4444';
+  document.getElementById('site-protection-state').style.color = !isPaused ? 'var(--accent-green)' : 'var(--accent-red)';
 
   if (isPaused) {
     shieldStatus.textContent = shieldsGlobalActive ? 'PAUSED' : 'OFF';
-    shieldStatus.style.color = '#ef4444';
+    shieldStatus.style.color = 'var(--accent-red)';
     shieldsWidget.classList.add('shields-paused');
     popoverProtectionsList.classList.add('protections-disabled');
     blockedCountEl.textContent = '0';
@@ -1223,7 +1468,7 @@ function updateShieldsPopoverDisplay() {
     blockedCountEl.classList.remove('has-blocked');
   } else {
     shieldStatus.textContent = 'ON';
-    shieldStatus.style.color = '#22c55e';
+    shieldStatus.style.color = 'var(--accent-green)';
     shieldsWidget.classList.remove('shields-paused');
     popoverProtectionsList.classList.remove('protections-disabled');
     const count = activeTab.blockedCount || 0;
@@ -1280,9 +1525,7 @@ popoverToggleSite.addEventListener('change', (e) => {
   }
   let host = 'startpage';
   if (activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try {
-      host = new URL(activeTab.url).hostname;
-    } catch {}
+    host = siteOf(activeTab.url);
   }
 
   ipcRenderer.send('set-site-shields', { host, enabled: siteActive });
@@ -1335,22 +1578,52 @@ sendPrivacyOptions();
 // ==========================================================================
 // Themes & Aspects Management
 // ==========================================================================
-function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
-  const activeTheme = theme || localStorage.getItem('recon_theme') || 'cyber';
-  const activeAspect = aspect || localStorage.getItem('recon_aspect') || 'solid';
+// The shared theme list, from the main process (shared/theme/themes.json)
+const themeList = window.reconThemes;
 
-  document.body.className = `theme-${activeTheme} aspect-${activeAspect}`;
+/** The theme and finish to show: those asked for, else the saved ones. */
+function currentLook(theme = null, aspect = null) {
+  const entry = themeChoice.findTheme(themeList,
+    theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME);
+  const finish = themeChoice.validAspect(aspect || localStorage.getItem('recon_aspect'));
+  return { entry, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
+}
+
+/** The picker: every theme in the list, one heading for each of its groups. */
+function fillThemePicker() {
+  selectTheme.replaceChildren(...themeList.groups.map(group => {
+    const heading = document.createElement('optgroup');
+    heading.label = group.label;
+    heading.append(...themeList.themes.filter(t => t.group === group.id).map(t =>
+      new Option(t.id === themeChoice.DEFAULT_THEME ? `${t.label} (default)` : t.label, t.id)));
+    return heading;
+  }));
+}
+
+function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
+  const look = currentLook(theme, aspect);
+
+  const page = document.documentElement;
+  Object.assign(page.dataset, { theme: look.entry.id, tone: look.entry.tone, surface: look.surface });
+  document.body.className = `aspect-${look.surface}`;
+  // A light page can have a dark top bar, so the address bar goes by the bar's own colours
+  page.dataset.barTone = getComputedStyle(document.getElementById('recon-navbar')).colorScheme;
+
   if (persist) {
-    localStorage.setItem('recon_theme', activeTheme);
-    localStorage.setItem('recon_aspect', activeAspect);
+    localStorage.setItem('recon_theme', look.entry.id);
+    localStorage.setItem('recon_aspect', look.aspect);
   }
 
-  if (selectTheme) selectTheme.value = activeTheme;
-  if (selectAspect) selectAspect.value = activeAspect;
+  if (selectTheme) selectTheme.value = look.entry.id;
+  if (selectAspect) {
+    selectAspect.value = look.surface;
+    selectAspect.disabled = look.entry.flat;
+    document.getElementById('aspect-note').hidden = !look.entry.flat;
+  }
 
   // Broadcast to all active webviews
   tabs.forEach(tab => {
-    syncThemeToWebview(tab, activeTheme, activeAspect);
+    syncThemeToWebview(tab, look.entry.id, look.aspect);
   });
 }
 
@@ -1373,8 +1646,7 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   // Settings go to the browser's own pages only, never to websites
   if (!webviewEl || !internalPageName(webviewAddress(webviewEl), window.location.href)) return;
 
-  const activeTheme = theme || localStorage.getItem('recon_theme') || 'cyber';
-  const activeAspect = aspect || localStorage.getItem('recon_aspect') || 'solid';
+  const look = currentLook(theme, aspect);
   const engine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
   const showApps = localStorage.getItem('recon_show_startpage_apps') !== 'false';
   
@@ -1385,7 +1657,7 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   try {
     webviewEl.executeJavaScript(`
       if (typeof window.applyReconTheme === 'function') {
-        window.applyReconTheme('${activeTheme}', '${activeAspect}');
+        window.applyReconTheme(${JSON.stringify(look.entry.id)}, ${JSON.stringify(look.surface)}, ${JSON.stringify(look.entry.tone)});
       }
       if (typeof window.applyReconEngine === 'function') {
         window.applyReconEngine('${engine}');
@@ -1403,12 +1675,14 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   } catch (err) {}
 }
 
+fillThemePicker();
+
 selectTheme.addEventListener('change', (e) => {
-  applyThemeAndAspect(e.target.value, localStorage.getItem('recon_aspect') || 'solid');
+  applyThemeAndAspect(e.target.value, null);
 });
 
 selectAspect.addEventListener('change', (e) => {
-  applyThemeAndAspect(localStorage.getItem('recon_theme') || 'cyber', e.target.value);
+  applyThemeAndAspect(null, e.target.value);
 });
 
 // ==========================================================================
@@ -1505,11 +1779,12 @@ if (toggleDoh) {
 
 // The provider is held by the main process, so every window shows the same one
 let dnsState = null;
-// Pages that say whether lookups reach a provider. Google has none.
+// The providers' own pages that say whether lookups reach them. Google has none.
 const DOH_CHECK_PAGES = {
   cloudflare: { name: 'Cloudflare', url: 'https://one.one.one.one/help' },
   quad9: { name: 'Quad9', url: 'https://on.quad9.net/' }
 };
+const dohTestResult = document.getElementById('doh-test-result');
 const selectDohProvider = document.getElementById('select-doh-provider');
 
 function dohMessage(enabled) {
@@ -1519,14 +1794,38 @@ function dohMessage(enabled) {
 
 function showDnsState(state) {
   dnsState = state;
+  // The five choices, plus an earlier default if this person had picked it
+  selectDohProvider.replaceChildren(...state.choices.map(c => new Option(c.label, c.id)));
   selectDohProvider.value = state.provider;
   document.getElementById('doh-provider-note').textContent = state.description;
-  if (btnVerifyDoh) {
-    const check = DOH_CHECK_PAGES[state.main];
-    btnVerifyDoh.disabled = !check;
-    btnVerifyDoh.textContent = check ? `🔍 Test DoH Status (${check.name})...` : '🔍 Test DoH Status';
-    btnVerifyDoh.title = check ? '' : 'Google has no status page';
+  if (btnVerifyDoh) btnVerifyDoh.textContent = `🔍 Test DoH (${state.label})`;
+  // A result belongs to the choice it was made for
+  if (dohTestResult.dataset.provider !== state.provider) dohTestResult.hidden = true;
+}
+
+function showDohTest({ provider, lines }) {
+  const parts = lines.map(text => {
+    const line = document.createElement('div');
+    line.textContent = text;
+    return line;
+  });
+  // The providers' status pages are still one click away
+  for (const id of provider.split('-')) {
+    const page = DOH_CHECK_PAGES[id];
+    if (!page) continue;
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn-subtle doh-status-page';
+    open.textContent = `Open ${page.name}’s status page`;
+    open.addEventListener('click', () => {
+      createTab(page.url, true);
+      closeSettingsModal();
+    });
+    parts.push(open);
   }
+  dohTestResult.replaceChildren(...parts);
+  dohTestResult.dataset.provider = provider;
+  dohTestResult.hidden = false;
 }
 
 ipcRenderer.invoke('dns:get').then(showDnsState);
@@ -1537,13 +1836,52 @@ selectDohProvider.addEventListener('change', async (e) => {
 });
 
 if (btnVerifyDoh) {
-  btnVerifyDoh.addEventListener('click', () => {
-    const check = DOH_CHECK_PAGES[dnsState?.main];
-    if (!check) return;
-    createTab(check.url, true);
-    closeSettingsModal();
+  btnVerifyDoh.addEventListener('click', async () => {
+    btnVerifyDoh.disabled = true;
+    dohTestResult.textContent = 'Testing…';
+    dohTestResult.dataset.provider = dnsState?.provider || '';
+    dohTestResult.hidden = false;
+    try {
+      const outcome = await ipcRenderer.invoke('dns:test');
+      if (outcome.provider === dnsState?.provider) showDohTest(outcome);
+    } catch {
+      dohTestResult.textContent = 'The test could not be run.';
+    } finally {
+      btnVerifyDoh.disabled = false;
+    }
   });
 }
+
+// ==========================================================================
+// Scam & malware protection settings, held by the main process
+// ==========================================================================
+const toggleBadSites = document.getElementById('toggle-bad-sites');
+const toggleListUpdates = document.getElementById('toggle-list-updates');
+
+function showProtectionState(state) {
+  toggleBadSites.checked = state.blockBadSites;
+  toggleListUpdates.checked = state.updateLists;
+  toggleListUpdates.disabled = !state.blockBadSites;
+  const count = (n) => n.toLocaleString('en-US');
+  const parts = [`Built-in list: ${count(state.bundled)} sites.`];
+  if (state.updateLists && state.blockBadSites) {
+    if (state.updating) parts.push('Downloading the public list…');
+    else if (state.downloaded) {
+      parts.push(`Downloaded: ${count(state.downloaded)} sites${state.updatedAt ? `, updated ${new Date(state.updatedAt).toLocaleString()}` : ''}.`);
+    }
+    if (state.error) parts.push(`${state.error}.`);
+  }
+  document.getElementById('bad-sites-status').textContent = state.blockBadSites ? parts.join(' ') : 'Blocking is off.';
+}
+
+ipcRenderer.invoke('protection:get').then(showProtectionState);
+ipcRenderer.on('protection-changed', (_event, state) => showProtectionState(state));
+toggleBadSites.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { blockBadSites: e.target.checked }));
+});
+toggleListUpdates.addEventListener('change', async (e) => {
+  showProtectionState(await ipcRenderer.invoke('protection:save', { updateLists: e.target.checked }));
+});
 
 // Initial DoH sync to main process
 ipcRenderer.send('toggle-doh', localStorage.getItem('recon_doh_enabled') !== 'false');
@@ -2096,7 +2434,7 @@ async function refreshAppLinkStatus() {
     });
   } catch (err) {
     console.error('App Link status error:', err);
-    appLinkStatusList.innerHTML = `<div style="font-size: 11px; color: #ef4444;">Error scanning App Link presence.</div>`;
+    appLinkStatusList.innerHTML = `<div style="font-size: 11px; color: var(--accent-red);">Error scanning App Link presence.</div>`;
   }
 }
 
@@ -2189,7 +2527,7 @@ async function openResearchClipModal(meta, preferredTargetId = null) {
 
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -2283,7 +2621,7 @@ async function sendActiveClip() {
 
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2311,7 +2649,7 @@ async function sendActiveClip() {
 async function copyActiveClipAsMarkdown() {
   const clipOptions = {
     text: clipPreviewText.value,
-    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') ? currentClipContext.pageUrl : undefined,
+    sourceUrl: currentClipContext.pageUrl && !currentClipContext.pageUrl.startsWith('file://') && !isAppAddress(currentClipContext.pageUrl) ? currentClipContext.pageUrl : undefined,
     sourceTitle: clipMetaPageTitle.textContent !== 'Untitled Page' ? clipMetaPageTitle.textContent : undefined,
     sourceAuthor: clipMetaAuthor.textContent !== '—' ? clipMetaAuthor.textContent : undefined,
     sourceDate: clipMetaDate.textContent !== '—' ? clipMetaDate.textContent : undefined,
@@ -2353,7 +2691,7 @@ ipcRenderer.on('copy-clip-as-markdown', async (event, data) => {
   const cleanMarkdown = await ipcRenderer.invoke('app-link:clean-html', meta.selectionHtml || meta.selectionText);
   const clipOptions = {
     text: cleanMarkdown,
-    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') ? meta.pageUrl : undefined,
+    sourceUrl: meta.pageUrl && !meta.pageUrl.startsWith('file://') && !isAppAddress(meta.pageUrl) ? meta.pageUrl : undefined,
     sourceTitle: meta.pageTitle || 'Web Research Clip',
     sourceAuthor: meta.pageAuthor || undefined,
     sourceDate: meta.pageDate ? meta.pageDate.slice(0, 10) : undefined,
@@ -2503,6 +2841,7 @@ const btnNewBookmarkFolder = document.getElementById('btn-new-bookmark-folder');
 const selectBookmarkSort = document.getElementById('select-bookmark-sort');
 const selectBookmarkFolder = document.getElementById('select-bookmark-folder');
 const bookmarksList = document.getElementById('bookmarks-list');
+const bookmarkFolderList = document.getElementById('bookmark-folder-list');
 const toggleBookmarksBar = document.getElementById('toggle-bookmarks-bar');
 const settingsToggleBookmarksBar = document.getElementById('settings-toggle-bookmarks-bar');
 const bookmarksBar = document.getElementById('bookmarks-bar');
@@ -2519,7 +2858,155 @@ function loadBookmarks() {
   return [];
 }
 
+function loadFolders() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folders'));
+}
+
+function saveFolders(names) {
+  try {
+    localStorage.setItem('recon_bookmark_folders', JSON.stringify(names));
+  } catch (err) {}
+}
+
+const allFolders = () => folderHistory.listFolders(loadFolders(), loadBookmarks(), loadFolderOrder());
+
+// The order folders are listed in, kept once one has been renamed so that it holds its place
+function loadFolderOrder() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folder_order'));
+}
+
+// What was created, renamed and deleted, so that sync and restore don't undo it
+function loadFolderChanges() {
+  return folderHistory.readStored(localStorage.getItem('recon_bookmark_folder_changes'));
+}
+
+/** A folder made here is a new one, whatever an earlier one of its name was. */
+function forgetSynced(name) {
+  const synced = loadSyncedFolders();
+  if (!synced.includes(name)) return;
+  try {
+    localStorage.setItem('recon_bookmark_folders_synced', JSON.stringify(synced.filter(other => other !== name)));
+  } catch (err) {}
+}
+
+function noteFoldersMade(names) {
+  const made = names.map(name => folderHistory.newChange('create', name));
+  try {
+    localStorage.setItem('recon_bookmark_folder_changes', JSON.stringify(folderHistory.joinChanges(loadFolderChanges(), made)));
+  } catch (err) {}
+}
+
+// This computer's folders that have been through folder sync. Not sent anywhere.
+function loadSyncedFolders() {
+  return bookmarkFolders.readFolders(localStorage.getItem('recon_bookmark_folders_synced'));
+}
+
+const folderState = () => ({
+  bookmarks: loadBookmarks(), folders: loadFolders(), order: loadFolderOrder(), changes: loadFolderChanges(),
+  synced: loadSyncedFolders()
+});
+
+/**
+ * Saves bookmarks and folders after a folder was renamed or deleted, here or on
+ * another computer. Unlike saveBookmarks, it does not bring back a folder that
+ * the old list of bookmarks was in.
+ */
+function saveFolderState(state) {
+  const values = {
+    recon_bookmarks: state.bookmarks,
+    recon_bookmark_folders: bookmarkFolders.keepFolders(state.folders, state.bookmarks),
+    recon_bookmark_folder_order: state.order,
+    recon_bookmark_folder_changes: state.changes,
+    recon_bookmark_folders_synced: state.synced || []
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const text = JSON.stringify(value);
+    const stored = localStorage.getItem(key);
+    // What has not changed is not written, and nothing empty is added
+    if (text === stored || (stored === null && !value.length)) continue;
+    try {
+      localStorage.setItem(key, text);
+    } catch (err) {}
+  }
+  renderBookmarks();
+}
+
+/** Keeps the folder filter on a renamed folder, or on everything once it has gone. */
+function followInFilter(from, to) {
+  if (!selectBookmarkFolder || selectBookmarkFolder.value !== from) return;
+  if (to) selectBookmarkFolder.add(new Option(to, to));
+  selectBookmarkFolder.value = to || 'all';
+}
+
+function renameBookmarkFolder(from, typed) {
+  const result = folderHistory.renameFolder(folderState(), from, typed);
+  if (result.problem) {
+    showToast(result.problem);
+    return false;
+  }
+  if (!result.changed) return true;
+  followInFilter(from, result.name);
+  saveFolderState(result.state);
+  showToast(`📁 Renamed “${from}” to “${result.name}”`);
+  return true;
+}
+
+function deleteBookmarkFolder(name) {
+  const result = folderHistory.deleteFolder(folderState(), name);
+  if (result.problem) {
+    showToast(result.problem);
+    return false;
+  }
+  followInFilter(name, null);
+  saveFolderState(result.state);
+  showToast(result.moved
+    ? `📁 Deleted “${name}”. Moved to Favorites: ${result.moved}`
+    : `📁 Removed the empty folder “${name}”`);
+  return true;
+}
+
+/** The folders in the bookmarks menu: click to show one, right-click or ⋯ to rename or delete. */
+function renderFolderList(folders, bookmarks, filter) {
+  if (!bookmarkFolderList) return;
+  const focused = document.activeElement?.closest?.('.bookmark-folder-row')?.dataset.folder;
+  document.getElementById('bookmark-folder-section').hidden = folders.length === 0;
+  bookmarkFolderList.innerHTML = folders.map(name => {
+    const count = bookmarks.filter(b => bookmarkFolders.folderOf(b) === name).length;
+    const more = name === bookmarkFolders.DEFAULT_FOLDER ? '' :
+      `<button type="button" class="bookmark-folder-more" tabindex="-1" title="Rename or delete" aria-label="Rename or delete the folder ${escapeHtml(name)}">⋯</button>`;
+    return `
+      <div class="bookmark-folder-row${filter === name ? ' active' : ''}" role="button" aria-pressed="${filter === name}" data-folder="${escapeHtml(name)}">
+        <span class="bm-info"><span aria-hidden="true">📁</span><span class="bm-title">${escapeHtml(name)}</span></span>
+        <span class="bookmark-folder-count">${count}</span>
+        ${more}
+      </div>`;
+  }).join('');
+  const rows = [...bookmarkFolderList.querySelectorAll('.bookmark-folder-row')];
+  const current = rows.find(row => row.dataset.folder === focused) || rows.find(row => row.classList.contains('active'));
+  setTabStop(rows, current);
+  if (focused) current?.focus();
+}
+
+/** Adds an empty folder. No bookmark is touched. */
+function createFolder(typed) {
+  const { name, problem } = bookmarkFolders.newFolderName(typed, allFolders());
+  if (problem) {
+    showToast(problem);
+    return null;
+  }
+  saveFolders([...bookmarkFolders.keepFolders(loadFolders(), loadBookmarks()), name]);
+  noteFoldersMade([name]);
+  forgetSynced(name);
+  renderBookmarks();
+  showToast(`📁 Created folder: ${name}`);
+  return name;
+}
+
 function saveBookmarks(bms) {
+  // A folder stays when its last bookmark is deleted or moved out of it
+  const saved = loadFolders();
+  const folders = bookmarkFolders.keepFolders(saved, loadBookmarks(), bms);
+  if (folders.length !== saved.length) saveFolders(folders);
   try {
     localStorage.setItem('recon_bookmarks', JSON.stringify(bms));
   } catch (err) {}
@@ -2564,13 +3051,15 @@ function renderBookmarks() {
   // Populate folder select filter
   if (selectBookmarkFolder) {
     const currentFolder = selectBookmarkFolder.value || 'all';
-    const folders = Array.from(new Set(bms.map(b => b.folder || 'Favorites'))).sort();
+    const folders = folderHistory.listFolders(loadFolders(), bms, loadFolderOrder());
     selectBookmarkFolder.innerHTML = `<option value="all">All Folders</option>` +
       folders.map(f => `<option value="${escapeHtml(f)}" ${currentFolder === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`).join('');
   }
 
   const sortMode = selectBookmarkSort ? selectBookmarkSort.value : 'recent';
   const folderFilter = selectBookmarkFolder ? selectBookmarkFolder.value : 'all';
+  const folderPlaces = folderHistory.listFolders(loadFolders(), bms, loadFolderOrder());
+  renderFolderList(folderPlaces, bms, folderFilter);
 
   let filtered = [...bms];
   if (folderFilter !== 'all') {
@@ -2580,7 +3069,7 @@ function renderBookmarks() {
   if (sortMode === 'az') {
     filtered.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   } else if (sortMode === 'folder') {
-    filtered.sort((a, b) => (a.folder || 'Favorites').localeCompare(b.folder || 'Favorites') || (a.title || '').localeCompare(b.title || ''));
+    filtered.sort((a, b) => folderPlaces.indexOf(a.folder || 'Favorites') - folderPlaces.indexOf(b.folder || 'Favorites') || (a.title || '').localeCompare(b.title || ''));
   } else {
     // Recent
     filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -2589,18 +3078,19 @@ function renderBookmarks() {
   // 1. Render Dropdown List
   if (bookmarksList) {
     if (filtered.length === 0) {
-      bookmarksList.innerHTML = `<div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">No bookmarks in this view. Press + or Ctrl+D to bookmark.</div>`;
+      const nothing = folderFilter === 'all' ? 'No bookmarks in this view.' : 'This folder is empty.';
+      bookmarksList.innerHTML = `<div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">${nothing} Press + or Ctrl+D to bookmark.</div>`;
     } else {
       let lastFolder = null;
       let html = '';
       filtered.forEach(b => {
         const fName = b.folder || 'Favorites';
         if (sortMode === 'folder' && fName !== lastFolder) {
-          html += `<div class="bookmark-folder-header">📁 ${escapeHtml(fName)}</div>`;
+          html += `<div class="bookmark-folder-header" data-folder="${escapeHtml(fName)}">📁 ${escapeHtml(fName)}</div>`;
           lastFolder = fName;
         }
         html += `
-          <div class="bookmark-dropdown-item" data-url="${escapeHtml(b.url)}">
+          <div class="bookmark-dropdown-item" role="button" data-url="${escapeHtml(b.url)}" data-bm="${bms.indexOf(b)}">
             <div class="bm-info" title="${escapeHtml(b.url)}">
               <span class="bm-favicon">${b.favicon || '★'}</span>
               <span class="bm-title">${escapeHtml(b.title)}</span>
@@ -2622,12 +3112,7 @@ function renderBookmarks() {
           }
           const url = el.getAttribute('data-url');
           if (url) {
-            const activeTab = tabs.get(activeTabId);
-            if (activeTab && activeTab.webviewEl) {
-              navigate(activeTab.webviewEl, url);
-            } else {
-              createTab(url, true);
-            }
+            openBookmark(url);
             if (bookmarksDropdown) bookmarksDropdown.style.display = 'none';
           }
         });
@@ -2637,8 +3122,8 @@ function renderBookmarks() {
 
   // 2. Render Bookmarks Bar
   if (bookmarksBar) {
-    bookmarksBar.innerHTML = bms.map(b => `
-      <div class="bookmark-bar-item" data-url="${escapeHtml(b.url)}" title="${escapeHtml(b.title)} (${escapeHtml(b.url)})">
+    bookmarksBar.innerHTML = bms.map((b, index) => `
+      <div class="bookmark-bar-item" role="button" data-url="${escapeHtml(b.url)}" data-bm="${index}" title="${escapeHtml(b.title)} (${escapeHtml(b.url)})">
         <span class="bm-favicon">${b.favicon || '★'}</span>
         <span class="bm-title">${escapeHtml(b.title)}</span>
       </div>
@@ -2648,20 +3133,15 @@ function renderBookmarks() {
       el.addEventListener('click', (e) => {
         const url = el.getAttribute('data-url');
         if (url) {
-          if (e.button === 1 || e.ctrlKey || e.metaKey) {
-            createTab(url, true);
-          } else {
-            const activeTab = tabs.get(activeTabId);
-            if (activeTab && activeTab.webviewEl) {
-              navigate(activeTab.webviewEl, url);
-            } else {
-              createTab(url, true);
-            }
-          }
+          if (e.button === 1 || e.ctrlKey || e.metaKey) openBookmarkInNewTab(url);
+          else openBookmark(url);
         }
       });
     });
   }
+
+  if (bookmarksList) setTabStop([...bookmarksList.querySelectorAll('.bookmark-dropdown-item')]);
+  if (bookmarksBar) setTabStop([...bookmarksBar.querySelectorAll('.bookmark-bar-item')]);
 }
 
 function setBookmarksBarVisibility(show, { persist = true } = {}) {
@@ -2671,20 +3151,53 @@ function setBookmarksBarVisibility(show, { persist = true } = {}) {
   if (settingsToggleBookmarksBar) settingsToggleBookmarksBar.checked = show;
 }
 
+/** The address a tab can load for a bookmark: Gemini and IPFS ones go through their viewer or gateway. */
+async function bookmarkTarget(url) {
+  if (url.startsWith('gemini://')) return getGeminiViewerURL(url);
+  if (url.startsWith('ipfs://') || url.startsWith('ipns://')) {
+    return ipcRenderer.invoke('ipfs:resolve', { uri: url, preferredGateway: localStorage.getItem('recon_ipfs_gateway') || 'auto' });
+  }
+  return url;
+}
+
+/** Opens a bookmark in the tab that is showing. */
+async function openBookmark(url) {
+  const target = await bookmarkTarget(url);
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab && activeTab.webviewEl) navigate(activeTab.webviewEl, target);
+  else createTab(target, true);
+}
+
+/** In a new tab like the one showing: the same container, and private if it is private. */
+async function openBookmarkInNewTab(url) {
+  const target = await bookmarkTarget(url);
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab) openLinkLike(activeTab, target);
+  else createTab(target, true);
+}
+
 if (selectBookmarkSort) selectBookmarkSort.addEventListener('change', renderBookmarks);
 if (selectBookmarkFolder) selectBookmarkFolder.addEventListener('change', renderBookmarks);
+bookmarkFolderList?.addEventListener('click', (e) => {
+  const row = e.target.closest('.bookmark-folder-row');
+  if (!row) return;
+  if (e.target.closest('.bookmark-folder-more')) {
+    const box = e.target.getBoundingClientRect();
+    showFolderMenu(row.dataset.folder, { x: box.left, y: box.bottom });
+    return;
+  }
+  // A second click on the folder being shown shows everything again
+  selectBookmarkFolder.value = selectBookmarkFolder.value === row.dataset.folder ? 'all' : row.dataset.folder;
+  renderBookmarks();
+});
 if (btnNewBookmarkFolder) {
   btnNewBookmarkFolder.addEventListener('click', async () => {
-    // The page to save is the one showing when the button was pressed
-    const activeTab = tabs.get(activeTabId);
-    if (!activeTab) return;
-    const { url, title } = activeTab;
-    const fName = await askForText(inputDlg, {
+    const typed = await askForText(inputDlg, {
       title: 'New bookmark folder',
-      label: 'Folder name. The current page is saved in it.',
+      label: 'Folder name',
       confirmLabel: 'Create folder'
     });
-    if (fName) addBookmark(url, title, fName);
+    if (typed) createFolder(typed);
   });
 }
 if (settingsToggleBookmarksBar) {
@@ -2739,10 +3252,28 @@ ipcRenderer.on('bookmark-link', (event, { url, title }) => {
   }
 });
 
-ipcRenderer.on('open-link-new-tab', (event, { url }) => {
-  if (url) {
-    createTab(url, true);
+/** A tab like the one a link was on: same container, so the same proxy; private stays private. */
+function openLinkLike(tab, url) {
+  return createTab(url, true, tab.containerId, tab.isEphemeral);
+}
+
+ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
+  if (!url) return;
+  if (contentsId === undefined) {
+    createTab(url, true); // a link in the browser window itself
+    return;
   }
+  const from = tabByWebContentsId(contentsId);
+  if (from) openLinkLike(from, url);
+});
+
+// Links and files the system asked the browser to open
+ipcRenderer.on('open-external-links', (_event, { urls, replaceStartTab }) => {
+  // A window opened only for these doesn't also need its untouched start tab
+  const [first] = tabs.values();
+  const spare = replaceStartTab && tabs.size === 1 && first.url.includes('startpage.html') ? first : null;
+  for (const url of urls) createTab(url, true);
+  if (spare && urls.length) closeTab(spare.id, { remember: false });
 });
 
 ipcRenderer.on('open-link-ephemeral', (event, { url }) => {
@@ -2874,7 +3405,7 @@ async function loadAndRenderHistory(query = '') {
     });
   } catch (err) {
     console.error('[Recon History] Failed to load history:', err);
-    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: #ef4444; padding: 20px;">Failed to load history</div>`;
+    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load history</div>`;
   }
 }
 
@@ -3014,6 +3545,19 @@ if (btnGeneratorCopy) {
   });
 }
 
+const MASKED_PASSWORD = '••••••••••••';
+
+function maskPassword(passSpan) {
+  passSpan.textContent = MASKED_PASSWORD;
+  const button = passSpan.closest('.vault-login-row')?.querySelector('.btn-reveal-pass');
+  if (button) button.textContent = '👁️';
+}
+
+/** Takes every shown password back out of the page. */
+function maskAllPasswords() {
+  document.querySelectorAll('.vault-pass-masked').forEach(maskPassword);
+}
+
 async function loadAndRenderVault(query = '') {
   if (!vaultLoginsContainer) return;
   try {
@@ -3055,11 +3599,11 @@ async function loadAndRenderVault(query = '') {
         <div class="vault-login-row">
           <div class="vault-login-field-val">
             <span style="color: var(--text-muted); width: 65px;">Password:</span>
-            <span class="vault-pass-masked" data-pass="${escapeHtml(item.password)}">••••••••••••</span>
+            <span class="vault-pass-masked">${MASKED_PASSWORD}</span>
           </div>
           <div style="display: flex; gap: 4px;">
-            <button class="vault-action-btn btn-reveal-pass" title="Reveal/Mask password">👁️</button>
-            <button class="vault-action-btn btn-copy-pass" data-pass="${escapeHtml(item.password)}" title="Copy password">📋 Copy</button>
+            <button class="vault-action-btn btn-reveal-pass" data-id="${item.id}" title="Reveal/Mask password">👁️</button>
+            <button class="vault-action-btn btn-copy-pass" data-id="${item.id}" title="Copy password">📋 Copy</button>
           </div>
         </div>
         ${item.notes ? `<div style="font-size: 11px; color: var(--text-muted); font-style: italic; padding: 2px 4px;">Note: ${escapeHtml(item.notes)}</div>` : ''}
@@ -3075,25 +3619,25 @@ async function loadAndRenderVault(query = '') {
     });
 
     vaultLoginsContainer.querySelectorAll('.btn-copy-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        ipcRenderer.send('copy-to-clipboard', btn.getAttribute('data-pass') || '');
-        showToast('Password copied to clipboard');
+      btn.addEventListener('click', async () => {
+        // Copied by the main process: the password does not come to the window
+        const copied = await ipcRenderer.invoke('vault:copy-password', btn.getAttribute('data-id'));
+        showToast(copied ? 'Password copied to clipboard' : 'That login is no longer in the vault');
       });
     });
 
     vaultLoginsContainer.querySelectorAll('.btn-reveal-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.vault-login-row');
-        const passSpan = row?.querySelector('.vault-pass-masked');
+      btn.addEventListener('click', async () => {
+        const passSpan = btn.closest('.vault-login-row')?.querySelector('.vault-pass-masked');
         if (!passSpan) return;
-        const realPass = passSpan.getAttribute('data-pass') || '';
-        if (passSpan.textContent === '••••••••••••') {
-          passSpan.textContent = realPass;
-          btn.textContent = '🙈';
-        } else {
-          passSpan.textContent = '••••••••••••';
-          btn.textContent = '👁️';
+        if (passSpan.textContent !== MASKED_PASSWORD) {
+          maskPassword(passSpan);
+          return;
         }
+        const password = await ipcRenderer.invoke('vault:get-password', btn.getAttribute('data-id'));
+        if (password === null) return;
+        passSpan.textContent = password;
+        btn.textContent = '🙈';
       });
     });
 
@@ -3118,7 +3662,7 @@ async function loadAndRenderVault(query = '') {
 
   } catch (err) {
     console.error('[Recon Vault] Failed to load vault:', err);
-    vaultLoginsContainer.innerHTML = `<div style="text-align: center; color: #ef4444; padding: 20px;">Failed to load vault</div>`;
+    vaultLoginsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load vault</div>`;
   }
 }
 
@@ -3139,7 +3683,7 @@ function openAddLoginModal(editItem = null) {
     if (vaultFormId) vaultFormId.value = editItem.id || '';
     if (vaultFormDomain) vaultFormDomain.value = editItem.domain || '';
     if (vaultFormUsername) vaultFormUsername.value = editItem.username || '';
-    if (vaultFormPassword) vaultFormPassword.value = editItem.password || '';
+    if (vaultFormPassword) vaultFormPassword.value = '';
     if (vaultFormNotes) vaultFormNotes.value = editItem.notes || '';
   } else {
     if (vaultModalTitle) vaultModalTitle.textContent = 'Save Login Credential';
@@ -3147,7 +3691,7 @@ function openAddLoginModal(editItem = null) {
     const activeTab = tabs.get(activeTabId);
     let host = '';
     if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-      try { host = new URL(activeTab.url).hostname; } catch {}
+      host = siteOf(activeTab.url);
     }
     if (vaultFormDomain) vaultFormDomain.value = host;
     if (vaultFormUsername) vaultFormUsername.value = '';
@@ -3155,7 +3699,22 @@ function openAddLoginModal(editItem = null) {
     if (vaultFormNotes) vaultFormNotes.value = '';
   }
   modalAddLogin.showModal();
+  // The one password being edited, put in the form until it is closed
+  if (editItem) {
+    ipcRenderer.invoke('vault:get-password', editItem.id).then(password => {
+      if (modalAddLogin.open && vaultFormId?.value === editItem.id && vaultFormPassword && !vaultFormPassword.value) {
+        vaultFormPassword.value = password || '';
+      }
+    });
+  }
 }
+
+modalAddLogin?.addEventListener('close', () => {
+  if (!vaultFormPassword) return;
+  vaultFormPassword.value = '';
+  vaultFormPassword.type = 'password';
+  if (btnVaultFormTogglePass) btnVaultFormTogglePass.textContent = '👁️';
+});
 
 if (btnVaultAddLogin) btnVaultAddLogin.addEventListener('click', () => openAddLoginModal());
 if (btnVaultQuickAdd) {
@@ -3220,7 +3779,7 @@ async function renderVaultDropdown() {
   const activeTab = tabs.get(activeTabId);
   let domain = '';
   if (activeTab && activeTab.url && !activeTab.url.includes('startpage.html')) {
-    try { domain = new URL(activeTab.url).hostname; } catch {}
+    domain = siteOf(activeTab.url);
   }
 
   if (vaultDropdownDomainLabel) {
@@ -3250,22 +3809,41 @@ async function renderVaultDropdown() {
           <strong style="color: var(--text-main); display: block;">${escapeHtml(cred.username)}</strong>
           <span style="font-size: 10.5px; color: var(--text-muted);">••••••••</span>
         </div>
-        <button class="vault-autofill-btn" data-user="${escapeHtml(cred.username)}" data-pass="${escapeHtml(cred.password)}">Autofill</button>
+        <button class="vault-autofill-btn" data-id="${escapeHtml(cred.id)}" data-user="${escapeHtml(cred.username)}">Autofill</button>
       </div>
     `).join('');
 
     vaultDropdownLoginsList.querySelectorAll('.vault-autofill-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const u = btn.getAttribute('data-user') || '';
-        const p = btn.getAttribute('data-pass') || '';
-        injectAutofillCredentials(u, p);
+        autofillLogin(btn.getAttribute('data-id'), btn.getAttribute('data-user') || '', domain);
         vaultDropdown.style.display = 'none';
       });
     });
   } catch (err) {
     console.error('[Recon Vault] Error rendering dropdown:', err);
   }
+}
+
+/** The hostname showing in a tab, or ''. */
+function tabHost(tab) {
+  return siteOf(webviewAddress(tab.webviewEl) || tab.url);
+}
+
+/** Fetches the chosen password and puts it in the page it was offered for. */
+async function autofillLogin(id, username, offeredFor) {
+  const tab = tabs.get(activeTabId);
+  const password = await ipcRenderer.invoke('vault:get-password', id);
+  if (password === null) {
+    showToast('That login is no longer in the vault');
+    return;
+  }
+  // Not if the tab changed, or its page moved to another site, since the list was drawn
+  if (!tab || tab.id !== activeTabId || !tab.webviewEl || tabHost(tab) !== offeredFor) {
+    showToast('The page changed, so nothing was filled in');
+    return;
+  }
+  injectAutofillCredentials(username, password);
 }
 
 function injectAutofillCredentials(username, password) {
@@ -3336,7 +3914,7 @@ if (btnVaultQuickGenerate) {
   btnVaultQuickGenerate.addEventListener('click', async () => {
     const pw = await ipcRenderer.invoke('vault:generate-password', { length: 18 });
     ipcRenderer.send('copy-to-clipboard', pw);
-    showToast(`⚡ Generated & copied password: ${pw.slice(0, 4)}••••`);
+    showToast('⚡ Generated a password and copied it');
   });
 }
 
@@ -3498,10 +4076,13 @@ async function executeFolderSyncNow() {
   try {
     const localData = {
       bookmarks: loadBookmarks(),
-      vault: await ipcRenderer.invoke('vault:get-all'),
+      bookmarkFolders: loadFolders(),
+      bookmarkFolderOrder: loadFolderOrder(),
+      bookmarkFolderChanges: loadFolderChanges(),
+      bookmarkFoldersSynced: loadSyncedFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
-        theme: localStorage.getItem('recon_theme'),
+        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
         engine: localStorage.getItem('recon_default_engine')
       }
@@ -3509,9 +4090,9 @@ async function executeFolderSyncNow() {
 
     const res = await ipcRenderer.invoke('sync:execute-now', { passphrase, localData });
     if (res && res.success) {
-      const bookmarks = applySyncedData(res.mergedData);
+      const { added, folderChanges } = applySyncedData(res.mergedData, 'sync');
       if (syncLastTime) syncLastTime.textContent = new Date().toLocaleTimeString();
-      showToast(`✓ Sync complete. Added here: ${describeAdded(bookmarks, res)}`, 5000);
+      showToast(`✓ Sync complete. Added here: ${describeAdded(added, res)}${describeFolderChanges(folderChanges)}`, 7000);
     } else {
       showToast(`Sync failed: ${res && res.error ? res.error : 'Check sync folder and passphrase'}`);
     }
@@ -3521,33 +4102,34 @@ async function executeFolderSyncNow() {
 }
 
 /**
- * Takes in the bookmarks and settings from a backup or sync (logins and history
- * are added by the main process). Bookmarks here are never removed.
+ * Takes in the bookmarks and settings from a backup ('restore') or from folder
+ * sync ('sync'). The main process adds logins and history itself. Bookmarks here
+ * are never removed. Sync also repeats folders renamed or deleted elsewhere.
  */
-function applySyncedData(data = {}) {
-  let added = 0;
-  if (Array.isArray(data.bookmarks)) {
-    const mine = loadBookmarks();
-    const known = new Set(mine.map(b => b.url));
-    for (const bookmark of data.bookmarks) {
-      if (!bookmark || !bookmark.url || known.has(bookmark.url)) continue;
-      known.add(bookmark.url);
-      mine.push(bookmark);
-      added++;
-    }
-    if (added) {
-      saveBookmarks(mine);
-      renderBookmarks();
-    }
-  }
+function applySyncedData(data = {}, mode = 'restore') {
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const result = folderHistory.takeIn(folderState(), {
+    bookmarks: list(data.bookmarks),
+    folders: list(data.bookmarkFolders),
+    order: list(data.bookmarkFolderOrder),
+    changes: list(data.bookmarkFolderChanges)
+  }, { mode });
+  saveFolderState(result.state);
   const settings = data.settings || {};
-  if (settings.theme || settings.aspect) {
-    applyThemeAndAspect(settings.theme || localStorage.getItem('recon_theme') || 'cyber',
-      settings.aspect || localStorage.getItem('recon_aspect') || 'solid');
-  }
+  const theme = themeChoice.fromSettings(themeList, settings);
+  if (theme || settings.aspect) applyThemeAndAspect(theme, settings.aspect);
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
-  return added;
+  return { added: result.added, folderChanges: result.applied };
+}
+
+function describeFolderChanges(changes) {
+  if (!changes.length) return '';
+  const said = changes.slice(0, 3).map(c => (c.type === 'rename'
+    ? `“${c.name}” renamed to “${c.to}”`
+    : `“${c.name}” deleted, its bookmarks moved to Favorites`));
+  if (changes.length > said.length) said.push(`and ${changes.length - said.length} more`);
+  return `. Folders, as on your other computer: ${said.join('; ')}`;
 }
 
 function describeAdded(bookmarks, { added = {}, updatedLogins = 0 }) {
@@ -3569,14 +4151,19 @@ async function importBookmarksHtml() {
     if (res.success && Array.isArray(res.bookmarks)) {
       const current = loadBookmarks();
       const currentUrls = new Set(current.map(b => b.url));
+      const hadFolders = new Set(allFolders());
+      const broughtIn = new Set();
       let added = 0;
       for (const bm of res.bookmarks) {
         if (!currentUrls.has(bm.url)) {
           current.push(bm);
           currentUrls.add(bm.url);
+          broughtIn.add(bookmarkFolders.folderOf(bm));
           added++;
         }
       }
+      // A folder brought in on purpose is a new one, even if it was deleted before
+      noteFoldersMade([...broughtIn].filter(name => !hadFolders.has(name)));
       saveBookmarks(current);
       renderBookmarks();
       showToast(`✓ Imported ${added} bookmarks (Brave, Chrome, Firefox, Edge compatible)`);
@@ -3645,10 +4232,12 @@ async function createSystemBackup() {
   try {
     const localData = {
       bookmarks: loadBookmarks(),
-      vault: await ipcRenderer.invoke('vault:get-all'),
+      bookmarkFolders: loadFolders(),
+      bookmarkFolderOrder: loadFolderOrder(),
+      bookmarkFolderChanges: loadFolderChanges(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
-        theme: localStorage.getItem('recon_theme'),
+        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
         engine: localStorage.getItem('recon_default_engine')
       }
@@ -3679,8 +4268,8 @@ async function restoreSystemBackup() {
     const res = await ipcRenderer.invoke('sync:restore-backup', { passphrase });
     if (res.canceled) return;
     if (res.success && res.data) {
-      const bookmarks = applySyncedData(res.data);
-      showToast(`✓ Backup restored. Added: ${describeAdded(bookmarks, res)}. Nothing was removed.`, 6000);
+      const { added } = applySyncedData(res.data, 'restore');
+      showToast(`✓ Backup restored. Added: ${describeAdded(added, res)}. Nothing was removed.`, 6000);
     } else {
       showToast(`Restore failed: ${res.error || 'Wrong passphrase or corrupted backup'}`);
     }
@@ -3759,8 +4348,7 @@ async function loadAndRenderArchives(query = '') {
     archiveListContainer.innerHTML = archives.map(item => {
       const dateStr = item.savedAt ? new Date(item.savedAt).toLocaleDateString() : '—';
       const sizeKb = ((item.fileSizeBytes || 0) / 1024).toFixed(1);
-      let domain = '';
-      try { domain = new URL(item.url).hostname; } catch {}
+      const domain = siteOf(item.url);
       return `
         <div class="archive-card" data-archive-id="${escapeHtml(item.id)}">
           <div class="archive-card-left">
@@ -3860,7 +4448,7 @@ async function refreshNetworkInspectorLogs() {
       webContentsId = tab.webviewEl.getWebContentsId();
     } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4104,7 +4692,7 @@ async function loadZapperRules() {
   const tab = tabs.get(activeTabId);
   let domain = '';
   if (tab && tab.url && !tab.url.includes('startpage.html')) {
-    try { domain = new URL(tab.url).hostname; } catch {}
+    domain = siteOf(tab.url);
   }
 
   if (!domain) {
@@ -4362,8 +4950,8 @@ function renderMarkdownPreview(md) {
   }
 
   let html = escapeHtml(md);
-  html = html.replace(/^### (.*$)/gim, '<h4 style="margin: 8px 0 4px; color: var(--accent-purple); font-size: 13px;">$1</h4>');
-  html = html.replace(/^## (.*$)/gim, '<h3 style="margin: 10px 0 4px; color: var(--accent-purple); font-size: 14px;">$1</h3>');
+  html = html.replace(/^### (.*$)/gim, '<h4 style="margin: 8px 0 4px; color: var(--accent-ink); font-size: 13px;">$1</h4>');
+  html = html.replace(/^## (.*$)/gim, '<h3 style="margin: 10px 0 4px; color: var(--accent-ink); font-size: 14px;">$1</h3>');
   html = html.replace(/^# (.*$)/gim, '<h2 style="margin: 12px 0 6px; color: var(--text-main); font-size: 16px;">$1</h2>');
   html = html.replace(/^\> (.*$)/gim, '<blockquote style="border-left: 3px solid var(--accent-purple); padding-left: 8px; margin: 4px 0; color: var(--text-muted); font-style: italic;">$1</blockquote>');
   html = html.replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>');
@@ -4586,7 +5174,7 @@ async function refreshAudioDetection() {
   if (tab && tab.webviewEl && typeof tab.webviewEl.getWebContentsId === 'function') {
     try { wcId = tab.webviewEl.getWebContentsId(); } catch {}
     if (tab.url && !tab.url.includes('startpage.html')) {
-      try { domain = new URL(tab.url).hostname; } catch {}
+      domain = siteOf(tab.url);
     } else {
       domain = 'Recon Start';
     }
@@ -4595,28 +5183,33 @@ async function refreshAudioDetection() {
   if (audioGrabberDomainBadge) audioGrabberDomainBadge.textContent = domain;
 
   let detected = [];
+  let canPreview = false;
   if (wcId) {
     detected = await ipcRenderer.invoke('audio-grabber:get-detected', wcId) || [];
+    canPreview = await ipcRenderer.invoke('audio-grabber:can-preview', wcId);
   }
 
   if (audioCountDetected) audioCountDetected.textContent = String(detected.length);
   if (railMediaCountBadge) railMediaCountBadge.textContent = `${detected.length} streams`;
 
-  renderDetectedAudioStreams(detected);
+  renderDetectedAudioStreams(detected, { contentsId: wcId, canPreview });
 }
 
-function renderDetectedAudioStreams(streams) {
+/** `from` is the tab the list was found in: Save downloads through that tab, whichever is showing. */
+function renderDetectedAudioStreams(streams, from = { contentsId: null, canPreview: false }) {
   const html = (!streams || streams.length === 0)
     ? `<div style="text-align: center; color: var(--text-muted); padding: 18px; font-size: 11.5px;">No audio streams detected yet on this page. Click <strong>🔍 Scan Page</strong> or play audio.</div>`
     : streams.map(s => `
       <div class="audio-stream-card">
         <div class="audio-stream-meta">
           <strong style="color: var(--text-main);">${escapeHtml(s.title || 'Audio Stream')}</strong>
-          <span style="text-transform: uppercase; font-size: 10px; color: var(--accent-purple);">${escapeHtml(s.mimeType || 'audio')}</span>
+          <span style="text-transform: uppercase; font-size: 10px; color: var(--accent-ink);">${escapeHtml(s.mimeType || 'audio')}</span>
         </div>
         <div class="audio-stream-url" title="${escapeHtml(s.url)}">${escapeHtml(s.url)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>
+          ${from.canPreview
+            ? `<audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>`
+            : '<small class="audio-no-preview" title="A preview would play outside this tab’s proxy or private session">No preview for this tab</small>'}
           <button class="btn-primary btn-save-audio" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.title)}" style="font-size: 10.5px; padding: 3px 8px;">📥 Save to Audio Studio</button>
         </div>
       </div>
@@ -4629,14 +5222,15 @@ function renderDetectedAudioStreams(streams) {
     btn.addEventListener('click', async () => {
       const url = btn.getAttribute('data-url');
       const title = btn.getAttribute('data-title');
-      const tab = tabs.get(activeTabId);
+      const tab = tabByWebContentsId(from.contentsId);
       showToast('📥 Downloading audio clip for RT Audio Studio...');
       try {
         const res = await ipcRenderer.invoke('audio-grabber:download-clip', {
+          contentsId: from.contentsId,
           url,
           title: title || 'Audio Sample',
           pageUrl: tab ? tab.url : '',
-          domain: tab && tab.url ? new URL(tab.url).hostname : ''
+          domain: siteOf(tab?.url)
         });
         if (res && res.success) {
           showToast(`✓ Saved audio clip to Audio Studio library (${(res.clip.sizeBytes / 1024).toFixed(1)} KB)`);
@@ -4670,7 +5264,7 @@ async function loadSavedAudioClips() {
         </div>
         <div class="audio-stream-url" title="${escapeHtml(c.filePath)}">${escapeHtml(c.filename)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-          <audio controls src="file:///${c.filePath.replace(/\\/g, '/')}" style="height: 26px; max-width: 240px;"></audio>
+          <audio controls preload="metadata" src="/clips/${encodeURIComponent(c.id)}" style="height: 26px; max-width: 240px;"></audio>
           <div style="display: flex; gap: 4px;">
             <button class="btn-subtle btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
           </div>
@@ -4842,8 +5436,8 @@ function updateOmnibarContainerBadge(container) {
 
   if (container.isEphemeral || container.id === 'ephemeral') {
     badgeEl.classList.add('badge-ephemeral');
-    badgeEl.style.borderColor = '#ef4444';
-    badgeEl.style.color = '#f87171';
+    badgeEl.style.borderColor = 'var(--accent-red)';
+    badgeEl.style.color = 'var(--accent-red)';
     badgeEl.title = 'Ephemeral Tab (Volatile RAM only · Burn on Close)';
   } else {
     badgeEl.classList.remove('badge-ephemeral');
@@ -4919,7 +5513,7 @@ function reopenActiveTabInContainer(targetContainerId, isEphemeral = false) {
   const oldTabId = activeTabId;
 
   createTab(currentUrl, true, targetContainerId, isEphemeral);
-  closeTab(oldTabId);
+  closeTab(oldTabId, { remember: false });
   showToast(`Switched tab to ${isEphemeral ? '🔥 Ephemeral' : targetContainerId} container`);
 }
 
@@ -4944,7 +5538,7 @@ async function loadAndRenderContainersSettings() {
       : `<span style="font-size: 11px; color: var(--text-muted);">Direct Connection</span>`;
 
     const deleteBtn = !c.isDefault
-      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: #ef4444; font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
+      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: var(--accent-red); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
       : '';
 
     row.innerHTML = `
@@ -4953,7 +5547,7 @@ async function loadAndRenderContainersSettings() {
         <span style="font-size: 16px;">${c.icon}</span>
         <div>
           <strong style="font-size: 12.5px; color: var(--text-main);">${c.name}</strong>
-          ${c.isDefault ? '<span style="font-size: 10px; background: rgba(124, 58, 237, 0.2); color: var(--accent-purple); padding: 1px 5px; border-radius: 3px; margin-left: 6px;">Default</span>' : ''}
+          ${c.isDefault ? '<span style="font-size: 10px; background: rgba(124, 58, 237, 0.2); color: var(--accent-ink); padding: 1px 5px; border-radius: 3px; margin-left: 6px;">Default</span>' : ''}
           <div style="margin-top: 2px;">${proxyBadge}</div>
         </div>
       </div>
@@ -5112,9 +5706,9 @@ ipcRenderer.invoke('containers:get-all').then(res => {
 // ==========================================================================
 // Initialization
 // ==========================================================================
-const savedTheme = localStorage.getItem('recon_theme') || 'cyber';
-const savedAspect = localStorage.getItem('recon_aspect') || 'solid';
-applyThemeAndAspect(savedTheme, savedAspect);
+// A theme saved by an earlier version may go by another name now
+themeChoice.migrate(localStorage, themeList);
+applyThemeAndAspect(null, null);
 
 const savedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
 setEngine(savedEngine);
@@ -5134,6 +5728,7 @@ checkDefaultBrowserStatus();
 generatePasswordWithOptions();
 
 // Create First Tab
+wireRightClickMenus();
 createTab(getStartPageURL());
 
 
@@ -5206,7 +5801,7 @@ createTab(getStartPageURL());
       if (result.connected) {
         aiStatusPill.textContent = `🟢 Ollama Connected — ${result.models.length} model${result.models.length === 1 ? '' : 's'} available`;
         aiStatusPill.style.background = 'rgba(34,197,94,0.15)';
-        aiStatusPill.style.color = '#4ade80';
+        aiStatusPill.style.color = 'var(--accent-green)';
         aiStatusPill.style.borderColor = 'rgba(34,197,94,0.3)';
 
         // Populate model selects
@@ -5225,7 +5820,7 @@ createTab(getStartPageURL());
         const settingsStatus = document.getElementById('ai-settings-status');
         if (settingsStatus) {
           settingsStatus.textContent = `🟢 Connected — ${result.models.length} model(s)`;
-          settingsStatus.style.color = '#4ade80';
+          settingsStatus.style.color = 'var(--accent-green)';
         }
         const settingsModelList = document.getElementById('ai-settings-model-list');
         if (settingsModelList) {
@@ -5236,13 +5831,13 @@ createTab(getStartPageURL());
       } else {
         aiStatusPill.textContent = '🔴 Ollama Offline';
         aiStatusPill.style.background = 'rgba(239,68,68,0.15)';
-        aiStatusPill.style.color = '#f87171';
+        aiStatusPill.style.color = 'var(--accent-red)';
         aiStatusPill.style.borderColor = 'rgba(239,68,68,0.3)';
 
         const settingsStatus = document.getElementById('ai-settings-status');
         if (settingsStatus) {
           settingsStatus.textContent = `🔴 Offline — ${result.error || 'Cannot reach Ollama'}`;
-          settingsStatus.style.color = '#f87171';
+          settingsStatus.style.color = 'var(--accent-red)';
         }
       }
     } catch (err) {
@@ -5287,7 +5882,7 @@ createTab(getStartPageURL());
     const result = document.getElementById(outputId.replace('-output', '-result'));
     if (output && result) {
       result.textContent = `⚠️ Error: ${msg}`;
-      result.style.color = '#f87171';
+      result.style.color = 'var(--accent-red)';
       output.style.display = 'block';
     }
   }
@@ -5457,7 +6052,7 @@ async function loadGatewaySettings() {
       const res = await ipcRenderer.invoke('ipfs:check-local', { port: 5001 });
       if (res && res.online) {
         statusEl.textContent = `🟢 Online (v${res.version || '0.x'})`;
-        statusEl.style.color = '#34d399';
+        statusEl.style.color = 'var(--accent-green)';
       } else {
         statusEl.textContent = '⚪ Inactive (Falling back to Web Gateways)';
         statusEl.style.color = 'var(--text-muted)';
@@ -5671,12 +6266,12 @@ async function loadWorkspacesSettings() {
             <span style="font-size: 16px;">${escapeHtml(ws.icon || '📁')}</span>
             <div>
               <strong style="font-size: 13px; color: var(--text-main);">${escapeHtml(ws.name)}</strong>
-              ${isDefault ? '<span style="font-size: 10px; color: var(--accent-purple); margin-left: 6px; font-weight: 700;">DEFAULT</span>' : ''}
+              ${isDefault ? '<span style="font-size: 10px; color: var(--accent-ink); margin-left: 6px; font-weight: 700;">DEFAULT</span>' : ''}
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${count} open ${count === 1 ? 'tab' : 'tabs'}</div>
             </div>
           </div>
           <div style="display: flex; gap: 6px;">
-            ${!isDefault ? `<button class="btn-subtle btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: #f87171; padding: 3px 8px;">Delete</button>` : ''}
+            ${!isDefault ? `<button class="btn-subtle btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
           </div>
         </div>
       `;
@@ -5703,7 +6298,7 @@ async function loadWorkspacesSettings() {
       });
     });
   } catch (err) {
-    container.innerHTML = `<div style="color: #f87171; font-size: 12px;">Error: ${escapeHtml(err.message)}</div>`;
+    container.innerHTML = `<div style="color: var(--accent-red); font-size: 12px;">Error: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -5766,7 +6361,7 @@ async function runSpotlightSearch(query) {
     spotlightSelectedIndex = 0;
     renderSpotlightResults();
   } catch (err) {
-    container.innerHTML = `<div style="padding: 16px; color: #f87171; font-size: 12.5px;">Search error: ${escapeHtml(err.message)}</div>`;
+    container.innerHTML = `<div style="padding: 16px; color: var(--accent-red); font-size: 12.5px;">Search error: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -6043,6 +6638,8 @@ const sharedSettingAppliers = {
   ...Object.fromEntries(Object.entries(PRIVACY_SWITCHES).map(([key, switches]) =>
     [key, (value) => switches.forEach(el => { el.checked = value !== 'false'; })])),
   recon_bookmarks: () => renderBookmarks(),
+  recon_bookmark_folders: () => renderBookmarks(),
+  recon_bookmark_folder_order: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),
   recon_show_navbar_apps: (value) => {

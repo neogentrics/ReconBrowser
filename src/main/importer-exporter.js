@@ -94,7 +94,7 @@ function parseBookmarksHtml(htmlString) {
         }
       }
 
-      if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('ftp://') || url.startsWith('file://')) {
+      if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('ftp://') || url.startsWith('file://') || url.startsWith('recon-app://app/renderer/gemini-viewer.html')) {
         results.push({
           id: `bm_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
           title,

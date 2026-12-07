@@ -1,0 +1,143 @@
+/* ==========================================================================
+   The browser's colour names, mapped to the shared theme's
+   ==========================================================================
+   The themes are in shared/theme/theme.css, copied from recon-theme: never
+   edit them here. The browser's own styles and its Solid, Metallic and Glass
+   finishes use the names below.
+
+   theme.css gives .toolbar, .tabstrip and .sidebar colours of their own, so the
+   names are declared again there. A name declared only on :root would keep the
+   page's colour inside a bar.
+   ========================================================================== */
+
+/* light-dark() takes the first colour on a light surface and the second on a
+   dark one. theme.css says which a surface is, for the page and for the bars, so
+   one line here is right in both: a light page can have a dark bar. */
+:root {
+  /* "On" and "good", problems, links to the web, and warnings. The shared
+     themes have no names for these yet */
+  --accent-green: light-dark(#14532d, #86efac);
+  --accent-red: light-dark(#8a0f0f, #ffa8a8);
+  --accent-info: light-dark(#123a86, #93c9ff);
+  --accent-warn: light-dark(#5f3a06, #fcd34d);
+  /* Shading for headers, footers and side lists. Black greys a light surface
+     fast, so it takes much less */
+  --shade: light-dark(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.15));
+  --shade-strong: light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.25));
+}
+
+/* The two colour-blind themes show "on" without relying on green, as before.
+   A theme added later needs nothing here. */
+:root[data-theme="colour-blind-blue-orange"] { --accent-green: light-dark(#14532d, #ffca55); }
+:root[data-theme="colour-blind-cyan-magenta"] { --accent-green: light-dark(#14532d, #f0e442); }
+
+/* The page, and menus that sit inside a bar but are drawn over the page */
+:root,
+.rb-page-colors {
+  /* A surface text can sit on. Some light themes' window colour is strong and
+     meant to stay empty, so they use their quiet inner surface */
+  --bg-primary: light-dark(var(--code-bg), var(--desk));
+  /* The shared bar colour is slightly see-through; the browser's bars are not */
+  --bg-secondary: rgb(from var(--chrome) r g b / 1);
+  --bg-hover: color-mix(in srgb, var(--page) 90%, var(--text));
+  --card-bg: var(--page);
+  --popover-bg: var(--page);
+  --input-bg: var(--code-bg);
+  --border-color: var(--rule-strong);
+  --text-main: var(--text);
+  --text-muted: var(--muted);
+  --accent-purple: var(--accent);
+  /* The accent for words: a little nearer the text, to read on a tinted box */
+  --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--text));
+  /* Dark surfaces keep the second accent, lifted a little toward the text */
+  --accent-cyan: light-dark(var(--link), color-mix(in srgb, var(--accent-2) 82%, var(--text)));
+}
+
+/* The top bar, tab strip and bookmarks bar */
+:root :is(.toolbar, .tabstrip, .sidebar) {
+  --bg-primary: var(--code-bg);
+  --bg-secondary: rgb(from var(--chrome) r g b / 1);
+  /* The shared bar has one surface. Buttons and the current tab stand out from it */
+  --card-bg: color-mix(in srgb, var(--chrome) 94%, var(--text));
+  --popover-bg: var(--card-bg);
+  --bg-hover: color-mix(in srgb, var(--chrome) 88%, var(--text));
+  --input-bg: var(--code-bg);
+  --border-color: var(--chrome-border);
+  --text-main: var(--text);
+  --text-muted: var(--text-soft);
+  --accent-purple: var(--accent);
+  --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--text));
+  --accent-cyan: var(--link);
+}
+
+:root .tabstrip {
+  --bg-primary: var(--tabstrip-fill);
+}
+
+/* theme.css sets the bar colours on the bar, and everything inside inherits
+   them. These keep the page's values so a menu inside a bar can take them back. */
+:root {
+  --page-chrome: var(--chrome);
+  --page-chrome-border: var(--chrome-border);
+  --page-surface: var(--page);
+  --page-text: var(--text);
+  --page-text-soft: var(--text-soft);
+  --page-muted: var(--muted);
+  --page-heading: var(--heading);
+  --page-accent: var(--accent);
+  --page-on-accent: var(--on-accent);
+  --page-accent-soft: var(--accent-soft);
+  --page-link: var(--link);
+  --page-rule: var(--rule);
+  --page-rule-strong: var(--rule-strong);
+  --page-code-bg: var(--code-bg);
+  --page-code-border: var(--code-border);
+  --page-btn-hover: var(--btn-hover);
+  --page-sel: var(--sel);
+}
+
+.rb-page-colors {
+  --chrome: var(--page-chrome);
+  --chrome-border: var(--page-chrome-border);
+  --page: var(--page-surface);
+  --text: var(--page-text);
+  --text-soft: var(--page-text-soft);
+  --muted: var(--page-muted);
+  --heading: var(--page-heading);
+  --accent: var(--page-accent);
+  --on-accent: var(--page-on-accent);
+  --accent-soft: var(--page-accent-soft);
+  --link: var(--page-link);
+  --rule: var(--page-rule);
+  --rule-strong: var(--page-rule-strong);
+  --code-bg: var(--page-code-bg);
+  --code-border: var(--page-code-border);
+  --btn-hover: var(--page-btn-hover);
+  --sel: var(--page-sel);
+  color: var(--text-main);
+}
+
+:root[data-tone="dark"] .rb-page-colors { color-scheme: dark; }
+:root[data-tone="light"] .rb-page-colors { color-scheme: light; }
+
+/* A dark bar above a light page: the Shields button is a well, so that its green and red read */
+:root[data-bar-tone="dark"][data-tone="light"] .toolbar .shields-widget {
+  --card-bg: var(--input-bg);
+}
+
+/* On the search palette, and on a light theme's panels, small grey words take the theme's softer text */
+:root[data-tone="light"] :is(#shields-popover, .settings-modal),
+.spotlight-dialog {
+  --text-muted: var(--text-soft);
+}
+
+/* The start, history and gemini:// pages */
+:root[data-tone="dark"] {
+  --start-bg: radial-gradient(circle at 50% 25%, var(--page) 0%, var(--desk) 75%);
+  --app-card-bg: color-mix(in srgb, var(--page) 60%, var(--desk));
+}
+
+:root[data-tone="light"] {
+  --start-bg: radial-gradient(circle at 50% 25%, var(--page) 0%, rgb(from var(--chrome) r g b / 1) 75%);
+  --app-card-bg: var(--page);
+}

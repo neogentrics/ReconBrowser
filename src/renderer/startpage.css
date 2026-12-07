@@ -4,236 +4,7 @@
   box-sizing: border-box;
 }
 
-/* ==========================================================================
-   Recon Ecosystem Themes for Start Page
-   ========================================================================== */
-:root, body.theme-cyber {
-  --start-bg: radial-gradient(circle at 50% 20%, #151828 0%, #080a10 70%);
-  --card-bg: rgba(18, 22, 34, 0.75);
-  --border-color: #28314e;
-  --accent-purple: #7c3aed;
-  --accent-cyan: #06b6d4;
-  --accent-green: #22c55e;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --app-card-bg: #111522;
-}
-
-body.theme-obsidian {
-  --start-bg: #000000;
-  --card-bg: #0d0d0d;
-  --border-color: #262626;
-  --accent-purple: #9333ea;
-  --accent-cyan: #06b6d4;
-  --accent-green: #22c55e;
-  --text-main: #fafafa;
-  --text-muted: #a3a3a3;
-  --app-card-bg: #080808;
-}
-
-body.theme-slate {
-  --start-bg: radial-gradient(circle at 50% 20%, #2b3440 0%, #1a2028 80%);
-  --card-bg: #222a34;
-  --border-color: #3b4756;
-  --accent-purple: #8fb3d9;
-  --accent-cyan: #38bdf8;
-  --accent-green: #4ade80;
-  --text-main: #e4e9ef;
-  --text-muted: #b0c0d4;
-  --app-card-bg: #1d242d;
-}
-
-body.theme-dark {
-  --start-bg: radial-gradient(circle at 50% 20%, #262236 0%, #15131c 80%);
-  --card-bg: #1f1c29;
-  --border-color: #363046;
-  --accent-purple: #a896ff;
-  --accent-cyan: #22d3ee;
-  --accent-green: #34d399;
-  --text-main: #ece9f4;
-  --text-muted: #bfb7d4;
-  --app-card-bg: #1a1723;
-}
-
-body.theme-sepia {
-  --start-bg: radial-gradient(circle at 50% 20%, #fbf5e8 0%, #ede0c8 80%);
-  --card-bg: #f5ece0;
-  --border-color: #c4b08d;
-  --accent-purple: #8a4b12;
-  --accent-cyan: #0284c7;
-  --accent-green: #15803d;
-  --text-main: #1f150e;
-  --text-muted: #4d3826;
-  --app-card-bg: #f8efe1;
-}
-
-body.theme-mist {
-  --start-bg: radial-gradient(circle at 50% 20%, #edf3f9 0%, #d8e2ed 80%);
-  --card-bg: #e2ebf4;
-  --border-color: #b0c2d4;
-  --accent-purple: #2563eb;
-  --accent-cyan: #0284c7;
-  --accent-green: #0f766e;
-  --text-main: #0f172a;
-  --text-muted: #2d3b4e;
-  --app-card-bg: #ebf2f8;
-}
-
-body.theme-forest {
-  --start-bg: radial-gradient(circle at 50% 25%, #184c31 0%, #06150e 80%);
-  --card-bg: #113824;
-  --border-color: #257047;
-  --accent-purple: #34d399;
-  --accent-cyan: #2dd4bf;
-  --accent-green: #4ade80;
-  --text-main: #ecfdf5;
-  --text-muted: #a3d9bc;
-  --app-card-bg: #0b2618;
-}
-
-body.theme-dusk {
-  --start-bg: radial-gradient(circle at 50% 25%, #3d2775 0%, #0c0816 80%);
-  --card-bg: #271b4b;
-  --border-color: #5d3ea3;
-  --accent-purple: #c084fc;
-  --accent-cyan: #38bdf8;
-  --accent-green: #34d399;
-  --text-main: #f3f0fa;
-  --text-muted: #c8bde3;
-  --app-card-bg: #1b1236;
-}
-
-body.theme-evergreen {
-  --start-bg: radial-gradient(circle at 50% 25%, #1d5743 0%, #081a13 80%);
-  --card-bg: #164736;
-  --border-color: #2e7a5e;
-  --accent-purple: #50c878;
-  --accent-cyan: #2dd4bf;
-  --accent-green: #4ade80;
-  --text-main: #f0fdf4;
-  --text-muted: #a8dcc5;
-  --app-card-bg: #0e3024;
-}
-
-body.theme-aero {
-  --start-bg: radial-gradient(circle at 50% 25%, #f0f7fe 0%, #b8d4ee 80%);
-  --card-bg: #e3effa;
-  --border-color: #8bb2d6;
-  --accent-purple: #1d4ed8;
-  --accent-cyan: #0284c7;
-  --accent-green: #0d9488;
-  --text-main: #08131e;
-  --text-muted: #1c364e;
-  --app-card-bg: #edf5fc;
-}
-
-body.theme-contrast {
-  --start-bg: #000000;
-  --card-bg: #000000;
-  --border-color: #ffff00;
-  --accent-purple: #ffff00;
-  --accent-cyan: #00ffff;
-  --accent-green: #00ff00;
-  --text-main: #ffffff;
-  --text-muted: #dddddd;
-  --app-card-bg: #000000;
-}
-
-body.theme-red {
-  --start-bg: radial-gradient(circle at 50% 25%, #660e1f 0%, #1c0307 80%);
-  --card-bg: #400913;
-  --border-color: #8f1e31;
-  --accent-purple: #ffd166;
-  --accent-cyan: #ff8c42;
-  --accent-green: #22c55e;
-  --text-main: #fff5f5;
-  --text-muted: #f8c0c8;
-  --app-card-bg: #2d050c;
-}
-
-body.theme-yellow {
-  --start-bg: radial-gradient(circle at 50% 25%, #fefce8 0%, #fef08a 80%);
-  --card-bg: #fef9c3;
-  --border-color: #ca8a04;
-  --accent-purple: #1e3a8a;
-  --accent-cyan: #0284c7;
-  --accent-green: #15803d;
-  --text-main: #1c1503;
-  --text-muted: #3e2d04;
-  --app-card-bg: #fefce8;
-}
-
-body.theme-colorblind-blue-orange {
-  --start-bg: radial-gradient(circle at 50% 25%, #253a54 0%, #0a1017 80%);
-  --card-bg: #20334a;
-  --border-color: #355378;
-  --accent-purple: #0072b2;
-  --accent-cyan: #56b4e9;
-  --accent-green: #e69f00;
-  --text-main: #f0f4f8;
-  --text-muted: #b8cde4;
-  --app-card-bg: #0c131c;
-}
-
-body.theme-colorblind-cyan-magenta {
-  --start-bg: radial-gradient(circle at 50% 25%, #352b4d 0%, #0d0b14 80%);
-  --card-bg: #2c2340;
-  --border-color: #4c3b6d;
-  --accent-purple: #cc79a7;
-  --accent-cyan: #009e73;
-  --accent-green: #f0e442;
-  --text-main: #fbf7fc;
-  --text-muted: #cbbad6;
-  --app-card-bg: #110e19;
-}
-
-body.theme-ocean {
-  --start-bg: radial-gradient(circle at 50% 25%, #132446 0%, #050a14 80%);
-  --card-bg: #0c172d;
-  --border-color: #24417a;
-  --accent-purple: #3b82f6;
-  --accent-cyan: #60a5fa;
-  --accent-green: #10b981;
-  --text-main: #f0f7ff;
-  --text-muted: #b8d4f6;
-  --app-card-bg: #080f1e;
-}
-
-body.theme-azure {
-  --start-bg: radial-gradient(circle at 50% 25%, #10344a 0%, #040e14 80%);
-  --card-bg: #0a2230;
-  --border-color: #1e5a7d;
-  --accent-purple: #06b6d4;
-  --accent-cyan: #38bdf8;
-  --accent-green: #34d399;
-  --text-main: #f0fdff;
-  --text-muted: #b2dff5;
-  --app-card-bg: #071720;
-}
-
-body.theme-scarlet {
-  --start-bg: radial-gradient(circle at 50% 25%, #4c0f17 0%, #140305 80%);
-  --card-bg: #2d090d;
-  --border-color: #821c27;
-  --accent-purple: #f43f5e;
-  --accent-cyan: #fb7185;
-  --accent-green: #22c55e;
-  --text-main: #fff1f2;
-  --text-muted: #f8c0c8;
-  --app-card-bg: #1f0507;
-}
-
-body.theme-solar {
-  --start-bg: radial-gradient(circle at 50% 25%, #3d3010 0%, #0f0c03 80%);
-  --card-bg: #221b08;
-  --border-color: #6b531c;
-  --accent-purple: #f59e0b;
-  --accent-cyan: #fbbf24;
-  --accent-green: #10b981;
-  --text-main: #fffbeb;
-  --text-muted: #eddca8;
-  --app-card-bg: #171205;
-}
+/* The themes are the shared ones: shared/theme/theme.css, then theme-map.css. */
 
 /* ==========================================================================
    Aspect Variations (Solid, Metallic, Glass) for Start Page
@@ -277,40 +48,13 @@ body.aspect-metallic #start-search {
   color: var(--text-main) !important;
 }
 
-body.theme-sepia.aspect-metallic .stat-item,
-body.theme-sepia.aspect-metallic .app-card,
-body.theme-sepia.aspect-metallic #start-search,
-body.theme-mist.aspect-metallic .stat-item,
-body.theme-mist.aspect-metallic .app-card,
-body.theme-mist.aspect-metallic #start-search,
-body.theme-yellow.aspect-metallic .stat-item,
-body.theme-yellow.aspect-metallic .app-card,
-body.theme-yellow.aspect-metallic #start-search,
-body.theme-aero.aspect-metallic .stat-item,
-body.theme-aero.aspect-metallic .app-card,
-body.theme-aero.aspect-metallic #start-search {
-  background: linear-gradient(145deg, #ffffff 0%, #f4ede2 65%, #ede0cd 100%) !important;
+:root[data-tone="light"] body.aspect-metallic .stat-item,
+:root[data-tone="light"] body.aspect-metallic .app-card,
+:root[data-tone="light"] body.aspect-metallic #start-search {
+  background: linear-gradient(145deg, #ffffff 0%, color-mix(in srgb, var(--card-bg) 55%, #ffffff) 65%, var(--card-bg) 100%) !important;
   border-color: var(--border-color) !important;
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.1) !important;
   color: var(--text-main) !important;
-}
-
-body.theme-mist.aspect-metallic .stat-item,
-body.theme-mist.aspect-metallic .app-card,
-body.theme-mist.aspect-metallic #start-search {
-  background: linear-gradient(145deg, #ffffff 0%, #edf3f9 65%, #dce6f0 100%) !important;
-}
-
-body.theme-yellow.aspect-metallic .stat-item,
-body.theme-yellow.aspect-metallic .app-card,
-body.theme-yellow.aspect-metallic #start-search {
-  background: linear-gradient(145deg, #ffffff 0%, #fefce8 65%, #fef08a 100%) !important;
-}
-
-body.theme-aero.aspect-metallic .stat-item,
-body.theme-aero.aspect-metallic .app-card,
-body.theme-aero.aspect-metallic #start-search {
-  background: linear-gradient(145deg, #ffffff 0%, #f0f7fe 65%, #d8e8f8 100%) !important;
 }
 
 body.aspect-metallic .stat-item:hover,
@@ -321,33 +65,30 @@ body.aspect-metallic .app-card:hover {
 }
 
 /* --- 3. GLASS (Frosted Acrylic & Ambient Glow Finish) --- */
+/* Words over a sheen or a glow take the theme's softer text */
+body.aspect-metallic,
 body.aspect-glass {
-  background: radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--accent-purple) 40%, transparent) 0%, transparent 45%), radial-gradient(circle at 82% 78%, color-mix(in srgb, var(--accent-cyan) 35%, transparent) 0%, transparent 50%), radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--accent-green) 25%, transparent) 0%, transparent 40%), var(--start-bg) !important;
+  --text-muted: var(--text-soft);
+}
+
+body.aspect-glass {
+  background: radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--accent-purple) 22%, transparent) 0%, transparent 45%), radial-gradient(circle at 82% 78%, color-mix(in srgb, var(--accent-cyan) 18%, transparent) 0%, transparent 50%), radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--accent-green) 10%, transparent) 0%, transparent 40%), var(--start-bg) !important;
 }
 
 body.aspect-glass .stat-item,
 body.aspect-glass .app-card,
 body.aspect-glass #start-search {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.03) 100%), color-mix(in srgb, var(--card-bg) 40%, transparent) !important;
-  backdrop-filter: blur(28px) saturate(220%) brightness(112%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(220%) brightness(112%) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 100%), color-mix(in srgb, var(--card-bg) 82%, transparent) !important;
+  backdrop-filter: blur(28px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.3) !important;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 14px 36px rgba(0, 0, 0, 0.5) !important;
   color: var(--text-main) !important;
 }
 
-body.theme-sepia.aspect-glass .stat-item,
-body.theme-sepia.aspect-glass .app-card,
-body.theme-sepia.aspect-glass #start-search,
-body.theme-mist.aspect-glass .stat-item,
-body.theme-mist.aspect-glass .app-card,
-body.theme-mist.aspect-glass #start-search,
-body.theme-yellow.aspect-glass .stat-item,
-body.theme-yellow.aspect-glass .app-card,
-body.theme-yellow.aspect-glass #start-search,
-body.theme-aero.aspect-glass .stat-item,
-body.theme-aero.aspect-glass .app-card,
-body.theme-aero.aspect-glass #start-search {
+:root[data-tone="light"] body.aspect-glass .stat-item,
+:root[data-tone="light"] body.aspect-glass .app-card,
+:root[data-tone="light"] body.aspect-glass #start-search {
   background: rgba(255, 255, 255, 0.88) !important;
   border-color: var(--border-color) !important;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 8px 24px rgba(0, 0, 0, 0.08) !important;
@@ -465,7 +206,7 @@ body {
 }
 
 .bang-hint code {
-  color: var(--accent-purple);
+  color: var(--accent-ink);
   background-color: rgba(255, 255, 255, 0.08);
   padding: 1px 4px;
   border-radius: 4px;

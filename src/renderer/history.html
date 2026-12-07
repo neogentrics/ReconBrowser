@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="cyber" data-tone="dark">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-brxFUPl38Ftt9lgpGp94B5lmCd8FpyQoX/0K/REXaEw='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dXr5WPINrAZriw94oZPFDFAinWVB62J6nJ/cFjhw6Z8='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon History</title>
+  <link rel="stylesheet" href="shared/theme/theme.css">
+  <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="startpage.css">
   <style>
     body {
@@ -91,7 +93,7 @@
     #input-history-filter {
       width: 100%;
       height: 38px;
-      background: rgba(0, 0, 0, 0.2);
+      background: var(--shade-strong);
       border: 1px solid var(--border-color);
       border-radius: 8px;
       padding: 0 12px 0 36px;
@@ -120,7 +122,7 @@
 
     .history-select {
       height: 38px;
-      background: rgba(0, 0, 0, 0.2);
+      background: var(--shade-strong);
       border: 1px solid var(--border-color);
       border-radius: 8px;
       color: var(--text-main);
@@ -186,7 +188,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 12px 16px;
-      background: rgba(0, 0, 0, 0.18);
+      background: var(--shade);
       border-bottom: 1px solid var(--border-color);
       cursor: pointer;
       user-select: none;
@@ -278,7 +280,7 @@
     }
 
     .history-item-row:hover .history-item-title {
-      color: var(--accent-purple);
+      color: var(--accent-ink);
     }
 
     .history-item-url {
@@ -307,7 +309,7 @@
 
     .history-item-del:hover {
       background: rgba(239, 68, 68, 0.2);
-      color: #ef4444;
+      color: var(--accent-red);
       opacity: 1;
     }
 
@@ -333,7 +335,7 @@
     }
   </style>
 </head>
-<body class="theme-cyber">
+<body class="aspect-solid">
   <div class="history-page-container">
     <div class="history-hero">
       <div class="history-title-group">
@@ -373,7 +375,7 @@
         <input type="checkbox" id="toggle-page-clear-on-quit" />
         <span>Automatically clear history on browser exit</span>
       </label>
-      <span style="font-size: 11px; opacity: 0.7;">Click any entry to open in a new tab</span>
+      <span style="font-size: 11px;">Click any entry to open in a new tab</span>
     </div>
 
     <!-- History Day Cards Container -->
@@ -398,14 +400,15 @@
     const listContainer = document.getElementById('history-page-list');
     const totalCountEl = document.getElementById('history-total-count');
 
-    // Apply active theme
-    function applyTheme() {
-      const theme = localStorage.getItem('recon_theme') || 'cyber';
-      const aspect = localStorage.getItem('recon_aspect') || 'solid';
-      document.body.className = `theme-${theme} aspect-${aspect}`;
-    }
-    applyTheme();
-    window.addEventListener('storage', applyTheme);
+    // The window hands the theme in: a tab's storage is not the window's, so it
+    // cannot be read here. With no theme named, the page stays as it is.
+    window.applyReconTheme = function(theme, surface, tone) {
+      if (!theme) return;
+      const root = document.documentElement;
+      root.dataset.theme = theme;
+      root.dataset.tone = tone;
+      document.body.className = `aspect-${surface}`;
+    };
 
     // Initial clear-on-quit toggle state
     toggleClearOnQuit.checked = localStorage.getItem('recon_history_clear_on_quit') === 'true';

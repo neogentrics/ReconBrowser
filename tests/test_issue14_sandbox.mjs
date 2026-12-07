@@ -18,20 +18,21 @@ const main = read('src/main/index.js');
 const renderer = read('src/renderer/renderer.js');
 
 /** The bridge the real preload exposes to a page at `address`, plus what reaches IPC. */
-function loadBridge(address = 'file:///app/src/renderer/index.html') {
+function loadBridge(address = 'recon-app://app/renderer/index.html') {
   const calls = [];
   const exposed = {};
   const ipcRenderer = {
     invoke: (...a) => calls.push(['invoke', ...a]),
     send: (...a) => calls.push(['send', ...a]),
-    on: (channel, fn) => calls.push(['on', channel, fn])
+    on: (channel, fn) => calls.push(['on', channel, fn]),
+    sendSync: (channel) => ({ asked: channel })
   };
   const url = new URL(address);
   vm.runInNewContext(read('src/preload/ui.js'), {
     require: () => ({ ipcRenderer, contextBridge: { exposeInMainWorld: (k, v) => { exposed[k] = v; } } }),
-    window: { location: { protocol: url.protocol, pathname: url.pathname } }
+    window: { location: { protocol: url.protocol, host: url.host, pathname: url.pathname } }
   });
-  return { bridge: exposed.recon, calls };
+  return { bridge: exposed.recon, themes: exposed.reconThemes, calls };
 }
 
 describe('Issue #14: the browser window has no Node', () => {
@@ -71,8 +72,13 @@ describe('Issue #14: the browser window has no Node', () => {
     bridge.on('open-link-new-tab', (...args) => got.push(args));
     calls.at(-1)[2]({ sender: 'ipcRenderer' }, { url: 'u' });
     assert.deepEqual(got, [[null, { url: 'u' }]]);
+    // The one thing asked for at once is the theme list, and only the app window gets it
+    assert.deepEqual({ ...loadBridge().themes }, { asked: 'themes:list' });
+    assert.equal(loadBridge('https://evil.example/src/renderer/index.html').themes, undefined);
     assert.equal(loadBridge('https://evil.example/src/renderer/index.html').bridge, undefined);
     assert.equal(loadBridge('file:///tmp/other.html').bridge, undefined);
+    assert.equal(loadBridge('file:///tmp/renderer/index.html').bridge, undefined);
+    assert.equal(loadBridge('recon-app://other/renderer/index.html').bridge, undefined);
   });
 
   it('keeps the window on its own page and sends web links to a tab', () => {

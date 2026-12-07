@@ -10,6 +10,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Reader View keeps to a container's proxy** (#51). On a tab with a proxy, its pictures are now loaded through that tab, and a link opened from Reader View stays in the same container. Video and sound aren't shown in Reader View on such a tab; play them on the page.
 
+## [1.10.9] - 2026-12-01
+
+### Added
+- **Look-alike warning** (#67): if an address you type is one letter from a well-known site, you're asked *Did you mean …?* before it loads. Checked on your computer.
+- **Known scam and malware sites are blocked** with a warning page (#67), from a small built-in list. You can turn on updates from CERT Polska's public warning list; they are off until you do.
+- **Rename and delete bookmark folders** (#69), from a new folder list in the bookmarks menu, by right-click or keyboard. Deleting a folder never deletes its bookmarks: they move to Favorites.
+
+### Security
+- **Stricter loading of the app's own pages** (#65): they no longer load as local files, and the matching extra file privileges are turned off in the release build.
+
+### Changed
+- **The default DNS provider is now Quad9, with Cloudflare as backup** (#67), so Quad9's blocking of known malware domains is used. It may occasionally block a harmless site. If you never chose a provider, you get the new default.
+- HTML files opened from your computer can no longer use `localStorage` or `sessionStorage` (#65).
+- After updating, going back to an earlier version shows bookmarks and settings as they were when you updated (#65).
+- A renamed folder keeps its place in the list (#69).
+- Backup and folder sync carry renamed and deleted folders, so they don't come back (#69). Update every computer that syncs.
+- **New app icon** (#73).
+
+### Fixed
+- A container's working proxy could be blocked when the browser first used it, most often after a restart with the proxy already saved (#71). The check of proxy settings is also stricter, and a container stays blocked while its setting is being checked.
+- After leaving a site you had paused Shields for, the next page's first requests could still be let through (#79).
+- Late news from an earlier page could remove the new page warnings, for example in a just-opened tab. This was fixed before release, so no released version had this fault (#75).
+
+## [1.10.8] - 2026-11-30
+
+### Added
+- **Right-click menus** (#59) for tabs, bookmarks and the bookmarks bar, also from the keyboard with Shift+F10 or the Menu key. Tabs can be pinned, muted, duplicated and reopened. Bookmarks can be edited, moved between folders and deleted.
+
+### Security
+- **Stricter release build** (#55): cookies are encrypted on disk, the app loads only its own packaged code (on Windows and macOS it also checks that the code hasn't changed), and Node's debugging options are off. Cookies you already have keep working. If you go back to an earlier version afterwards, expect to be signed out of sites.
+
+### Changed
+- A bookmark opened in a new tab uses the same container as the tab you're on, and stays private from a private tab.
+
+### Fixed
+- **+ Folder creates an empty folder** (#54). It no longer moves the current page's bookmark. A folder can be empty, and stays when its last bookmark leaves it.
+- **The Windows installer registers Recon Browser as a browser** (#56), so you can choose it under Default apps. It doesn't change your default. Links and HTML files opened with it now open in a tab.
+- **Test DoH tests the provider you chose** (#57) and shows what each one answered.
+- **The password vault keeps passwords out of the window's page** (#58) until you use one.
+- **Private tabs leave no history** (#60). Open Link in New Tab keeps the same container, and stays private from a private tab. Visits already in your history aren't removed.
+- **Proxied containers** (#61): saved audio is downloaded through the proxy. The audio preview and the Gemini viewer are turned off where they can't use it.
+
 ## [1.10.7] - 2026-11-30
 
 This release contains the patches built as 1.10.2 to 1.10.7. They were not published separately.

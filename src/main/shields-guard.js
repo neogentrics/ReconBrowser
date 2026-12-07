@@ -51,6 +51,30 @@ function isPaused(pausedHosts, hosts) {
 }
 
 /**
+ * What each tab has started to load and does not show yet. `watch` is given every
+ * web contents as it is made.
+ */
+function createPageHeadings() {
+  const headings = new Map();
+  function watch(contents) {
+    const id = contents.id;
+    const note = (details) => {
+      if (details.isMainFrame && !details.isSameDocument) headings.set(id, details.url);
+    };
+    contents.on('did-start-navigation', note);
+    contents.on('did-redirect-navigation', note);
+    // An earlier page can arrive after a later one has started, which it must not undo
+    contents.on('did-navigate', (_event, url) => {
+      if (headings.get(id) === url) headings.delete(id);
+    });
+    // Downloads, empty answers and stopped loads end without a page
+    contents.on('did-stop-loading', () => headings.delete(id));
+    contents.once('destroyed', () => headings.delete(id));
+  }
+  return { watch, of: (id) => headings.get(id) || '' };
+}
+
+/**
  * @param {object} options
  * @param {{domain: string, path: string}[]} options.rules  from parseFilterList
  * @param {(host: string) => boolean} [options.isDomainBlocked]  the extra Shields 2.0 list
@@ -58,6 +82,9 @@ function isPaused(pausedHosts, hosts) {
  * @param {() => boolean} options.isEnabled  the global switch
  * @param {Set<string>} options.pausedHosts  sites the user paused
  * @param {(webContentsId: number) => string} [options.pageUrlOf]  the page a tab is showing
+ * @param {(webContentsId: number) => string} [options.headingOf]  the page it has started to load, until it shows it
+ * @param {(host: string) => string|null} [options.knownBad]  the listed name covering a known bad host
+ * @param {(request: object, host: string, listed: string) => void} [options.onKnownBad]
  */
 function createShieldsGuard({
   rules,
@@ -66,12 +93,39 @@ function createShieldsGuard({
   isEnabled,
   pausedHosts,
   pageUrlOf = () => '',
+  headingOf = () => '',
   cleanNavigation = () => null,
   log = () => {},
   onBlocked = () => {},
-  onMedia = () => {}
+  onMedia = () => {},
+  knownBad = () => null,
+  onKnownBad = () => {}
 }) {
   const attached = new WeakSet();
+
+  /**
+   * The page behind a request. A tab's address changes a moment after a new page
+   * starts asking for things, so until then it names the page before. When it
+   * differs from what the tab has started to load, neither is taken on its own:
+   * the page a request came from settles it, and a pause on the page counts only
+   * if it covers both.
+   */
+  function pageBehind(details) {
+    const id = details.webContentsId;
+    const shown = id ? hostOf(pageUrlOf(id)) : '';
+    const heading = id ? hostOf(headingOf(id)) : '';
+    const referrer = hostOf(details.referrer);
+    const either = [shown, heading].filter(Boolean);
+    const agreed = either.every(h => h === either[0]) ? either[0] : '';
+    return {
+      referrer,
+      host: agreed || referrer || heading || shown,
+      isPaused: either.length > 0 && either.every(h => isPaused(pausedHosts, [h]))
+    };
+  }
+
+  /** Whether the user's pause lets this request through: the address, what asked for it, or the page. */
+  const excused = (host, page) => page.isPaused || isPaused(pausedHosts, [host, page.referrer]);
 
   /** Why a request should be blocked, or null to let it through. */
   function blockReason(url, pageHost, resourceType) {
@@ -106,6 +160,21 @@ function createShieldsGuard({
       return {};
     };
 
+    // Known scam and malware sites have their own switch, so this comes before the
+    // global one. It covers pages the user opens too. A paused site is left alone:
+    // for a page, the site being opened; for what a page loads, the page as well.
+    const listed = knownBad(entry.host);
+    if (listed) {
+      const paused = details.resourceType === 'mainFrame'
+        ? isPaused(pausedHosts, [entry.host])
+        : excused(entry.host, pageBehind(details));
+      if (!paused) {
+        log(details.webContentsId, { ...entry, blocked: true, reason: 'Known scam or malware site' });
+        onKnownBad(details, entry.host, listed);
+        return { cancel: true };
+      }
+    }
+
     if (!isEnabled()) return allow('Shields Global Disabled');
 
     // A page the user opens is never cancelled, only what pages load. Its address
@@ -117,10 +186,10 @@ function createShieldsGuard({
       return { redirectURL };
     }
 
-    const pageHost = hostOf(details.webContentsId ? pageUrlOf(details.webContentsId) : '') || hostOf(details.referrer);
-    if (isPaused(pausedHosts, [entry.host, hostOf(details.referrer), pageHost])) return allow('Site Shield Paused');
+    const page = pageBehind(details);
+    if (excused(entry.host, page)) return allow('Site Shield Paused');
 
-    const reason = blockReason(url, pageHost, details.resourceType);
+    const reason = blockReason(url, page.host, details.resourceType);
     if (!reason) return allow('Allowed');
 
     log(details.webContentsId, { ...entry, blocked: true, reason });
@@ -149,4 +218,4 @@ function createShieldsGuard({
   return { attach, handle };
 }
 
-module.exports = { createShieldsGuard, parseFilterList, isPaused, hostOf };
+module.exports = { createShieldsGuard, createPageHeadings, parseFilterList, isPaused, hostOf };

@@ -22,7 +22,9 @@ const fakeSession = (key) => {
       if (config.proxyRules && answers.rejects?.(config.proxyRules)) throw new Error('bad rules');
       ses.config = config; ses.calls.push(['setProxy', config]);
     },
-    resolveProxy: async (url) => answers.resolve?.(ses.config, url) ?? 'PROXY p:1',
+    // As in Chromium, a blocked session answers with nothing
+    resolveProxy: async (url) => (ses.config?.proxyRules?.startsWith('blocked:') ? ''
+      : answers.resolve?.(ses.config, url) ?? 'PROXY p:1'),
     closeAllConnections: async () => { ses.calls.push(['closeAllConnections']); }
   };
   return ses;
@@ -73,7 +75,8 @@ describe('Issue #32: saved proxies are applied once the app is ready', () => {
   it('applies each saved proxy and leaves other containers alone', async () => {
     const manager = saved([['default', ''], ['tor', 'socks5://127.0.0.1:9050'], ['plain', '  '], ['web', 'http://127.0.0.1:8080']]);
     await manager.applyAllProxies();
-    assert.deepEqual([...sessions.keys()].sort(), [BOX + 'tor', BOX + 'web']);
+    // Besides those two, only the trial session each setting is checked on
+    assert.deepEqual([...sessions.keys()].filter(k => k !== 'recon_proxy_trial').sort(), [BOX + 'tor', BOX + 'web']);
     assert.deepEqual(rulesOf(BOX + 'tor'), { mode: 'fixed_servers', proxyRules: 'socks5://127.0.0.1:9050' });
     assert.equal(sessions.get(BOX + 'tor').calls.at(-1)[0], 'closeAllConnections');
   });

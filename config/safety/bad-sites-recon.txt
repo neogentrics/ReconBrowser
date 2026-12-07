@@ -1,0 +1,7 @@
+# Recon Browser's own entries in the list of known bad sites. One host per line.
+
+# A reserved name that can never be a real site. Open it to check that blocking works.
+scam-test.invalid
+
+# A fake Windows support scam page, reached through a mistyped address (November 2026)
+newowlll-27mbph05.on-forge.com

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.10] - 2026-12-07
+
+### Added
+- **Themes shared across the Recon apps** (#82), from the shared theme set v0.4.0, with eight more to choose from: Paper, Blue, Red, Plum, Evergreen Soft, Aero, Aero Sky and Blue/Orange, for 26 in all.
+
+### Changed
+- Theme names are shorter, and your saved theme is carried over. Crimson Horizon is now **Crimson**, and Classic Recon Dark is **Night**.
+- Text on accent buttons is now dark on 15 of the 19 earlier themes, **including Cyber, the default**. It stays white on Sepia, Mist, Yellow and Aero Sky.
+- Some accent colours are lighter: Cyber, Obsidian, Ocean, Scarlet and Evergreen a little, and Blue-Orange (colour-blind) clearly.
+- The top bar and tabs take the shared colours. On most dark themes the difference is small. **Sepia now has a dark brown top bar** over a cream page. Night, Forest, Dusk, Mist and Yellow take the shared colours throughout. In High Contrast the yellow lines are now white and the yellow is warmer.
+- High Contrast no longer takes the Metallic or Glass finish. Your finish returns with the next theme.
+- Metallic and Glass use much less black on light themes. Glass dialogs are a little more solid on every theme, and the start page's Glass has less colour behind its words.
+- Status colours and button text now suit the surface behind them (the green on dark themes is lighter). Scroll bars and check boxes follow the theme.
+- If you go back to an earlier version, a theme it doesn't know shows as Cyber until you pick another.
+
+### Fixed
+- **Reader View keeps to a container's proxy** (#51). On a tab with a proxy, its pictures are now loaded through that tab, and a link opened from Reader View stays in the same container. Video and sound aren't shown in Reader View on such a tab; play them on the page.
+- The History page now follows your theme (#82). It always showed Cyber.
+- Text that was hard to read in many places, mostly on light themes and under Glass (#82).
+
 ## [1.10.9] - 2026-12-01
 
 ### Added

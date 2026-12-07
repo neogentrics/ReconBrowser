@@ -42,6 +42,7 @@ const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, createPageHeadings, parseFilterList, isPaused } = require('./shields-guard');
 const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
+const { readerPictures } = require('./reader-pictures');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
 const { launchTargets } = require('./launch-targets');
@@ -1333,6 +1334,14 @@ ipcMain.handle('app-link:unlink', async (event, appId) => {
   await appLinkInstance.unlink(appId);
   return { success: true };
 });
+
+// Reader View's pictures, for a tab whose proxy the browser window doesn't share
+ipcMain.handle('reader:load-pictures', (event, { contentsId, addresses } = {}) => readerPictures({
+  contents: Number.isInteger(contentsId) ? electronWebContents.fromId(contentsId) : null,
+  ownerId: event.sender.id,
+  windowSession: event.sender.session,
+  addresses
+}));
 
 ipcMain.handle('app-link:format-clip', (event, clipOptions) => {
   return buildClipDocument(clipOptions);

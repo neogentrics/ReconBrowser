@@ -24,6 +24,7 @@ const INVOKE = [
   'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
   'ollama:ask', 'ollama:check', 'ollama:extract-claims', 'ollama:rewrite', 'ollama:summarize',
   'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
+  'reader:load-pictures',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',

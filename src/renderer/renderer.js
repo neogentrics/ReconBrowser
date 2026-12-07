@@ -1989,7 +1989,15 @@ async function toggleReaderView() {
     readerByline.textContent = article.byline ? `By ${article.byline}` : `From ${new URL(activeTab.url).hostname}`;
     readerSiteName.textContent = new URL(activeTab.url).hostname;
     readerTimeEst.textContent = `${Math.max(1, Math.ceil(article.words / 200))} min read (${article.words} words)`;
-    readerBody.replaceChildren(window.sanitizeArticle(article.contentHtml, activeTab.url, document, new DOMParser()));
+    // Built in a document that loads nothing, so no picture is fetched before we
+    // know whether this tab has a proxy the window doesn't use
+    const staging = document.implementation.createHTMLDocument('');
+    const content = window.sanitizeArticle(article.contentHtml, activeTab.url, staging, new DOMParser());
+    await window.readerMedia.keepToProxy(content, (addresses) => ipcRenderer.invoke('reader:load-pictures', {
+      contentsId: activeTab.webviewEl.getWebContentsId(), addresses
+    }));
+    if (tabs.get(activeTabId) !== activeTab) return; // the user moved on while pictures loaded
+    readerBody.replaceChildren(document.importNode(content, true));
 
     activeTab.readerActive = true;
     readerOverlay.classList.remove('reader-overlay-hidden');
@@ -1999,6 +2007,19 @@ async function toggleReaderView() {
     showToast('Failed to load Reader View on this page.');
   }
 }
+
+// A link in Reader View opens in a tab like the article's: same container, so the
+// same proxy. Left to itself it would open in the Default container.
+function openReaderLink(event) {
+  const link = event.target.closest?.('a[href]');
+  if (!link) return;
+  event.preventDefault();
+  if (event.button === 2) return;
+  const tab = tabs.get(activeTabId);
+  if (tab && hasScheme(link.href, ['http:', 'https:'])) createTab(link.href, true, tab.containerId, tab.isEphemeral);
+}
+readerBody.addEventListener('click', openReaderLink);
+readerBody.addEventListener('auxclick', openReaderLink);
 
 btnReaderView.addEventListener('click', () => toggleReaderView());
 btnReaderClose.addEventListener('click', () => toggleReaderView());

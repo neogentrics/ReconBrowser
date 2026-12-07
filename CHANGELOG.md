@@ -7,9 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- **Reader View keeps to a container's proxy** (#51). On a tab with a proxy, its pictures are now loaded through that tab, and a link opened from Reader View stays in the same container. Video and sound aren't shown in Reader View on such a tab; play them on the page.
-
 ## [1.10.9] - 2026-12-01
 
 ### Added

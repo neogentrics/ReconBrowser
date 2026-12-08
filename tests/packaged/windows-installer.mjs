@@ -134,19 +134,23 @@ function powershell(script, env) {
   assert.equal(out.status, 0, out.stderr);
   return out.stdout;
 }
-/** { target, icon, id } of a shortcut, in lower case */
+// The temporary folder is spelled the short way here (RUNNER~1) and Windows may answer
+// with the long one, so paths are compared spelled in full
+const full = (file) => { try { return fs.realpathSync.native(file).toLowerCase(); } catch { return file.toLowerCase(); } };
+const fullIcon = (location) => location.replace(/^(.*)(,-?\d+)$/, (_, file, index) => full(file) + index);
+/** { target, icon, id } of a shortcut, paths spelled in full and lower case */
 function shortcut(file) {
   const [target, icon, id] = powershell(
     "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RB_LNK); $s.TargetPath; $s.IconLocation; " +
     "$f = (New-Object -ComObject Shell.Application).Namespace((Split-Path $env:RB_LNK)).ParseName((Split-Path $env:RB_LNK -Leaf)); " +
     "[string]$f.ExtendedProperty('System.AppUserModel.ID')", { RB_LNK: file }).split(/\r?\n/);
-  return { target: target.toLowerCase(), icon: icon.toLowerCase(), id };
+  return { target: full(target), icon: fullIcon(icon), id };
 }
 const setShortcut = (file, { target = null, icon }) => powershell(
   "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RB_LNK); if ($env:RB_TARGET) { $s.TargetPath = $env:RB_TARGET }; $s.IconLocation = $env:RB_ICON; $s.Save()",
   { RB_LNK: file, RB_TARGET: target || '', RB_ICON: icon });
 const APP_ID = 'com.neogentrics.reconbrowser';
-const shows = (file, icon, what) => assert.equal(shortcut(file).icon, `${icon.toLowerCase()},0`, what);
+const shows = (file, icon, what) => assert.equal(shortcut(file).icon, `${full(icon)},0`, what);
 
 const seen = [];
 const site = http.createServer((req, res) => {
@@ -177,7 +181,7 @@ try {
   await step('makes Start menu and desktop shortcuts that show the icon file', () => {
     for (const file of [menu, desktop]) {
       const made = shortcut(file);
-      assert.equal(made.target, exe.toLowerCase(), file);
+      assert.equal(made.target, full(exe), file);
       shows(file, ownIcon(), file);
       assert.equal(made.id, APP_ID, `${file}: AppUserModelID`);
     }
@@ -251,7 +255,7 @@ try {
     install('--updated');
     for (const file of [menu, pin]) {
       shows(file, ownIcon(), file);
-      assert.equal(shortcut(file).target, exe.toLowerCase(), file);
+      assert.equal(shortcut(file).target, full(exe), file);
       assert.equal(shortcut(file).id, APP_ID, `${file}: AppUserModelID`);
     }
     shows(otherPin, notepad, 'another program’s pin was changed');

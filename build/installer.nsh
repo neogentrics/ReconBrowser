@@ -41,6 +41,16 @@
   Pop $R9
 !macroend
 
+; Spells a path in full, so that one written the short way (RUNNER~1) still matches.
+; A path that doesn't exist stays as it is. Uses $1 and $8.
+!macro rbLongPath VAR REG
+  StrCpy $8 ""
+  System::Call 'kernel32::GetLongPathNameW(w ${REG}, w .r8, i ${NSIS_MAX_STRLEN}) i .r1'
+  ${if} $1 <> 0
+    StrCpy ${VAR} "$8"
+  ${endIf}
+!macroend
+
 ; Points one existing shortcut at the icon file. The .lnk is opened and saved, not
 ; remade, so its AppUserModelID, arguments and hotkey stay. Left alone: a shortcut
 ; that is missing (the person deleted it), one that starts another program, and one
@@ -65,9 +75,13 @@
           ExpandEnvStrings $6 "$6"
           StrLen $8 "$INSTDIR\${RB_ICON_PREFIX}"
           StrCpy $9 "$6" $8
-          ${if} $5 == "${RB_EXE}"
+          StrCpy $4 "${RB_EXE}"
+          !insertmacro rbLongPath $4 r4
+          !insertmacro rbLongPath $5 r5
+          ${if} $5 == $4
+            !insertmacro rbLongPath $6 r6
             ${if} $6 == ""
-            ${orIf} $6 == "${RB_EXE}"
+            ${orIf} $6 == $4
             ${orIf} $9 == "$INSTDIR\${RB_ICON_PREFIX}"
               StrCpy $4 "$INSTDIR\${RB_ICON_FILE}"
               System::Call '$0->17(w r4, i 0) i .r1' ; SetIconLocation

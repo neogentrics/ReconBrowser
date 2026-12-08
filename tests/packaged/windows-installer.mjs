@@ -116,6 +116,38 @@ function checkRemoved() {
   }
 }
 
+// The shortcuts, where this kind of install puts them
+const menu = allUsers
+  ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Recon Browser.lnk')
+  : path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Recon Browser.lnk');
+const desktop = path.join(allUsers ? process.env.PUBLIC : process.env.USERPROFILE, 'Desktop', 'Recon Browser.lnk');
+const pins = path.join(process.env.APPDATA, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar');
+// Stand-ins for taskbar pins: one of this app under another name, one of another program
+const pin = path.join(pins, 'RB test pin.lnk');
+const otherPin = path.join(pins, 'RB test other program.lnk');
+const notepad = path.join(process.env.SystemRoot, 'System32', 'notepad.exe');
+const ownIcon = () => path.join(folder, fs.readdirSync(folder).find(f => /^recon-browser-icon-[0-9a-f]+\.ico$/.test(f)) || 'no-icon-file');
+
+function powershell(script, env) {
+  const out = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${script}`],
+    { encoding: 'utf8', env: { ...process.env, ...env }, timeout: 60000 });
+  assert.equal(out.status, 0, out.stderr);
+  return out.stdout;
+}
+/** { target, icon, id } of a shortcut, in lower case */
+function shortcut(file) {
+  const [target, icon, id] = powershell(
+    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RB_LNK); $s.TargetPath; $s.IconLocation; " +
+    "$f = (New-Object -ComObject Shell.Application).Namespace((Split-Path $env:RB_LNK)).ParseName((Split-Path $env:RB_LNK -Leaf)); " +
+    "[string]$f.ExtendedProperty('System.AppUserModel.ID')", { RB_LNK: file }).split(/\r?\n/);
+  return { target: target.toLowerCase(), icon: icon.toLowerCase(), id };
+}
+const setShortcut = (file, { target = null, icon }) => powershell(
+  "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RB_LNK); if ($env:RB_TARGET) { $s.TargetPath = $env:RB_TARGET }; $s.IconLocation = $env:RB_ICON; $s.Save()",
+  { RB_LNK: file, RB_TARGET: target || '', RB_ICON: icon });
+const APP_ID = 'com.neogentrics.reconbrowser';
+const shows = (file, icon, what) => assert.equal(shortcut(file).icon, `${icon.toLowerCase()},0`, what);
+
 const seen = [];
 const site = http.createServer((req, res) => {
   seen.push(req.url);
@@ -141,6 +173,15 @@ try {
   });
   await step(`registers http, https, .htm and .html in ${HIVE}`, checkRegistered);
   await step('leaves the default programs as they were', () => assert.equal(defaults(), before));
+
+  await step('makes Start menu and desktop shortcuts that show the icon file', () => {
+    for (const file of [menu, desktop]) {
+      const made = shortcut(file);
+      assert.equal(made.target, exe.toLowerCase(), file);
+      shows(file, ownIcon(), file);
+      assert.equal(made.id, APP_ID, `${file}: AppUserModelID`);
+    }
+  });
 
   // The registered command is "<exe>" -- "<address>". The test's own options go before "--".
   const app = describeApp(exe);
@@ -199,10 +240,36 @@ try {
     assert.equal(defaults(), before);
   });
 
+  await step('an update gives existing shortcuts and the taskbar pin the icon, keeping their ID', () => {
+    // As an earlier version left them: the icon taken from the program itself
+    setShortcut(menu, { icon: `${exe},0` });
+    assert.equal(shortcut(menu).id, APP_ID, 'preparing the test lost the ID');
+    fs.mkdirSync(pins, { recursive: true });
+    fs.copyFileSync(menu, pin);
+    setShortcut(otherPin, { target: notepad, icon: `${notepad},0` });
+    fs.rmSync(desktop);
+    install('--updated');
+    for (const file of [menu, pin]) {
+      shows(file, ownIcon(), file);
+      assert.equal(shortcut(file).target, exe.toLowerCase(), file);
+      assert.equal(shortcut(file).id, APP_ID, `${file}: AppUserModelID`);
+    }
+    shows(otherPin, notepad, 'another program’s pin was changed');
+    assert.equal(fs.existsSync(desktop), false, 'a deleted desktop shortcut came back');
+  });
+
+  await step('an update leaves an icon the person chose', () => {
+    setShortcut(menu, { icon: `${notepad},0` });
+    install('--updated');
+    shows(menu, notepad);
+  });
+
   await step('removes everything it registered on uninstall, and changes no default', () => {
     uninstall();
     installed = false;
     checkRemoved();
+    assert.equal(fs.existsSync(menu), false, 'the Start menu shortcut is still there');
+    assert.equal(fs.existsSync(folder) && fs.readdirSync(folder).some(f => f.endsWith('.ico')), false, 'the icon file is still there');
     assert.equal(defaults(), before);
     assert.deepEqual(typeKeys(), typeKeysBefore, 'no key made for the installation is left behind');
     if (ownCanary) assert.equal(value(CANARY), 'SomeOtherProgram.test', 'a key holding another program’s value was removed');
@@ -218,6 +285,7 @@ try {
     try { uninstall(); } catch (err) { console.error(`Cleanup failed: ${err.message}`); }
   }
   if (ownCanary) reg('delete', CANARY, '/f');
+  for (const file of [pin, otherPin]) fs.rmSync(file, { force: true });
 }
 console.log(failed ? '\nFAILED' : '\nAll installer checks passed');
 process.exit(failed ? 1 : 0);

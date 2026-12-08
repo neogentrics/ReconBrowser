@@ -126,7 +126,7 @@ export function fakeWindow(id) {
 }
 
 /** A whole local control, as main/index.js builds it, in a temporary profile. */
-export function setUp({ userData = temporary(), safe = fakeSafe(), answer = 0, subnets = () => null, serverOptions = {}, env = {} } = {}) {
+export function setUp({ userData = temporary(), safe = fakeSafe(), answer = 0, subnets = () => null, serverOptions = {}, env = {}, confirm = async () => ({ ok: true }) } = {}) {
   const tabs = new Map();
   const wins = [fakeWindow(1), fakeWindow(2)];
   const sessions = new Map();
@@ -152,7 +152,8 @@ export function setUp({ userData = temporary(), safe = fakeSafe(), answer = 0, s
     netGuard: new NetGuard({ subnets, resolveTimeout: 500 }),
     settleMs: 0,
     serverOptions,
-    env
+    env,
+    confirm
   });
   control.registerIpc({
     handle: (channel, fn) => ipcHandlers.set(channel, fn),

@@ -178,7 +178,7 @@ async function remote(computer, name, comparison) {
 }
 
 async function live() {
-  const profile = path.join(process.env.APPDATA, 'Recon Browser');
+  const profile = process.env.RB_PROFILE || path.join(process.env.APPDATA, 'Recon Browser');
   const file = path.join(profile, 'local-control', 'endpoint.json');
   let endpoint;
   try {

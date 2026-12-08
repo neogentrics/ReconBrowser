@@ -1,16 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="cyber" data-tone="dark" data-surface="solid" data-colors="normal" data-app="recon-browser">
 <head>
   <meta charset="UTF-8">
   <!-- No inline or remote script. Inline styles are used throughout; Reader View and
        the audio list show images and media from the web. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src 'self' file: data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Recon Browser</title>
+  <link rel="stylesheet" href="shared/theme/theme.css">
+  <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="theme-cyber">
+<body class="aspect-solid">
   <!-- Tab Strip -->
-  <div id="tab-strip">
+  <div id="tab-strip" class="tabstrip">
     <!-- Workspace Selector Pill (v1.10.0) -->
     <div class="workspace-pill" id="workspace-pill" title="Current Project Workspace. Click to switch or create workspaces.">
       <span class="workspace-pill-icon" id="workspace-pill-icon">🌐</span>
@@ -19,7 +21,7 @@
     </div>
 
     <!-- Workspace Dropdown Menu -->
-    <div id="workspace-dropdown-menu" class="workspace-dropdown" style="display: none;">
+    <div id="workspace-dropdown-menu" class="rb-page-colors workspace-dropdown" style="display: none;">
       <div class="workspace-dropdown-header">
         <span>📁 Project Workspaces</span>
         <button id="btn-add-workspace-quick" class="workspace-add-mini-btn" title="Create New Workspace">+</button>
@@ -30,7 +32,7 @@
       </div>
     </div>
 
-    <div id="tabs-container"></div>
+    <div id="tabs-container" role="tablist"></div>
     <button id="btn-new-tab" title="New Tab (Ctrl+T)">+</button>
 
     <!-- Claude link: shown only while it is on -->
@@ -42,7 +44,7 @@
   </div>
 
   <!-- Top Navigation & Omnibar -->
-  <header id="recon-navbar">
+  <header id="recon-navbar" class="toolbar">
     <div class="nav-controls">
       <button id="btn-back" title="Back (Alt+Left)">‹</button>
       <button id="btn-forward" title="Forward (Alt+Right)">›</button>
@@ -63,7 +65,7 @@
         <span class="container-badge-name" id="omnibar-container-name">Default</span>
       </div>
       <!-- Container Quick Picker Dropdown -->
-      <div id="container-picker-menu" class="container-picker-dropdown" style="display: none;">
+      <div id="container-picker-menu" class="rb-page-colors container-picker-dropdown" style="display: none;">
         <div class="container-picker-header">
           <span>📦 Active Persona Jars</span>
           <span style="font-size: 10px; color: var(--text-muted);">Partition Isolated</span>
@@ -95,7 +97,7 @@
     <!-- Recon Apps Ecosystem Quick Menu -->
     <div class="ecosystem-menu" id="ecosystem-menu-container">
       <button id="btn-ecosystem" title="Recon Apps Hub">⚡ Recon Apps</button>
-      <div class="ecosystem-dropdown" id="ecosystem-dropdown">
+      <div class="rb-page-colors ecosystem-dropdown" id="ecosystem-dropdown">
         <div class="dropdown-header">Recon Towers Ecosystem</div>
         <a href="#" data-url="https://recontowers.com" class="menu-item">🌐 Recon Towers Hub</a>
         <a href="#" data-url="https://neogentrics.com" class="menu-item">🏢 Neo Gentrics</a>
@@ -118,12 +120,12 @@
     <!-- Bookmarks Quick Menu Button -->
     <div class="bookmarks-menu-container" style="position: relative;">
       <button id="btn-bookmarks-toggle" class="nav-icon-btn" title="Bookmarks (Ctrl+B)">★</button>
-      <div class="bookmarks-dropdown" id="bookmarks-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 300px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 1000; padding: 6px; font-size: 12px;">
+      <div class="rb-page-colors bookmarks-dropdown" id="bookmarks-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 300px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 1000; padding: 6px; font-size: 12px;">
         <div class="dropdown-header" style="padding: 6px 10px; font-weight: 700; border-bottom: 1px solid var(--border-color); color: var(--text-main); display: flex; justify-content: space-between; align-items: center;">
           <span>★ Bookmarks</span>
           <div style="display: flex; gap: 4px;">
             <button id="btn-new-bookmark-folder" style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-main); padding: 2px 6px; border-radius: 4px; font-size: 11px; cursor: pointer;" title="Create new bookmark folder">+ 📁 Folder</button>
-            <button id="btn-add-bookmark" style="background: var(--accent-purple); color: white; border: none; padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">+ Page</button>
+            <button id="btn-add-bookmark" style="background: var(--accent-purple); color: var(--on-accent); border: none; padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">+ Page</button>
           </div>
         </div>
         <div class="bookmarks-toolbar" style="display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border-color); align-items: center;">
@@ -135,6 +137,10 @@
           <select id="select-bookmark-folder" class="settings-select" style="font-size: 11px; padding: 2px 4px; height: 24px; flex: 1;">
             <option value="all">All Folders</option>
           </select>
+        </div>
+        <div id="bookmark-folder-section" hidden>
+          <div class="bookmark-folder-heading" id="bookmark-folder-heading">Folders</div>
+          <div id="bookmark-folder-list" role="group" aria-labelledby="bookmark-folder-heading"></div>
         </div>
         <div id="bookmarks-list" style="max-height: 280px; overflow-y: auto; padding: 4px 0;">
           <div class="bookmark-empty" style="padding: 10px; color: var(--text-muted); text-align: center; font-size: 11.5px;">No bookmarks yet. Press + or Ctrl+D to bookmark the active tab.</div>
@@ -153,7 +159,7 @@
     <!-- Password Vault & Autofill Button -->
     <div class="vault-menu-container" style="position: relative;">
       <button id="btn-vault-toggle" class="nav-icon-btn" title="Password Vault & Autofill (Ctrl+Shift+L)">🔑</button>
-      <div class="vault-dropdown" id="vault-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 280px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 1000; padding: 8px; font-size: 12px;">
+      <div class="rb-page-colors vault-dropdown" id="vault-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 280px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 1000; padding: 8px; font-size: 12px;">
         <div class="dropdown-header" style="padding: 4px 6px 8px; font-weight: 700; border-bottom: 1px solid var(--border-color); color: var(--text-main); display: flex; justify-content: space-between; align-items: center;">
           <span>🔑 Recon Vault</span>
           <button id="btn-vault-open-settings" style="background: transparent; border: none; color: var(--accent-cyan); font-size: 11px; cursor: pointer;">Manage Vault</button>
@@ -164,7 +170,7 @@
         </div>
         <div style="height: 1px; background: var(--border-color); margin: 6px 0;"></div>
         <div style="display: flex; gap: 6px;">
-          <button id="btn-vault-quick-add" style="flex: 1; background: var(--accent-purple); border: none; color: white; padding: 5px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">+ Add Login</button>
+          <button id="btn-vault-quick-add" style="flex: 1; background: var(--accent-purple); border: none; color: var(--on-accent); padding: 5px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;">+ Add Login</button>
           <button id="btn-vault-quick-generate" style="flex: 1; background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-main); padding: 5px; border-radius: 4px; font-size: 11px; cursor: pointer;">⚡ Generate</button>
         </div>
       </div>
@@ -181,8 +187,8 @@
       <span>Make <strong>Recon Browser</strong> your default browser for hardened privacy and zero telemetry?</span>
     </div>
     <div style="display: flex; gap: 8px;">
-      <button id="btn-banner-set-default" style="background: var(--accent-purple); color: white; border: none; padding: 4px 12px; border-radius: 4px; font-size: 11.5px; font-weight: 600; cursor: pointer;">Set as Default</button>
-      <button id="btn-banner-dismiss-default" style="background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 4px; font-size: 11.5px; cursor: pointer;">Not Now</button>
+      <button id="btn-banner-set-default" style="background: var(--accent-purple); color: var(--on-accent); border: none; padding: 4px 12px; border-radius: 4px; font-size: 11.5px; font-weight: 600; cursor: pointer;">Set as Default</button>
+      <button id="btn-banner-dismiss-default" style="background: transparent; color: #cbd5e1; border: 1px solid #475569; padding: 4px 10px; border-radius: 4px; font-size: 11.5px; cursor: pointer;">Not Now</button>
     </div>
   </div>
 
@@ -196,7 +202,7 @@
   </div>
 
   <!-- Optional Bookmarks Bar Below Navbar -->
-  <div id="bookmarks-bar" class="bookmarks-bar" style="display: none; height: 32px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
+  <div id="bookmarks-bar" class="bookmarks-bar toolbar" tabindex="0" aria-label="Bookmarks bar" style="display: none; height: 32px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
     <!-- Rendered bookmarks buttons go here -->
   </div>
 
@@ -220,6 +226,17 @@
   <!-- Split Workspace: Webviews & Docked Author Desk Companion Rail (v1.6.0) -->
   <div id="workspace-container" class="workspace-container">
     <main id="browser-container">
+      <!-- Shown over a tab to ask about a look-alike address, or in place of a known bad site -->
+      <div id="site-warning" role="alertdialog" aria-labelledby="site-warning-title" aria-describedby="site-warning-message" hidden>
+        <div class="site-warning-card">
+          <div class="site-warning-icon" aria-hidden="true">⚠️</div>
+          <h2 id="site-warning-title"></h2>
+          <p id="site-warning-message"></p>
+          <p id="site-warning-url" class="load-error-url"></p>
+          <div id="site-warning-buttons" class="site-warning-buttons"></div>
+          <p id="site-warning-note" class="load-error-detail"></p>
+        </div>
+      </div>
       <!-- Shown over a tab whose page could not be loaded -->
       <div id="load-error" role="alert" hidden>
         <div class="load-error-card">
@@ -459,38 +476,7 @@
                 <small>Choose your color palette scheme</small>
               </div>
               <select id="select-theme" class="settings-select">
-                <optgroup label="Default & Neutrals">
-                  <option value="cyber" selected>Recon Cyber Dark (Default)</option>
-                  <option value="obsidian">Pure Obsidian</option>
-                  <option value="slate">Recon Slate</option>
-                  <option value="sepia">Warm Sepia</option>
-                  <option value="mist">Nordic Mist</option>
-                </optgroup>
-                <optgroup label="Blue Spectrum">
-                  <option value="ocean">Cobalt Abyss (Deep Blue)</option>
-                  <option value="azure">Glacial Azure (Light Blue)</option>
-                </optgroup>
-                <optgroup label="Purple Spectrum">
-                  <option value="dusk">Midnight Dusk (Royal Purple)</option>
-                  <option value="dark">Classic Recon Dark</option>
-                </optgroup>
-                <optgroup label="Red Spectrum">
-                  <option value="red">Crimson Horizon (Burgundy Red)</option>
-                  <option value="scarlet">Scarlet Blaze (Vivid Red)</option>
-                </optgroup>
-                <optgroup label="Yellow & Gold Spectrum">
-                  <option value="yellow">Amber Sunset (Bronze Yellow)</option>
-                  <option value="solar">Solar Flare (Cyber Gold)</option>
-                </optgroup>
-                <optgroup label="Green Spectrum">
-                  <option value="forest">Deep Forest (Dark Green)</option>
-                  <option value="evergreen">Evergreen (Vivid Green)</option>
-                </optgroup>
-                <optgroup label="Accessibility & ADA">
-                  <option value="contrast">High Contrast (ADA Compliant)</option>
-                  <option value="colorblind-blue-orange">Colorblind Blue-Orange (ADA)</option>
-                  <option value="colorblind-cyan-magenta">Colorblind Cyan-Magenta (ADA)</option>
-                </optgroup>
+                <!-- Filled from the shared theme list -->
               </select>
             </div>
 
@@ -498,6 +484,7 @@
               <div class="setting-label-group">
                 <strong>Theme Aspect (Finish)</strong>
                 <small>Surface lighting and material finish</small>
+                <small id="aspect-note" hidden>This theme is flat, so it takes no finish.</small>
               </div>
               <select id="select-aspect" class="settings-select">
                 <option value="solid" selected>Solid (Matte)</option>
@@ -607,13 +594,32 @@
                 <option value="cloudflare">Cloudflare only</option>
                 <option value="google">Google only</option>
                 <option value="quad9">Quad9 only</option>
-                <option value="cloudflare-quad9" selected>Cloudflare + Quad9</option>
-                <option value="cloudflare-google">Cloudflare + Google</option>
+                <option value="quad9-cloudflare" selected>Quad9, then Cloudflare</option>
+                <option value="cloudflare-google">Cloudflare, then Google</option>
               </select>
             </div>
             <div style="margin: 6px 0 12px;">
-              <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH Status (Cloudflare)...</button>
+              <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH</button>
+              <div id="doh-test-result" class="doh-test-result" role="status" hidden></div>
             </div>
+
+            <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Scam &amp; Malware Protection</h5>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong><label for="toggle-bad-sites">Block known scam and malware sites</label></strong>
+                <small>Stops sites that are on a list of known scam, phishing and malware sites, and warns you. The check is made on this computer: the addresses you visit are never sent anywhere. Pausing Shields for a site pauses this for it too. Turning Shields off as a whole does not. The built-in list is small, so it can’t catch every bad site.</small>
+              </div>
+              <input type="checkbox" id="toggle-bad-sites" class="recon-checkbox" checked />
+            </div>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong><label for="toggle-list-updates">Update the list from public feeds</label></strong>
+                <small>Off unless you turn it on, because it is a network request. When on, Recon Browser downloads the whole CERT Polska Warning List from hole.cert.pl, now and about every 6 hours. That server sees your IP address, never the sites you visit. No account or key is needed.</small>
+                <small id="bad-sites-status" role="status"></small>
+              </div>
+              <input type="checkbox" id="toggle-list-updates" class="recon-checkbox" />
+            </div>
+            <p class="load-error-detail">Also, when an address you type is one letter away from a well-known site, you are asked before it loads.</p>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Global Shield Protections</h5>
             <div class="setting-toggle-row">
@@ -695,7 +701,7 @@
           <div class="settings-panel" id="panel-history">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px;">
               <h4 class="panel-heading" style="margin: 0;">Browsing History</h4>
-              <button id="btn-open-full-history-tab" type="button" class="btn-primary" style="font-size: 11.5px; padding: 5px 12px; background: var(--accent-purple); color: white; border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <button id="btn-open-full-history-tab" type="button" class="btn-primary" style="font-size: 11.5px; padding: 5px 12px; background: var(--accent-purple); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
                 <span>🚀 Open Dedicated History Tab (Ctrl+H)</span>
               </button>
             </div>
@@ -737,14 +743,14 @@
             <div class="vault-security-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
               <span style="font-size: 20px;">🔒</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-cyan); display: block;">Hardware-Backed OS Encryption (safeStorage)</strong>
+                <strong style="color: var(--text-main); display: block;">Hardware-Backed OS Encryption (safeStorage)</strong>
                 <span style="color: var(--text-muted);">Logins are encrypted locally on disk (recon_vault.enc) with Windows DPAPI / Keychain. Zero cloud syncing, zero telemetry.</span>
               </div>
             </div>
 
             <!-- How It Works Guide Box -->
             <div style="background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.25); border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; font-size: 11.5px; line-height: 1.5; color: var(--text-main);">
-              <div style="font-weight: 700; color: var(--accent-purple); margin-bottom: 4px;">💡 How Password Vault &amp; Autofill Work:</div>
+              <div style="font-weight: 700; color: var(--accent-ink); margin-bottom: 4px;">💡 How Password Vault &amp; Autofill Work:</div>
               <ul style="margin: 0; padding-left: 18px; color: var(--text-muted); display: flex; flex-direction: column; gap: 3px;">
                 <li><strong>Local Encrypted Storage:</strong> Your passwords are saved in an encrypted vault on this machine using your Windows user account key. No cloud accounts needed.</li>
                 <li><strong>1-Click Autofill:</strong> When browsing a website with a saved login, the key button (<span style="color: var(--text-main);">🔑</span>) in the top right navbar shows your credentials. Click the account to fill your username and password.</li>
@@ -789,7 +795,7 @@
             <div class="sync-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(124, 58, 237, 0.1); border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
               <span style="font-size: 22px;">🛡️</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-purple); display: block;">Zero-Knowledge, Accountless Folder Sync (AES-256-GCM)</strong>
+                <strong style="color: var(--accent-ink); display: block;">Zero-Knowledge, Accountless Folder Sync (AES-256-GCM)</strong>
                 <span style="color: var(--text-muted);">Sync across your devices without creating an account or trusting a remote cloud. Point to any folder synced by Syncthing, Nextcloud, local network share, or USB drive. All data is encrypted with scrypt &amp; AES-256-GCM before writing to disk.</span>
               </div>
             </div>
@@ -907,7 +913,7 @@
             <div class="archive-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
               <span style="font-size: 20px;">📚</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-cyan); display: block;">Self-Contained Offline Web Preservation</strong>
+                <strong style="color: var(--text-main); display: block;">Self-Contained Offline Web Preservation</strong>
                 <span style="color: var(--text-muted);">Saved pages bundle the complete DOM, styling, images, and fonts into an isolated local archive file. Works 100% offline for citations, research papers, and permanent documentation.</span>
               </div>
             </div>
@@ -976,9 +982,15 @@
               <div class="setting-label-group">
                 <strong>Turn on Claude link</strong>
                 <small>Off by default. Recon Browser sends nothing itself, but what Claude reads goes to Claude, and Claude’s apps may keep copies.</small>
+                <small id="local-control-check-note"></small>
               </div>
               <input type="checkbox" id="toggle-local-control" class="recon-checkbox" />
             </div>
+            <p class="lc-text">
+              <strong>Needs Node.js.</strong> Claude and the terminal tool connect through a small script that your own
+              copy of Node.js runs (from nodejs.org). Without Node.js the setup commands fail and nothing can connect;
+              the rest of the browser works as before.
+            </p>
             <div class="lc-warning" id="local-control-error" role="alert" hidden></div>
 
             <div id="local-control-on" hidden>
@@ -1039,7 +1051,7 @@
             <div class="sync-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(124, 58, 237, 0.1); border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
               <span style="font-size: 22px;">✍️</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-purple); display: block;">Author Desk Companion &amp; RT Audio Studio Ingestion Hub</strong>
+                <strong style="color: var(--accent-ink); display: block;">Author Desk Companion &amp; RT Audio Studio Ingestion Hub</strong>
                 <span style="color: var(--text-muted);">Split-screen drafting, research clipping, and in-page audio stream capture connected directly to your creative desktop suite.</span>
               </div>
             </div>
@@ -1091,7 +1103,7 @@
             <div class="sync-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(124, 58, 237, 0.1); border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
               <span style="font-size: 22px;">📦</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-purple); display: block;">Partition-Isolated Cookie Jars &amp; Tor/SOCKS5 Proxy Routing</strong>
+                <strong style="color: var(--accent-ink); display: block;">Partition-Isolated Cookie Jars &amp; Tor/SOCKS5 Proxy Routing</strong>
                 <span style="color: var(--text-muted);">Isolate work, research, banking, personal, and darknet tasks into distinct cryptographic jars with zero cross-leakage.</span>
               </div>
             </div>
@@ -1109,7 +1121,7 @@
 
             <!-- Add / Edit Container Form (Collapsible) -->
             <div id="container-form-card" class="sync-config-card" style="display: none; background: var(--card-bg); border: 1px solid var(--accent-purple); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
-              <h5 id="container-form-title" class="subpanel-heading" style="margin: 0 0 10px; color: var(--accent-purple);">Create New Container</h5>
+              <h5 id="container-form-title" class="subpanel-heading" style="margin: 0 0 10px; color: var(--accent-ink);">Create New Container</h5>
               <input type="hidden" id="input-container-id" value="" />
               <div style="display: flex; gap: 10px; margin-bottom: 10px;">
                 <div style="flex: 2;">
@@ -1145,10 +1157,10 @@
                 <h5 class="subpanel-heading" style="margin: 0;">Ephemeral Disposable Tabs</h5>
               </div>
               <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 10px; line-height: 1.45;">
-                Ephemeral tabs run entirely in volatile memory (<code style="font-family: monospace; color: var(--accent-purple);">recon_ephemeral_*</code>). Cookies, local storage, indexedDB, and cache are isolated from all persistent jars and automatically incinerated with a cryptographic wipe when the tab is closed.
+                Ephemeral tabs run entirely in volatile memory (<code style="font-family: monospace; color: var(--text-main);">recon_ephemeral_*</code>). Cookies, local storage, indexedDB, and cache are isolated from all persistent jars and automatically incinerated with a cryptographic wipe when the tab is closed.
               </p>
               <div style="display: flex; gap: 10px;">
-                <button id="btn-quick-new-ephemeral" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px; background: #dc2626; border-color: #ef4444;">🔥 Open Ephemeral Tab (Ctrl+Shift+N)</button>
+                <button id="btn-quick-new-ephemeral" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px; background: #dc2626; border-color: #ef4444; color: #ffffff;">🔥 Open Ephemeral Tab (Ctrl+Shift+N)</button>
               </div>
             </div>
           </div>
@@ -1254,7 +1266,7 @@
             <div style="padding: 12px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 8px; margin-bottom: 12px;">
               <div style="display: flex; align-items: center; justify-content: space-between;">
                 <div>
-                  <strong style="color: #34d399; font-size: 12px;">Data Integrity: Healthy</strong>
+                  <strong style="color: var(--accent-green); font-size: 12px;">Data Integrity: Healthy</strong>
                   <div id="migration-audit-summary" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">All user stores (Bookmarks, Vault, History, Containers) verified.</div>
                 </div>
                 <button id="btn-run-migration-audit" class="btn-subtle" style="font-size: 11.5px; padding: 4px 10px;">Verify Stores</button>
@@ -1274,7 +1286,7 @@
 
             <!-- Create New Workspace Form -->
             <div style="padding: 12px; background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.2); border-radius: 8px; margin-bottom: 18px;">
-              <strong style="font-size: 12.5px; color: #c4b5fd;">Create New Project Workspace</strong>
+              <strong style="font-size: 12.5px; color: var(--text-main);">Create New Project Workspace</strong>
               <div style="display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap;">
                 <input type="text" id="input-new-workspace-name" class="settings-input" placeholder="e.g. Science Archive, Lore..." style="flex: 1; min-width: 180px;" />
                 <input type="text" id="input-new-workspace-icon" class="settings-input" placeholder="Icon" value="📁" style="width: 50px; text-align: center;" />
@@ -1285,7 +1297,7 @@
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🔍 Recon Spotlight Shortcuts</h5>
             <div style="font-size: 12px; line-height: 1.6; color: var(--text-muted);">
-              <div><strong style="color: var(--text-main);">Global Palette:</strong> Press <kbd style="background: rgba(255,255,255,0.1); padding: 1px 5px; border-radius: 3px;">Ctrl+K</kbd> or click 🔍 to open Spotlight anywhere.</div>
+              <div><strong style="color: var(--text-main);">Global Palette:</strong> Press <kbd style="background: var(--shade-strong); padding: 1px 5px; border-radius: 3px;">Ctrl+K</kbd> or click 🔍 to open Spotlight anywhere.</div>
               <div style="margin-top: 4px;"><strong style="color: var(--text-main);">Filter Prefixes:</strong></div>
               <ul style="margin: 4px 0 0 20px; padding: 0;">
                 <li><code>@</code> — Search only across active and sleeping tabs</li>
@@ -1302,7 +1314,7 @@
               <img src="../../build/icon.png" width="48" height="48" class="about-app-icon" alt="Recon Browser Logo" />
               <div>
                 <h3 style="margin: 0; font-size: 18px;">Recon Browser</h3>
-                <span id="settings-about-version" class="about-ver" style="font-size: 12px; color: var(--accent-purple);">Version 1.10.1</span>
+                <span id="settings-about-version" class="about-ver" style="font-size: 12px; color: var(--accent-ink);">Version 1.10.1</span>
               </div>
             </div>
             <p class="about-desc" style="font-size: 12px; opacity: 0.85; margin: 8px 0 14px; line-height: 1.4;">
@@ -1525,10 +1537,40 @@
       <div class="input-dialog-body">
         <label for="input-dlg-field" data-input-dialog="label"></label>
         <input type="text" id="input-dlg-field" data-input-dialog="input" class="settings-input" maxlength="80" autocomplete="off" spellcheck="false" />
+        <div class="bookmark-dlg-problem" data-input-dialog="problem" role="alert"></div>
       </div>
       <div class="input-dialog-footer">
         <button type="button" class="btn-subtle" data-input-dialog="cancel">Cancel</button>
         <button type="submit" class="btn-primary" data-input-dialog="confirm">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Asked before deleting a bookmark folder -->
+  <dialog id="confirm-dlg" class="settings-modal input-dialog" aria-labelledby="confirm-dlg-heading" aria-describedby="confirm-dlg-message">
+    <div class="input-dialog-header" id="confirm-dlg-heading" data-confirm-dialog="title"></div>
+    <div class="input-dialog-body">
+      <p id="confirm-dlg-message" data-confirm-dialog="message"></p>
+    </div>
+    <div class="input-dialog-footer">
+      <button type="button" class="btn-subtle" data-confirm-dialog="cancel">Cancel</button>
+      <button type="button" class="btn-primary" data-confirm-dialog="confirm"></button>
+    </div>
+  </dialog>
+
+  <dialog id="bookmark-dlg" class="settings-modal input-dialog" aria-labelledby="bookmark-dlg-heading">
+    <form data-bookmark-dialog="form">
+      <div class="input-dialog-header" id="bookmark-dlg-heading">Edit bookmark</div>
+      <div class="input-dialog-body">
+        <label for="bookmark-dlg-title">Name</label>
+        <input type="text" id="bookmark-dlg-title" data-bookmark-dialog="title" class="settings-input" maxlength="300" autocomplete="off" spellcheck="false" />
+        <label for="bookmark-dlg-url">Address</label>
+        <input type="text" id="bookmark-dlg-url" data-bookmark-dialog="url" class="settings-input" autocomplete="off" spellcheck="false" />
+        <div class="bookmark-dlg-problem" data-bookmark-dialog="problem" role="alert"></div>
+      </div>
+      <div class="input-dialog-footer">
+        <button type="button" class="btn-subtle" data-bookmark-dialog="cancel">Cancel</button>
+        <button type="submit" class="btn-primary">Save</button>
       </div>
     </form>
   </dialog>
@@ -1608,7 +1650,7 @@
       <div class="inspector-header-left">
         <span class="inspector-badge-icon">🤖</span>
         <strong>Recon AI — Local Intelligence Bridge</strong>
-        <span id="ai-status-pill" class="inspector-domain-pill" style="background: rgba(239,68,68,0.15); color: #f87171; border-color: rgba(239,68,68,0.3);">🔴 Offline</span>
+        <span id="ai-status-pill" class="inspector-domain-pill" style="background: rgba(239,68,68,0.15); color: var(--accent-red); border-color: rgba(239,68,68,0.3);">🔴 Offline</span>
       </div>
       <div class="inspector-filters">
         <button class="inspector-filter-btn active" data-ai-tab="summarize">Summarize</button>
@@ -1751,10 +1793,19 @@
   </div>
 
   <script src="input-dialog.js"></script>
+  <script src="theme-choice.js"></script>
+  <script src="app-addresses.js"></script>
   <script src="tab-messages.js"></script>
   <script src="reader-sanitize.js"></script>
+  <script src="reader-media.js"></script>
   <script src="page-loading.js"></script>
+  <script src="site-warning.js"></script>
   <script src="menus.js"></script>
+  <script src="bookmark-folders.js"></script>
+  <script src="folder-history.js"></script>
+  <script src="bookmark-edits.js"></script>
+  <script src="tab-order.js"></script>
+  <script src="right-click.js"></script>
   <script src="local-control.js"></script>
   <script src="renderer.js"></script>
 </body>

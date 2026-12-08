@@ -41,6 +41,11 @@
 
   const REFUSED = 'Claude tabs can’t open addresses on this computer or your local network.';
 
+  /** What turning it on will ask for. */
+  const turnOnNote = (check) => (check === 'windows'
+    ? 'Turning it on asks for your Windows PIN or password. Turning it off asks nothing.'
+    : 'Turning it on asks you to confirm. There is no password check on this system.');
+
   const when = (at) => (at ? new Date(at).toLocaleString() : 'never');
 
   /**
@@ -144,6 +149,8 @@
       renderToolbar();
       markTabs();
       byId('toggle-local-control').checked = state.enabled;
+      byId('toggle-local-control').disabled = Boolean(state.asking);
+      byId('local-control-check-note').textContent = turnOnNote(state.check);
       byId('local-control-error').hidden = !state.error;
       byId('local-control-error').textContent = state.error || '';
       byId('local-control-on').hidden = !state.enabled;
@@ -208,7 +215,7 @@
       box.replaceChildren(
         make('strong', { textContent: `Key for “${name}”. Copy it now: it isn’t shown again.` }),
         copyBlock('Key', key),
-        make('small', { textContent: 'For now these commands need Node.js installed (tested with versions 24 and 26).' }),
+        make('small', { textContent: 'These commands need Node.js installed (tested with versions 24 and 26). Without it they fail with “node” not found, and nothing connects.' }),
         copyBlock('1. Save the key (run this, then paste the key when asked)', setup.link),
         copyBlock('2a. Claude Code', setup.claudeCode),
         copyBlock(`2b. Or Claude Desktop: add this to ${setup.claudeDesktopFile}, then quit Claude Desktop completely and reopen it`, setup.claudeDesktop),
@@ -260,6 +267,11 @@
         bridge.send('local-control:active-tab', { tabId });
         renderToolbar();
       },
+      /** Why a closed Claude tab can't be brought back now, or null. */
+      reopenProblem(containerId) {
+        if (containerId !== CONTAINER.id || state.enabled) return null;
+        return 'Claude link is off, so that Claude tab was not reopened';
+      },
       /** Called before the web view is removed. */
       tabAsleep(tab) {
         tab.shareWasAsleep = true;
@@ -277,11 +289,14 @@
     byId('btn-local-control-stop-sharing').addEventListener('click', () => bridge.invoke('local-control:stop-all'));
     byId('btn-local-control-claude-tab').addEventListener('click', () => openClaudeTab());
     byId('toggle-local-control').addEventListener('change', async (e) => {
+      const wanted = e.target.checked;
+      // It shows on only once the main process says so
+      e.target.checked = state.enabled;
       e.target.disabled = true;
       try {
-        apply(await bridge.invoke('local-control:set-enabled', e.target.checked));
+        apply(await bridge.invoke('local-control:set-enabled', wanted));
       } finally {
-        e.target.disabled = false;
+        e.target.disabled = Boolean(state.asking);
       }
     });
     byId('btn-local-control-add').addEventListener('click', addConnection);
@@ -311,7 +326,7 @@
     };
   }
 
-  const api = { createLocalControlUI, shareButton, pill, CONTAINER, PARTITION };
+  const api = { createLocalControlUI, shareButton, pill, turnOnNote, CONTAINER, PARTITION };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.localControlUI = api;
 })(globalThis);

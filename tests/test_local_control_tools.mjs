@@ -325,9 +325,8 @@ describe('Claude link setup lines and packaging', () => {
     }
   });
 
-  it('don’t change Electron’s fuses or rely on running the app as Node', () => {
-    const packaged = read('package.json');
-    assert.doesNotMatch(packaged, /electronFuses|runAsNode|afterPack/i);
+  it('never run the app as Node: that fuse is off', () => {
+    assert.equal(JSON.parse(read('package.json')).build.electronFuses.runAsNode, false);
     for (const file of ['src/cli/setup.js', 'src/main/local-control/index.js', 'src/renderer/local-control.js']) {
       assert.doesNotMatch(read(file), /ELECTRON_RUN_AS_NODE/, file);
     }
@@ -338,8 +337,8 @@ describe('Claude link in the app', () => {
   it('lists every channel its window script uses', () => {
     const exposed = {};
     vm.runInNewContext(read('src/preload/ui.js'), {
-      require: () => ({ ipcRenderer: { invoke() {}, send() {}, on() {} }, contextBridge: { exposeInMainWorld: (k, v) => { exposed[k] = v; } } }),
-      window: { location: { protocol: 'file:', pathname: '/app/src/renderer/index.html' } }
+      require: () => ({ ipcRenderer: { invoke() {}, send() {}, sendSync() {}, on() {} }, contextBridge: { exposeInMainWorld: (k, v) => { exposed[k] = v; } } }),
+      window: { location: { protocol: 'recon-app:', host: 'app', pathname: '/renderer/index.html' } }
     });
     const source = read('src/renderer/local-control.js');
     let count = 0;
@@ -361,7 +360,7 @@ describe('Claude link in the app', () => {
     const page = read('src/renderer/index.html');
     assert.match(page, /<button id="btn-share-tab" class="share-tab-btn" type="button" hidden>/);
     // In the tab strip, so the address bar keeps its room whether it is on or off
-    const strip = page.slice(page.indexOf('<div id="tab-strip">'), page.indexOf('<header id="recon-navbar">'));
+    const strip = page.slice(page.indexOf('<div id="tab-strip"'), page.indexOf('<header id="recon-navbar"'));
     assert.ok(strip.includes('id="btn-share-tab"') && strip.includes('id="local-control-pill"'));
     assert.equal(ui.shareButton(null).text, 'Share tab');
     assert.equal(ui.shareButton({ state: 'shared' }).text, '◉ Shared');
@@ -372,16 +371,20 @@ describe('Claude link in the app', () => {
       { text: '○ 1 shared', title: 'Claude link: 1 tab shared. No program is connected.' });
     assert.deepEqual(ui.pill({ enabled: true, shared: [], connected: ['Claude Code'] }),
       { text: '● 0 shared', title: 'Claude link: 0 tabs shared. Connected: Claude Code.' });
+    assert.match(ui.turnOnNote('windows'), /Windows PIN or password/);
+    assert.match(ui.turnOnNote('dialog'), /no password check/);
   });
 
   it('adds its menu items only while on, keeps Claude visits out of history, and closes first on quit', () => {
     const main = read('src/main/index.js');
     assert.match(main, /\.\.\.\(localControl\.enabled \? \[[\s\S]{0,400}New Claude Tab/);
-    assert.match(main, /const keepsHistory = !localControl\.isClaudeSession\(contents\.session\);/);
-    assert.equal(main.match(/if \(!?keepsHistory\)/g).length, 3);
+    // The Claude container is in memory only, and such a session's visits are not written
+    assert.doesNotMatch(require('../src/main/local-control').CLAUDE_PARTITION, /^persist:/);
+    assert.match(main, /if \(contents\.session\.isPersistent\(\)\) \{\s*contents\.on\('did-navigate'/);
     assert.match(main, /app\.on\('will-quit', async \(\) => \{\s*localControl\.shutdown\(\);/);
     assert.match(main, /await localControl\.start\(\);\s*buildMenu\(\);/);
     assert.match(read('src/renderer/renderer.js'), /partitionKey = claudeLink\.PARTITION;/);
+    assert.match(read('src/renderer/renderer.js'), /closeTab: \(id\) => closeTab\(id, \{ remember: false \}\)/);
     assert.equal(ui.PARTITION, require('../src/main/local-control').CLAUDE_PARTITION);
   });
 

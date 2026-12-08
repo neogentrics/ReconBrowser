@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const { PROVIDERS, CHOICES, DEFAULT_CHOICE, serversFor } = require('../src/main/doh.js');
+const { PROVIDERS, DEFAULT_CHOICE, OFFERED, serversFor } = require('../src/main/doh.js');
 const readme = read('README.md');
 const html = read('src/renderer/index.html');
 
@@ -25,11 +25,11 @@ describe('Issue #16: the DNS providers are stated truthfully', () => {
   });
 
   it('states the default, and that Google is used only by choice', () => {
-    assert.equal(DEFAULT_CHOICE, 'cloudflare-quad9');
+    assert.equal(DEFAULT_CHOICE, 'quad9-cloudflare');
     assert.ok(!serversFor(DEFAULT_CHOICE).some(s => PROVIDERS.google.servers.includes(s)));
-    assert.match(readme, /\*\*Cloudflare \+ Quad9\*\* \(default\)/);
+    assert.match(readme, /\*\*Quad9, then Cloudflare\*\* \(default\)/);
     assert.match(readme, /Google's DNS is used only if you choose it/);
-    assert.match(readme, /\*\*Encrypted DoH by Default\*\* \| \*\*Yes \(Cloudflare \+ Quad9, or your choice\)\*\*/);
+    assert.match(readme, /\*\*Encrypted DoH by Default\*\* \| \*\*Yes \(Quad9, then Cloudflare, or your choice\)\*\*/);
   });
 
   it('keeps the resolver list in one place', () => {
@@ -41,6 +41,6 @@ describe('Issue #16: the DNS providers are stated truthfully', () => {
   it('labels the setting without naming providers that may not be in use', () => {
     assert.doesNotMatch(html, /DNS-over-HTTPS \(Cloudflare/);
     assert.doesNotMatch(read('src/renderer/renderer.js'), /Encrypted \((Cloudflare|Google|Quad9)/);
-    assert.equal(Object.keys(CHOICES).length, 5);
+    assert.equal(OFFERED.length, 5);
   });
 });

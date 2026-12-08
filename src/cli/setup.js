@@ -4,8 +4,8 @@
  * The exact commands and config that connect Claude Code, Claude Desktop and the
  * terminal. Settings shows these with this computer's real paths.
  *
- * They start the adapter with an installed Node.js. How a finished install should
- * start it without one is still to be decided.
+ * The adapter runs on the user's own Node.js. The browser's own program can't be
+ * used for that: its RunAsNode fuse is off in a release build.
  */
 
 /** A path as one argument, for PowerShell and cmd on Windows or a POSIX shell. */

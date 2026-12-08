@@ -4,8 +4,9 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
-const http = require('http');
-const https = require('https');
+
+// How long a download may go without any data
+const IDLE_TIMEOUT_MS = 30000;
 
 function getUserDataPath() {
   try {
@@ -118,71 +119,74 @@ class AudioGrabberManager {
     return '.mp3';
   }
 
-  // Download & Save to Audio Studio Library
-  downloadClip({ url, title, pageUrl, domain }) {
-    return new Promise((resolve, reject) => {
-      this.ensureDir();
-      const id = `clip_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-      const mime = this.inferMimeType(url);
-      const ext = this.inferExtension(mime, url);
-      const safeTitle = (title || 'Audio Sample').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
-      const filename = `${safeTitle}_${id}${ext}`;
-      const filePath = path.join(this.clipsDir, filename);
+  // Download & Save to Audio Studio Library. `fetchIt` is the fetch of the tab the
+  // audio came from, so the download keeps to that tab's proxy. There is no other way
+  // to connect from here.
+  async downloadClip({ url, title, pageUrl, domain }, fetchIt, { idleMs = IDLE_TIMEOUT_MS } = {}) {
+    if (typeof fetchIt !== 'function') throw new Error('No tab to download this audio through');
+    let address;
+    try { address = new URL(url); } catch { throw new Error('That is not an audio address'); }
+    if (address.protocol !== 'http:' && address.protocol !== 'https:') {
+      throw new Error('Only web addresses can be downloaded');
+    }
 
-      const client = url.startsWith('https') ? https : http;
-      const req = client.get(url, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          return this.downloadClip({ url: res.headers.location, title, pageUrl, domain })
-            .then(resolve)
-            .catch(reject);
-        }
+    this.ensureDir();
+    const id = `clip_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const mime = this.inferMimeType(url);
+    const ext = this.inferExtension(mime, url);
+    const safeTitle = (title || 'Audio Sample').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+    const filename = `${safeTitle}_${id}${ext}`;
+    const filePath = path.join(this.clipsDir, filename);
 
-        if (res.statusCode !== 200) {
-          return reject(new Error(`HTTP status ${res.statusCode} downloading audio clip`));
-        }
+    const abort = new AbortController();
+    let timer;
+    const waitAgain = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => abort.abort(new Error('Audio download timed out')), idleMs);
+    };
 
-        const fileStream = fs.createWriteStream(filePath);
-        let bytes = 0;
+    let bytes = 0;
+    let file = null;
+    try {
+      waitAgain();
+      const response = await fetchIt(address.href, { signal: abort.signal });
+      if (!response.ok) {
+        response.body?.cancel().catch(() => {});
+        throw new Error(`HTTP status ${response.status} downloading audio clip`);
+      }
+      file = await fs.promises.open(filePath, 'w');
+      for await (const chunk of response.body) {
+        waitAgain();
+        await file.write(chunk);
+        bytes += chunk.length;
+      }
+      await file.close();
+    } catch (err) {
+      if (file) {
+        await file.close().catch(() => {});
+        await fs.promises.unlink(filePath).catch(() => {});
+      }
+      throw abort.signal.aborted ? abort.signal.reason : err;
+    } finally {
+      clearTimeout(timer);
+    }
 
-        res.on('data', chunk => {
-          bytes += chunk.length;
-        });
-
-        res.pipe(fileStream);
-
-        fileStream.on('finish', () => {
-          fileStream.close(() => {
-            const catalog = this.loadCatalog();
-            const record = {
-              id,
-              title: title || 'Audio Sample',
-              filename,
-              filePath,
-              url,
-              pageUrl: pageUrl || '',
-              domain: domain || '',
-              mimeType: mime,
-              sizeBytes: bytes,
-              createdAt: Date.now()
-            };
-            catalog.unshift(record);
-            this.saveCatalog(catalog);
-            resolve(record);
-          });
-        });
-
-        fileStream.on('error', err => {
-          fs.unlink(filePath, () => {});
-          reject(err);
-        });
-      });
-
-      req.on('error', reject);
-      req.setTimeout(30000, () => {
-        req.destroy();
-        reject(new Error('Audio download timed out after 30 seconds'));
-      });
-    });
+    const record = {
+      id,
+      title: title || 'Audio Sample',
+      filename,
+      filePath,
+      url,
+      pageUrl: pageUrl || '',
+      domain: domain || '',
+      mimeType: mime,
+      sizeBytes: bytes,
+      createdAt: Date.now()
+    };
+    const catalog = this.loadCatalog();
+    catalog.unshift(record);
+    this.saveCatalog(catalog);
+    return record;
   }
 
   getSavedClips() {

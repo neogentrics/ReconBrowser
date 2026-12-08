@@ -11,11 +11,11 @@
   },
   "dns_over_https": {
     "enabled": true,
-    "provider": "https://1.1.1.1/dns-query",
+    "provider": "https://9.9.9.9/dns-query",
     "fallbacks": [
-      "https://1.0.0.1/dns-query",
-      "https://9.9.9.9/dns-query",
-      "https://149.112.112.112/dns-query"
+      "https://149.112.112.112/dns-query",
+      "https://1.1.1.1/dns-query",
+      "https://1.0.0.1/dns-query"
     ]
   },
   "tracking_parameters": [

@@ -15,6 +15,7 @@ const { Connections } = require('./connections');
 const { ActivityLog } = require('./activity-log');
 const { NetGuard } = require('./net-guard');
 const { SharedTabs } = require('./shared-tabs');
+const { turnOnCheck, SAYS } = require('./confirm');
 
 // No "persist:" in front, so this container lives in memory and is gone on quit
 const CLAUDE_PARTITION = 'recon_local_control';
@@ -33,6 +34,7 @@ const whole = (n) => Number.isInteger(n) && n > 0;
  * @param {(id: number) => object} o.contentsFromId
  * @param {object} o.windows                the WindowManager
  * @param {(win, options) => Promise<{response: number}>} o.ask
+ * @param {(win, o) => Promise<{ok: boolean, message?: string}>} [o.confirm]  asked before it is turned on
  * @param {(session) => void} o.protectSession
  * @param {(details, callback) => void} o.checkRequest  Shields' own request check
  * @param {{path: string, profile: string|null}} o.cli
@@ -41,7 +43,7 @@ const whole = (n) => Number.isInteger(n) && n > 0;
 function createLocalControl({
   userData, version = '0', platform = process.platform, safe, fromPartition, contentsFromId, windows, ask,
   protectSession, checkRequest, cli, env = process.env, onEnabledChange = () => {}, netGuard, serverOptions = {},
-  settleMs = 500
+  settleMs = 500, confirm = turnOnCheck({ platform, ask })
 }) {
   const folder = path.join(userData, 'local-control');
   const settingsFile = path.join(folder, 'settings.json');
@@ -55,6 +57,7 @@ function createLocalControl({
   let on = false;
   let error = null;
   let asking = false;
+  let confirming = null; // stops the "is it you?" question while it is open
   let queue = Promise.resolve();
   let pushing = false;
 
@@ -120,6 +123,8 @@ function createLocalControl({
     return {
       enabled: on,
       error,
+      asking: Boolean(confirming),
+      check: platform === 'win32' ? 'windows' : 'dialog',
       connected: server.connected().map(c => c.name),
       tabs: shared.forWindow(windowKey),
       shared: shared.summary().map(({ windowKey: key, ...rest }) => ({ ...rest, here: key === windowKey })),
@@ -225,9 +230,9 @@ function createLocalControl({
     }
   }
 
-  function setEnabled(wanted) {
+  /** Applied one at a time, in the order asked. */
+  function change(enable) {
     queue = queue.then(async () => {
-      const enable = Boolean(wanted);
       if (enable === on) return;
       if (!enable) {
         writeSetting(false);
@@ -250,6 +255,38 @@ function createLocalControl({
     return queue;
   }
 
+  /**
+   * The only way to turn it on. The user is asked first, here in the main
+   * process, and anything but a clear yes leaves it off. Turning it off asks nothing.
+   */
+  async function setEnabled(wanted, win) {
+    if (wanted !== true) {
+      confirming?.abort(); // a question still open no longer counts
+      return change(false);
+    }
+    if (on || confirming) return;
+    const mine = new AbortController();
+    confirming = mine;
+    error = null;
+    push();
+    let verdict;
+    try {
+      verdict = await confirm(win, { signal: mine.signal });
+    } catch (err) {
+      console.error('[Claude link]', err.message);
+      verdict = { ok: false, message: SAYS.unavailable };
+    } finally {
+      confirming = null;
+    }
+    // Stopped, or the window that asked has closed
+    if (mine.signal.aborted || win?.isDestroyed?.()) return push();
+    if (verdict?.ok !== true) {
+      error = verdict?.message || null;
+      return push();
+    }
+    return change(true);
+  }
+
   /** At launch. When off, nothing is created and nothing listens. */
   async function start() {
     if (!readSetting()) {
@@ -268,6 +305,7 @@ function createLocalControl({
 
   /** While quitting: the socket and its file are gone when this returns. */
   function shutdown() {
+    confirming?.abort();
     on = false;
     server.stopNow();
   }
@@ -369,7 +407,7 @@ function createLocalControl({
 
     handle('local-control:get', (win) => state(win.webContents.id));
     handle('local-control:set-enabled', async (win, enabled) => {
-      await setEnabled(enabled);
+      await setEnabled(enabled === true, win);
       return state(win.webContents.id);
     });
     handle('local-control:add-connection', (_win, name) => {

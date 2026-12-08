@@ -25,7 +25,7 @@
 
 ## Downloads
 
-The latest version is **v1.10.7**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
+The latest version is **v1.10.10**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
 
 | Platform | Download Package | Description |
 | :--- | :--- | :--- |
@@ -53,12 +53,19 @@ When it starts, and when you open the App Link panel in Settings, Recon Browser 
 | Cloudflare only | **Cloudflare** (`1.1.1.1`, `1.0.0.1`) |
 | Google only | **Google** (`8.8.8.8`, `8.8.4.4`) |
 | Quad9 only | **Quad9** (`9.9.9.9`, `149.112.112.112`), which blocks known malware domains |
-| **Cloudflare + Quad9** (default) | Cloudflare. Quad9 takes over only if Cloudflare stops answering |
-| Cloudflare + Google | Cloudflare. Google takes over only if Cloudflare stops answering |
+| **Quad9, then Cloudflare** (default) | Quad9, which blocks known malware domains. Cloudflare takes over only if Quad9 stops answering |
+| Cloudflare, then Google | Cloudflare. Google takes over only if Cloudflare stops answering |
 
-**A pair is not shared between the two.** The first answers every lookup, and the other is a backup. While the first is answering, the backup only gets a routine availability check (a lookup of `www.gstatic.com`), so it sees your IP address but not the sites you visit. Once the backup has taken over, it can go on answering, even after the first is back, until you restart the browser or the backup stops too. So with the default, Quad9's malware blocking applies only while Quad9 is the one answering. Google's DNS is used only if you choose it.
+**A pair is not shared between the two.** The first answers every lookup, and the other is a backup. While the first is answering, the backup only gets a routine availability check (a lookup of `www.gstatic.com`), so it sees your IP address but not the sites you visit. Once the backup has taken over, it can go on answering, even after the first is back, until you restart the browser or the backup stops too. **Quad9 blocks known malware domains, and may occasionally block a harmless site;** if that happens, choose another provider. With the default, that blocking stops if Cloudflare has taken over. Google's DNS is used only if you choose it, and never together with Quad9. If you picked *Cloudflare + Quad9* yourself in an earlier version, you keep it, listed as *Cloudflare, then Quad9*. If you never picked a provider, you now get the new default.
 
 **If no chosen provider can be reached, pages don't load,** and the browser says why. It does not fall back to unencrypted DNS. The providers are contacted by IP address, so the browser never needs your system's DNS to find them. If you turn the DNS-over-HTTPS switch off, your system's own DNS is used instead (often your provider's or router's).
+
+**Scam and malware protection.** Two checks, both made on your computer. The addresses you visit are never sent to anyone for them, and neither needs an account or key.
+- **Look-alike addresses.** When an address you *type* in the address bar is one letter away from a well-known site (a missing, extra, swapped or changed letter, as in `crunchyrol.com`), Recon Browser asks *Did you mean …?* before loading anything. Links on pages are never questioned. It compares with a list of about 1,050 sites, taken from the [Majestic Million](https://majestic.com/reports/majestic-million) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0)), changed and added to. Names shorter than five letters, and names written in other alphabets, aren't checked.
+- **Known scam and malware sites** are stopped with a warning page. This is on unless you turn it off in *Settings → Privacy & Shields*, and pausing Shields for a site pauses it there. The built-in list is small: about 2,000 of the newest entries of the [CERT Polska Warning List](https://cert.pl/en/warning-list/), mostly scams aimed at people in Poland, plus a few of our own. It can't catch every bad site. The copied entries stop being used six months after they were copied.
+- Updating the list from a public feed is **off** until you turn it on, because it is a network request. When it is on, the browser downloads the whole CERT Polska list from `hole.cert.pl` about every 6 hours, with no cookies. That server sees your IP address, never the sites you visit.
+
+To see the warning page, open `scam-test.invalid`. That name can never be a real site.
 
 **Filter lists.** Shields always use the list built into the app. EasyPrivacy, Fanboy's Annoyance List and lists you add yourself are off until you turn them on in Settings. A list that is on is downloaded from its publisher (`v.firebog.net`, `secure.fanboy.co.nz`, or your address) and again every few days, with no cookies. Domain rules, most Adblock-style rules that start with `||` and plain element-hiding rules are used; other kinds of rule are skipped.
 
@@ -254,7 +261,7 @@ The first stable release: multi-tab browsing, the DuckDuckGo address bar with `!
 | **Telemetry & Pingbacks** | **Disabled / Stripped** | Enabled | Enabled | Minimal |
 | **Crypto / Token Rewards Bloat**| **None (Pure Web)** | None | None | Enabled (BAT/Wallet) |
 | **Recon Apps Ecosystem Sync** | **Native** | None | None | None |
-| **Encrypted DoH by Default** | **Yes (Cloudflare + Quad9, or your choice)**| Optional | Optional | Enabled |
+| **Encrypted DoH by Default** | **Yes (Quad9, then Cloudflare, or your choice)**| Optional | Optional | Enabled |
 
 ---
 
@@ -299,6 +306,9 @@ npm start
 
 # Run automated test suite
 npm test
+
+# Check that words can be read in every theme and finish (on Linux without a screen: xvfb-run -a npm run test:looks)
+npm run test:looks
 ```
 
 ---

@@ -4,293 +4,7 @@
   box-sizing: border-box;
 }
 
-/* ==========================================================================
-   Recon Ecosystem Themes (Matching StoryTracker & RT Markdown Reader)
-   ========================================================================== */
-:root, body.theme-cyber {
-  --bg-primary: #090b10;
-  --bg-secondary: #121520;
-  --bg-hover: #1c2234;
-  --border-color: #242c42;
-  --accent-purple: #7c3aed;
-  --accent-cyan: #06b6d4;
-  --accent-green: #22c55e;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --card-bg: #141926;
-  --input-bg: #090b10;
-  --popover-bg: #141926;
-}
-
-body.theme-obsidian {
-  --bg-primary: #000000;
-  --bg-secondary: #0a0a0a;
-  --bg-hover: #171717;
-  --border-color: #2e2e2e;
-  --accent-purple: #9333ea;
-  --accent-cyan: #06b6d4;
-  --accent-green: #22c55e;
-  --text-main: #ffffff;
-  --text-muted: #a3a3a3;
-  --card-bg: #0d0d0d;
-  --input-bg: #000000;
-  --popover-bg: #0d0d0d;
-}
-
-body.theme-slate {
-  --bg-primary: #1a2028;
-  --bg-secondary: #222a34;
-  --bg-hover: #2e3846;
-  --border-color: #3f4e60;
-  --accent-purple: #8fb3d9;
-  --accent-cyan: #38bdf8;
-  --accent-green: #4ade80;
-  --text-main: #f1f5f9;
-  --text-muted: #b0c0d4;
-  --card-bg: #2b3440;
-  --input-bg: #151a21;
-  --popover-bg: #2b3440;
-}
-
-body.theme-dark {
-  --bg-primary: #15131c;
-  --bg-secondary: #1f1c29;
-  --bg-hover: #2b2738;
-  --border-color: #3e3850;
-  --accent-purple: #a896ff;
-  --accent-cyan: #22d3ee;
-  --accent-green: #34d399;
-  --text-main: #f5f3fa;
-  --text-muted: #bfb7d4;
-  --card-bg: #262236;
-  --input-bg: #121019;
-  --popover-bg: #262236;
-}
-
-body.theme-sepia {
-  --bg-primary: #e9dcc2;
-  --bg-secondary: #f4e9d3;
-  --bg-hover: #ded0b5;
-  --border-color: #c4b08d;
-  --accent-purple: #8a4b12;
-  --accent-cyan: #0369a1;
-  --accent-green: #15803d;
-  --text-main: #1f150e;
-  --text-muted: #4d3826;
-  --card-bg: #ecdfc4;
-  --input-bg: #fdfaf3;
-  --popover-bg: #f4e9d3;
-}
-
-body.theme-mist {
-  --bg-primary: #dfe5ec;
-  --bg-secondary: #dbe4ee;
-  --bg-hover: #c8d5e4;
-  --border-color: #b5c4d4;
-  --accent-purple: #1e40af;
-  --accent-cyan: #0284c7;
-  --accent-green: #0f766e;
-  --text-main: #0f172a;
-  --text-muted: #2d3b4e;
-  --card-bg: #d3deea;
-  --input-bg: #f8fafc;
-  --popover-bg: #dbe4ee;
-}
-
-body.theme-forest {
-  --bg-primary: #06150e;
-  --bg-secondary: #0f3320;
-  --bg-hover: #185233;
-  --border-color: #2b7d50;
-  --accent-purple: #34d399;
-  --accent-cyan: #2dd4bf;
-  --accent-green: #4ade80;
-  --text-main: #f0fdf4;
-  --text-muted: #a3d9bc;
-  --card-bg: #113824;
-  --input-bg: #081a11;
-  --popover-bg: #113824;
-}
-
-body.theme-dusk {
-  --bg-primary: #0e0a18;
-  --bg-secondary: #2b1c54;
-  --bg-hover: #3d2775;
-  --border-color: #6947b7;
-  --accent-purple: #c084fc;
-  --accent-cyan: #38bdf8;
-  --accent-green: #34d399;
-  --text-main: #faf5ff;
-  --text-muted: #c8bde3;
-  --card-bg: #271b4b;
-  --input-bg: #0c0816;
-  --popover-bg: #271b4b;
-}
-
-body.theme-evergreen {
-  --bg-primary: #0a1c15;
-  --bg-secondary: #134232;
-  --bg-hover: #1b5944;
-  --border-color: #338768;
-  --accent-purple: #50c878;
-  --accent-cyan: #2dd4bf;
-  --accent-green: #4ade80;
-  --text-main: #f0fdf4;
-  --text-muted: #a8dcc5;
-  --card-bg: #164736;
-  --input-bg: #0b221a;
-  --popover-bg: #164736;
-}
-
-body.theme-aero {
-  --bg-primary: #9ec0df;
-  --bg-secondary: #d3e4f5;
-  --bg-hover: #bdd7ef;
-  --border-color: #82a8c7;
-  --accent-purple: #1d4ed8;
-  --accent-cyan: #0284c7;
-  --accent-green: #0d9488;
-  --text-main: #08131e;
-  --text-muted: #1c364e;
-  --card-bg: #eaf2fb;
-  --input-bg: #ffffff;
-  --popover-bg: #d3e4f5;
-}
-
-body.theme-contrast {
-  --bg-primary: #000000;
-  --bg-secondary: #000000;
-  --bg-hover: #1a1a1a;
-  --border-color: #ffff00;
-  --accent-purple: #ffff00;
-  --accent-cyan: #00ffff;
-  --accent-green: #00ff00;
-  --text-main: #ffffff;
-  --text-muted: #ffffff;
-  --card-bg: #000000;
-  --input-bg: #000000;
-  --popover-bg: #000000;
-}
-
-body.theme-red {
-  --bg-primary: #26040a;
-  --bg-secondary: #540b19;
-  --bg-hover: #751224;
-  --border-color: #9e2338;
-  --accent-purple: #ffd166;
-  --accent-cyan: #ff8c42;
-  --accent-green: #22c55e;
-  --text-main: #fff5f5;
-  --text-muted: #f7cbd2;
-  --card-bg: #440914;
-  --input-bg: #1a0307;
-  --popover-bg: #440914;
-}
-
-body.theme-yellow {
-  --bg-primary: #ffaa00;
-  --bg-secondary: #fff2b2;
-  --bg-hover: #ffe47a;
-  --border-color: #c98500;
-  --accent-purple: #1e3a8a;
-  --accent-cyan: #0284c7;
-  --accent-green: #15803d;
-  --text-main: #1c1503;
-  --text-muted: #3e2d04;
-  --card-bg: #fff9d6;
-  --input-bg: #ffffff;
-  --popover-bg: #fff2b2;
-}
-
-body.theme-colorblind-blue-orange {
-  --bg-primary: #0c131c;
-  --bg-secondary: #182638;
-  --bg-hover: #243954;
-  --border-color: #3d5e88;
-  --accent-purple: #0072b2;
-  --accent-cyan: #56b4e9;
-  --accent-green: #e69f00;
-  --text-main: #f8fafc;
-  --text-muted: #b8cde8;
-  --card-bg: #20334a;
-  --input-bg: #0a1017;
-  --popover-bg: #182638;
-}
-
-body.theme-colorblind-cyan-magenta {
-  --bg-primary: #110e19;
-  --bg-secondary: #211a30;
-  --bg-hover: #2f2545;
-  --border-color: #55427a;
-  --accent-purple: #cc79a7;
-  --accent-cyan: #009e73;
-  --accent-green: #f0e442;
-  --text-main: #fbf7fc;
-  --text-muted: #d0c4dc;
-  --card-bg: #2c2340;
-  --input-bg: #0d0b14;
-  --popover-bg: #211a30;
-}
-
-body.theme-ocean {
-  --bg-primary: #070e1c;
-  --bg-secondary: #0f1c35;
-  --bg-hover: #182b52;
-  --border-color: #2b4d91;
-  --accent-purple: #3b82f6;
-  --accent-cyan: #60a5fa;
-  --accent-green: #10b981;
-  --text-main: #f0f7ff;
-  --text-muted: #b8d4f6;
-  --card-bg: #0c172d;
-  --input-bg: #040913;
-  --popover-bg: #0f1c35;
-}
-
-body.theme-azure {
-  --bg-primary: #06151e;
-  --bg-secondary: #0c2a3b;
-  --bg-hover: #133e56;
-  --border-color: #23678e;
-  --accent-purple: #06b6d4;
-  --accent-cyan: #38bdf8;
-  --accent-green: #34d399;
-  --text-main: #f0fdff;
-  --text-muted: #b2dff5;
-  --card-bg: #0a2230;
-  --input-bg: #030d14;
-  --popover-bg: #0c2a3b;
-}
-
-body.theme-scarlet {
-  --bg-primary: #1f0507;
-  --bg-secondary: #3b0d12;
-  --bg-hover: #57141b;
-  --border-color: #96212d;
-  --accent-purple: #f43f5e;
-  --accent-cyan: #fb7185;
-  --accent-green: #22c55e;
-  --text-main: #fff1f2;
-  --text-muted: #f8c0c8;
-  --card-bg: #2d090d;
-  --input-bg: #140204;
-  --popover-bg: #3b0d12;
-}
-
-body.theme-solar {
-  --bg-primary: #161205;
-  --bg-secondary: #2d240c;
-  --bg-hover: #453612;
-  --border-color: #795d1f;
-  --accent-purple: #f59e0b;
-  --accent-cyan: #fbbf24;
-  --accent-green: #10b981;
-  --text-main: #fffbeb;
-  --text-muted: #eddca8;
-  --card-bg: #221b08;
-  --input-bg: #0c0a02;
-  --popover-bg: #2d240c;
-}
+/* The themes are the shared ones: shared/theme/theme.css, then theme-map.css. */
 
 /* ==========================================================================
    Aspect Variations (Solid, Metallic, Glass)
@@ -327,7 +41,7 @@ body.aspect-solid .nav-icon-btn {
 
 body.aspect-solid #btn-ecosystem {
   background: var(--accent-purple) !important;
-  color: #ffffff !important;
+  color: var(--on-accent) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
 }
 
@@ -358,7 +72,7 @@ body.aspect-solid .settings-modal {
 /* --- 2. METALLIC (Brushed Sheen & Chamfered Edge Finish) --- */
 body.aspect-metallic header,
 body.aspect-metallic #recon-navbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 30%, rgba(0, 0, 0, 0.15) 70%, rgba(255, 255, 255, 0.08) 100%), var(--bg-secondary) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 30%, light-dark(rgba(0, 0, 0, 0.037), rgba(0, 0, 0, 0.15)) 70%, rgba(255, 255, 255, 0.08) 100%), var(--bg-secondary) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.4), 0 3px 12px rgba(0, 0, 0, 0.35) !important;
   border-bottom: 1px solid var(--border-color) !important;
   backdrop-filter: none !important;
@@ -366,17 +80,14 @@ body.aspect-metallic #recon-navbar {
 
 /* Omnibar in Metallic aspect: Clean, high-contrast, zero dark mud */
 body.aspect-metallic #omnibar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.14) 100%), var(--input-bg) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, light-dark(rgba(0, 0, 0, 0.035), rgba(0, 0, 0, 0.14)) 100%), var(--input-bg) !important;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.15) !important;
   border: 1.5px solid var(--border-color) !important;
   color: var(--text-main) !important;
 }
 
 /* Light themes in Metallic aspect: ensure white/cream crisp input background */
-body.theme-sepia.aspect-metallic #omnibar,
-body.theme-mist.aspect-metallic #omnibar,
-body.theme-yellow.aspect-metallic #omnibar,
-body.theme-aero.aspect-metallic #omnibar {
+:root[data-bar-tone="light"] body.aspect-metallic #omnibar {
   background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.75) 100%), var(--input-bg) !important;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 0 rgba(255, 255, 255, 0.9) !important;
   border: 1.5px solid var(--border-color) !important;
@@ -386,7 +97,7 @@ body.theme-aero.aspect-metallic #omnibar {
 body.aspect-metallic .shields-widget,
 body.aspect-metallic .nav-controls button:not(:disabled),
 body.aspect-metallic .nav-icon-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(0, 0, 0, 0.18) 100%), var(--card-bg) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 50%, light-dark(rgba(0, 0, 0, 0.045), rgba(0, 0, 0, 0.18)) 100%), var(--card-bg) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 5px rgba(0, 0, 0, 0.3) !important;
   border: 1px solid var(--border-color) !important;
   color: var(--text-main) !important;
@@ -394,10 +105,10 @@ body.aspect-metallic .nav-icon-btn {
 
 /* Recon Apps button in Metallic: Always rich accent purple with crisp white text */
 body.aspect-metallic #btn-ecosystem {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.08) 50%, rgba(0, 0, 0, 0.25) 100%), var(--accent-purple) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.08) 50%, light-dark(rgba(0, 0, 0, 0.062), rgba(0, 0, 0, 0.25)) 100%), var(--accent-purple) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  color: #ffffff !important;
+  color: var(--on-accent) !important;
 }
 
 body.aspect-metallic .tab {
@@ -405,7 +116,7 @@ body.aspect-metallic .tab {
 }
 
 body.aspect-metallic .tab.active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 50%, rgba(0, 0, 0, 0.15) 100%), var(--card-bg) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 50%, light-dark(rgba(0, 0, 0, 0.037), rgba(0, 0, 0, 0.15)) 100%), var(--card-bg) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
   border-color: var(--border-color) !important;
   color: var(--text-main) !important;
@@ -414,7 +125,7 @@ body.aspect-metallic .tab.active {
 body.aspect-metallic #shields-popover,
 body.aspect-metallic #settings-drawer,
 body.aspect-metallic .settings-modal {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 30%, rgba(0, 0, 0, 0.2) 60%, rgba(255, 255, 255, 0.08) 80%, rgba(0, 0, 0, 0.3) 100%), var(--card-bg) !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 30%, light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2)) 60%, rgba(255, 255, 255, 0.08) 80%, light-dark(rgba(0, 0, 0, 0.075), rgba(0, 0, 0, 0.3)) 100%), var(--card-bg) !important;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 20px 50px rgba(0, 0, 0, 0.75) !important;
   border: 1px solid var(--border-color) !important;
 }
@@ -422,7 +133,7 @@ body.aspect-metallic .settings-modal {
 /* --- 3. GLASS (Frosted Acrylic & Ambient Glow Finish) --- */
 body.aspect-glass header,
 body.aspect-glass #recon-navbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 100%), color-mix(in srgb, var(--bg-secondary) 65%, transparent) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 100%), color-mix(in srgb, var(--bg-secondary) 65%, var(--bg-primary)) !important;
   backdrop-filter: blur(28px) saturate(200%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
@@ -438,10 +149,7 @@ body.aspect-glass #omnibar {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), 0 0 10px color-mix(in srgb, var(--accent-purple) 25%, transparent) !important;
 }
 
-body.theme-sepia.aspect-glass #omnibar,
-body.theme-mist.aspect-glass #omnibar,
-body.theme-yellow.aspect-glass #omnibar,
-body.theme-aero.aspect-glass #omnibar {
+:root[data-bar-tone="light"] body.aspect-glass #omnibar {
   background: rgba(255, 255, 255, 0.88) !important;
   color: var(--text-main) !important;
   border: 1.5px solid var(--border-color) !important;
@@ -461,8 +169,8 @@ body.aspect-glass .nav-icon-btn {
 }
 
 body.aspect-glass #btn-ecosystem {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(0, 0, 0, 0.15) 100%), var(--accent-purple) !important;
-  color: #ffffff !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, light-dark(rgba(0, 0, 0, 0.037), rgba(0, 0, 0, 0.15)) 100%), var(--accent-purple) !important;
+  color: var(--on-accent) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
 }
 
@@ -482,11 +190,18 @@ body.aspect-glass .tab.active {
 body.aspect-glass #shields-popover,
 body.aspect-glass #settings-drawer,
 body.aspect-glass .settings-modal {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 100%), color-mix(in srgb, var(--card-bg) 70%, transparent) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 100%), light-dark(color-mix(in srgb, var(--card-bg) 96%, transparent), color-mix(in srgb, var(--card-bg) 82%, transparent)) !important;
   backdrop-filter: blur(36px) saturate(200%) !important;
   -webkit-backdrop-filter: blur(36px) saturate(200%) !important;
   border: 1px solid var(--border-color) !important;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* Small grey words fall short on a brushed or frosted panel, so those take the
+   theme's softer text instead, as the shared themes advise */
+body.aspect-metallic :is(#shields-popover, .settings-modal),
+body.aspect-glass :is(#shields-popover, .settings-modal) {
+  --text-muted: var(--text-soft);
 }
 
 body {
@@ -637,12 +352,12 @@ body {
   font-weight: 700;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--shade);
 }
 .workspace-add-mini-btn {
   background: rgba(124, 58, 237, 0.2);
   border: 1px solid var(--accent-purple);
-  color: #fff;
+  color: var(--text-main);
   border-radius: 4px;
   width: 20px;
   height: 20px;
@@ -674,7 +389,7 @@ body {
 .workspace-item-row.active {
   background: rgba(124, 58, 237, 0.18);
   font-weight: 700;
-  color: #c4b5fd;
+  color: var(--text-main);
 }
 .workspace-item-info {
   display: flex;
@@ -689,14 +404,14 @@ body {
 .workspace-tab-count {
   font-size: 10.5px;
   color: var(--text-muted);
-  background: rgba(0,0,0,0.25);
+  background: var(--shade-strong);
   padding: 2px 6px;
   border-radius: 4px;
 }
 .workspace-dropdown-footer {
   padding: 6px;
   border-top: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--shade);
 }
 
 /* ==========================================================================
@@ -738,7 +453,7 @@ body {
   padding: 14px 18px;
   gap: 12px;
   border-bottom: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--shade);
 }
 .spotlight-search-icon {
   font-size: 18px;
@@ -766,7 +481,7 @@ body {
   display: flex;
   gap: 8px;
   padding: 6px 16px;
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--shade);
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 .spotlight-hint-tag {
@@ -839,7 +554,7 @@ body {
   border-radius: 4px;
   background: rgba(124, 58, 237, 0.15);
   border: 1px solid rgba(124, 58, 237, 0.3);
-  color: #c4b5fd;
+  color: var(--text-main);
   text-transform: uppercase;
 }
 .spotlight-footer {
@@ -848,7 +563,7 @@ body {
   align-items: center;
   padding: 8px 16px;
   border-top: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--shade);
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -865,7 +580,7 @@ body {
 }
 .spotlight-footer-brand {
   font-weight: 700;
-  color: var(--accent-purple);
+  color: var(--accent-ink);
 }
 
 .tab.tab-dragging {
@@ -903,7 +618,7 @@ body {
 
 .tab-close:hover {
   background-color: rgba(239, 68, 68, 0.2);
-  color: #ef4444;
+  color: var(--accent-red);
   opacity: 1;
 }
 
@@ -925,7 +640,7 @@ body {
 
 #btn-new-tab:hover {
   background-color: var(--bg-hover);
-  color: var(--accent-purple);
+  color: var(--accent-ink);
 }
 
 /* ==========================================================================
@@ -966,7 +681,7 @@ body {
 
 .nav-controls button:hover, .nav-icon-btn:hover {
   background-color: var(--bg-hover);
-  color: var(--accent-purple);
+  color: var(--accent-ink);
 }
 
 .nav-controls button:disabled {
@@ -1045,7 +760,7 @@ textarea::placeholder {
 }
 
 .omnibar-action-btn.active {
-  color: var(--accent-purple);
+  color: var(--accent-ink);
   background-color: rgba(124, 58, 237, 0.2);
 }
 
@@ -1074,7 +789,7 @@ textarea::placeholder {
 }
 
 .shields-widget.shields-paused strong {
-  color: #ef4444;
+  color: var(--accent-red);
 }
 
 .shield-icon {
@@ -1086,7 +801,7 @@ textarea::placeholder {
 }
 
 .blocked-badge {
-  background-color: color-mix(in srgb, var(--border-color) 40%, var(--bg-primary));
+  background-color: color-mix(in srgb, var(--border-color) 40%, var(--bg-secondary));
   color: var(--text-main) !important;
   border: 1px solid var(--border-color);
   padding: 1px 7px;
@@ -1098,7 +813,7 @@ textarea::placeholder {
 
 .blocked-badge.has-blocked {
   background-color: var(--accent-purple) !important;
-  color: #ffffff !important;
+  color: var(--on-accent) !important;
   border-color: var(--accent-purple) !important;
 }
 
@@ -1110,7 +825,7 @@ textarea::placeholder {
 #btn-ecosystem {
   background-color: var(--accent-purple);
   border: none;
-  color: white;
+  color: var(--on-accent);
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 12px;
@@ -1224,6 +939,58 @@ textarea::placeholder {
   font-size: 11px;
 }
 
+/* Warnings over a tab: they hide the page entirely, and sit above a load error */
+#site-warning {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: auto;
+  background: var(--bg-primary);
+  color: var(--text-main);
+}
+
+#site-warning[hidden] {
+  display: none;
+}
+
+#site-warning[data-kind="blocked"] {
+  box-shadow: inset 0 0 0 4px #dc2626;
+}
+
+.site-warning-card {
+  max-width: 560px;
+  margin: auto;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.site-warning-card h2 {
+  margin-bottom: 8px;
+  font-size: 19px;
+}
+
+.site-warning-icon {
+  font-size: 34px;
+}
+
+.site-warning-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 16px 0 12px;
+}
+
+.site-warning-buttons button:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: 2px;
+}
+
 /* ==========================================================================
    Dedicated Recon Shields Popover (Anchored under Shields Widget)
    ========================================================================== */
@@ -1331,7 +1098,7 @@ textarea::placeholder {
 .stat-number {
   font-size: 28px;
   font-weight: 800;
-  color: var(--accent-purple);
+  color: var(--accent-ink);
 }
 
 .stat-desc {
@@ -1473,7 +1240,7 @@ textarea::placeholder {
   align-items: center;
   padding: 14px 20px;
   border-bottom: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--shade);
   cursor: grab;
   user-select: none;
 }
@@ -1490,7 +1257,7 @@ textarea::placeholder {
 
 .settings-modal-title .settings-icon {
   font-size: 18px;
-  color: var(--accent-purple);
+  color: var(--accent-ink);
 }
 
 .settings-modal-title h3 {
@@ -1526,7 +1293,7 @@ textarea::placeholder {
 .settings-nav {
   width: 236px;
   min-width: 236px;
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--shade);
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
@@ -1563,7 +1330,7 @@ textarea::placeholder {
 
 .settings-nav-btn.active {
   background: var(--accent-purple);
-  color: #ffffff;
+  color: var(--on-accent);
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
@@ -1656,6 +1423,15 @@ textarea::placeholder {
   min-width: 220px;
 }
 
+/* Without this a box takes the system's own grey, which is no theme's colour */
+.drawer-input {
+  background: var(--input-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
 .settings-input {
   width: 100%;
   background: var(--input-bg);
@@ -1676,7 +1452,7 @@ textarea::placeholder {
 }
 
 .privacy-ultra-banner {
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--shade-strong);
   border: 1px solid var(--border-color);
   border-left: 3px solid var(--accent-purple);
   border-radius: 8px;
@@ -1691,7 +1467,7 @@ textarea::placeholder {
 
 .ultra-icon {
   font-size: 20px;
-  color: #eab308;
+  color: var(--accent-warn);
 }
 
 @media (max-height: 720px) {
@@ -1711,7 +1487,7 @@ textarea::placeholder {
   justify-content: flex-end;
   padding: 12px 20px;
   border-top: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--shade);
 }
 
 /* Dropdown toggle row in Recon Apps menu */
@@ -1818,7 +1594,7 @@ textarea::placeholder {
 }
 
 .ext-link {
-  color: #38bdf8;
+  color: var(--accent-info);
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 500;
@@ -1826,12 +1602,12 @@ textarea::placeholder {
 }
 
 .ext-link:hover {
-  color: #7dd3fc;
+  color: var(--text-main);
   text-decoration: underline;
 }
 
 .about-link-row .link-label {
-  color: #cbd5e1;
+  color: var(--text-muted);
   font-weight: 600;
   opacity: 1 !important;
 }
@@ -1839,8 +1615,8 @@ textarea::placeholder {
 .about-tech {
   font-size: 11.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  color: #f8fafc !important;
-  background: rgba(0, 0, 0, 0.45);
+  color: var(--text-main) !important;
+  background: var(--shade-strong);
   border: 1px solid rgba(255, 255, 255, 0.22);
   padding: 10px 14px;
   border-radius: 8px;
@@ -1853,7 +1629,7 @@ textarea::placeholder {
 
 .about-copyright {
   font-size: 11px;
-  color: #cbd5e1;
+  color: var(--text-muted);
 }
 
 .about-actions {
@@ -1864,9 +1640,9 @@ textarea::placeholder {
 }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--text-main) 12%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #ffffff;
+  color: var(--text-main);
   padding: 7px 14px;
   border-radius: 6px;
   font-size: 12px;
@@ -1876,15 +1652,15 @@ textarea::placeholder {
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--text-main) 20%, transparent);
   border-color: rgba(255, 255, 255, 0.45);
-  color: #ffffff;
+  color: var(--text-main);
 }
 
 .btn-primary {
   background: var(--accent-purple);
   border: 1px solid rgba(255, 255, 255, 0.3);
-  color: #ffffff;
+  color: var(--on-accent);
   padding: 7px 16px;
   border-radius: 6px;
   font-size: 12px;
@@ -1957,6 +1733,82 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
+.bookmark-folder-heading {
+  padding: 5px 10px 2px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#bookmark-folder-list {
+  max-height: 138px; /* five rows; more scroll */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.bookmark-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.bookmark-folder-row:hover,
+.bookmark-folder-row.active {
+  background-color: var(--bg-hover);
+}
+
+.bookmark-folder-row:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: -2px;
+}
+
+.bookmark-folder-row .bm-info {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.bookmark-folder-row .bm-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmark-folder-count {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+/* Keeps the counts in line where a folder has no ⋯ button */
+.bookmark-folder-row:not(:has(.bookmark-folder-more)) {
+  padding-right: 40px;
+}
+
+.bookmark-folder-more {
+  width: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.bookmark-folder-more:hover {
+  background: var(--bg-secondary);
+  color: var(--text-main);
+}
+
 .bookmark-dropdown-item {
   display: flex;
   align-items: center;
@@ -2000,7 +1852,7 @@ textarea::placeholder {
 }
 
 .bookmark-dropdown-item .bm-del-btn:hover {
-  color: #ef4444;
+  color: var(--accent-red);
   background: rgba(239, 68, 68, 0.15);
 }
 
@@ -2084,7 +1936,7 @@ textarea::placeholder {
 
 .speech-ctrl-btn:hover {
   background-color: var(--bg-hover);
-  color: var(--accent-purple);
+  color: var(--accent-ink);
 }
 
 .speech-select {
@@ -2108,7 +1960,7 @@ textarea::placeholder {
 }
 
 .speech-close-btn:hover {
-  color: #ef4444;
+  color: var(--accent-red);
 }
 
 /* ==========================================================================
@@ -2151,7 +2003,7 @@ textarea::placeholder {
 
 .reader-tag {
   background-color: rgba(124, 58, 237, 0.2);
-  color: var(--accent-purple);
+  color: var(--accent-ink);
   padding: 2px 8px;
   border-radius: 4px;
   font-weight: 700;
@@ -2299,19 +2151,19 @@ textarea::placeholder {
 
 .app-link-status-pill.linked {
   background: rgba(34, 197, 94, 0.15);
-  color: #22c55e;
+  color: var(--accent-green);
   border: 1px solid rgba(34, 197, 94, 0.3);
 }
 
 .app-link-status-pill.unlinked {
   background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
+  color: var(--accent-red);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 .app-link-status-pill.installed {
   background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  color: var(--accent-info);
   border: 1px solid rgba(59, 130, 246, 0.35);
 }
 
@@ -2334,7 +2186,7 @@ textarea::placeholder {
 
 .app-link-btn-action.app-launch-btn {
   background: var(--accent-purple);
-  color: #ffffff;
+  color: var(--on-accent);
   border-color: var(--accent-purple);
   font-weight: 600;
 }
@@ -2346,7 +2198,7 @@ textarea::placeholder {
 
 .app-link-btn-action:hover {
   background: var(--accent-purple);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent-purple);
 }
 
@@ -2403,7 +2255,7 @@ textarea::placeholder {
 .clip-warning-banner {
   background: rgba(234, 179, 8, 0.12);
   border: 1px solid rgba(234, 179, 8, 0.35);
-  color: #facc15;
+  color: var(--accent-warn);
   padding: 8px 12px;
   border-radius: 6px;
   font-size: 11.5px;
@@ -2671,7 +2523,7 @@ textarea::placeholder {
 }
 
 .history-item-del:hover {
-  color: #ef4444;
+  color: var(--accent-red);
   background: rgba(239, 68, 68, 0.15);
 }
 
@@ -2730,7 +2582,7 @@ textarea::placeholder {
 }
 
 .vault-action-btn.btn-del-login:hover {
-  color: #ef4444;
+  color: var(--accent-red);
   border-color: #ef4444;
   background: rgba(239, 68, 68, 0.15);
 }
@@ -2774,7 +2626,7 @@ textarea::placeholder {
 
 .vault-autofill-btn {
   background: var(--accent-purple);
-  color: white;
+  color: var(--on-accent);
   border: none;
   padding: 3px 8px;
   border-radius: 3px;
@@ -2791,7 +2643,7 @@ textarea::placeholder {
 /* Bookmark Folders & Badges */
 .bookmark-folder-badge {
   background: rgba(124, 58, 237, 0.18);
-  color: var(--accent-purple);
+  color: var(--accent-ink);
   border: 1px solid rgba(124, 58, 237, 0.35);
   padding: 1px 5px;
   border-radius: 3px;
@@ -2913,7 +2765,7 @@ textarea::placeholder {
 
 .inspector-filter-btn.active {
   background: var(--accent-purple);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent-purple);
 }
 
@@ -2962,7 +2814,7 @@ textarea::placeholder {
 }
 
 .req-status-blocked {
-  color: #f87171;
+  color: var(--accent-red);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -2970,7 +2822,7 @@ textarea::placeholder {
 }
 
 .req-status-allowed {
-  color: #4ade80;
+  color: var(--accent-green);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -3056,7 +2908,7 @@ textarea::placeholder {
 
 .zapper-rule-selector {
   font-family: monospace;
-  color: var(--accent-purple);
+  color: var(--accent-ink);
   font-size: 11px;
 }
 
@@ -3232,7 +3084,7 @@ textarea::placeholder {
 
 .rail-mode-btn.active {
   background: var(--accent-purple);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent-purple);
 }
 
@@ -3307,7 +3159,7 @@ textarea::placeholder {
   justify-content: space-between;
   align-items: center;
   padding: 6px 12px;
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--shade);
   cursor: pointer;
 }
 
@@ -3382,7 +3234,7 @@ textarea::placeholder {
 .container-badge.badge-ephemeral {
   background: rgba(239, 68, 68, 0.15);
   border-color: rgba(239, 68, 68, 0.4);
-  color: #f87171;
+  color: var(--accent-red);
 }
 
 .container-badge.badge-ephemeral:hover {
@@ -3643,13 +3495,13 @@ textarea::placeholder {
 }
 
 .share-tab-btn.shared {
-  border-color: #14b8a6;
-  box-shadow: inset 0 0 0 1px #14b8a6;
+  border-color: var(--accent-purple);
+  box-shadow: inset 0 0 0 1px var(--accent-purple);
 }
 
 .share-tab-btn.paused {
-  border-color: #f59e0b;
-  box-shadow: inset 0 0 0 1px #f59e0b;
+  border-color: var(--accent-warn);
+  box-shadow: inset 0 0 0 1px var(--accent-warn);
 }
 
 .local-control-pill {
@@ -3658,7 +3510,7 @@ textarea::placeholder {
   gap: 6px;
   font-size: 12px;
   color: var(--text-main);
-  border: 1px solid #14b8a6;
+  border: 1px solid var(--accent-purple);
   border-radius: 8px;
   padding: 1px 2px 1px 8px;
   white-space: nowrap;
@@ -3669,13 +3521,13 @@ textarea::placeholder {
 }
 
 .tab-share-mark {
-  color: #14b8a6;
+  color: var(--accent-ink);
   font-size: 12px;
   line-height: 1;
 }
 
 .tab-share-mark.paused {
-  color: #f59e0b;
+  color: var(--accent-warn);
 }
 
 .lc-card {
@@ -3700,7 +3552,7 @@ textarea::placeholder {
 .lc-warning {
   font-size: 12px;
   line-height: 1.5;
-  border: 1px solid #f59e0b;
+  border: 1px solid var(--accent-warn);
   border-radius: 6px;
   padding: 8px 10px;
   margin: 8px 0;
@@ -3749,7 +3601,7 @@ textarea::placeholder {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid #14b8a6;
+  border: 1px solid var(--accent-purple);
   border-radius: 6px;
   padding: 12px;
   font-size: 12px;
@@ -3801,6 +3653,77 @@ textarea::placeholder {
 }
 
 .lc-log tr.refused td {
-  color: #f59e0b;
+  color: var(--accent-warn);
 }
 
+
+/* Result of Settings → Test DoH */
+.doh-test-result {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.doh-test-result .doh-status-page {
+  margin: 6px 8px 0 0;
+  font-size: 11.5px;
+}
+
+/* Shown in place of the audio preview on a proxied or private tab */
+.audio-no-preview {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* The sort and folder lists share the popover's width, however long a folder's name is */
+.bookmarks-toolbar select {
+  min-width: 0;
+  flex-basis: 0;
+}
+
+/* Pinned tabs: just the icon, no close button */
+.tab.tab-pinned {
+  min-width: 42px;
+  width: 42px;
+  flex-shrink: 0;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+.tab.tab-pinned .tab-title,
+.tab.tab-pinned .tab-close {
+  display: none;
+}
+
+.tab-muted-mark {
+  display: none;
+  font-size: 11px;
+}
+
+.tab.tab-muted .tab-muted-mark {
+  display: inline;
+}
+
+.tab.tab-pinned.tab-muted .tab-muted-mark {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 9px;
+}
+
+/* Where the keyboard is */
+.tab:focus-visible,
+.bookmark-bar-item:focus-visible,
+.bookmark-dropdown-item:focus-visible,
+.bookmarks-bar:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: -2px;
+}
+
+.bookmark-dlg-problem {
+  min-height: 1.2em;
+  color: var(--accent-red);
+}

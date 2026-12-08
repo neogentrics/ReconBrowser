@@ -10,13 +10,38 @@ In the code it is called *local control*, so other programs can use the same int
 - A web page can contain text written to steer Claude. Claude link marks page content as web text, but that can't stop a page from trying. The protection is that the link offers nothing secret and changes nothing. What Claude's *other* tools can do is outside the browser's control.
 - The key keeps out other accounts and programs you didn't give it to. It doesn't stop software already running under your account, which can read the same files you can.
 
+## You need Node.js
+
+The program that connects Claude (or your terminal) to the browser runs on **your own [Node.js](https://nodejs.org)** (tested with versions 24 and 26). Recon Browser doesn't include it and won't run scripts for other programs.
+
+Without it, the browser works as usual and you can still turn Claude link on, but nothing can connect: the commands below fail because `node` isn't found, and Claude shows the `recon-browser` server as failed. Install Node.js, then open a new terminal and restart Claude.
+
+The Windows portable copy and the Linux AppImage aren't supported yet, because their folder changes each time they start.
+
 ## Turn it on
 
 1. **Settings → Claude link → Turn on Claude link.**
-2. Type a name such as *Claude Code* and choose **Add connection**. Each program gets its own key.
-3. Settings shows the key **once**, with the exact commands for this computer. Copy them from there.
+2. **Confirm it's you** (see below).
+3. Type a name such as *Claude Code* and choose **Add connection**. Each program gets its own key.
+4. Settings shows the key **once**, with the exact commands for this computer. Copy them from there.
 
-**For now the commands need [Node.js](https://nodejs.org) installed** (tested with versions 24 and 26). How an installed copy should start the adapter without it is still to be decided. The Windows portable copy and the Linux AppImage aren't supported yet, because their folder changes each time they start.
+### Confirming it's you
+
+| System | What turning it on asks for |
+| --- | --- |
+| **Windows** | Your Windows Hello **PIN, fingerprint or face**. If Hello isn't set up or can't be used, your Windows **account password**, in Windows' own sign-in box. |
+| **macOS, Linux** | A **Turn On / Cancel** dialog. **There is no password check on these systems.** Anyone at your unlocked computer can turn it on. |
+
+- Cancel it, get it wrong, or if Windows can't ask, and **Claude link stays off**.
+- A Windows account with **no PIN and no password** can't turn it on. Add one in *Windows Settings → Accounts → Sign-in options*.
+- **Windows does the checking.** Recon Browser never reads, stores or logs your PIN or password; it only learns whether the check passed.
+- **Turning it off asks nothing.**
+
+What the check doesn't cover:
+
+- If you leave Claude link on, it is on again at the next start **without asking**.
+- Adding a connection or sharing a tab while it's on asks for no PIN or password.
+- It guards the switch in the browser. It can't stop software already running under your account from changing the browser's files.
 
 ### The commands
 
@@ -71,6 +96,9 @@ Only two kinds of tab. They see nothing about any other tab, not even how many t
   - It ends when you stop it, close the tab or window, quit, turn Claude link off, or revoke your last connection.
   - A tab put to sleep by the memory saver can't be read until you open it. It is never woken for a program.
 - **Claude tabs** (*File → New Claude Tab*). Their container starts **signed in to nothing**, is kept in memory only, and is **emptied when you quit**. Their visits aren't saved to history. They are visible without sharing, so **anything you sign in to in a Claude tab can be read.**
+  - A new tab opened from a Claude tab (a link, a bookmark, *Duplicate*) is a Claude tab too.
+  - Turning Claude link off closes them. A closed one can be reopened only while the link is on.
+  - Reader View on a Claude tab doesn't fetch the pictures from outside the page's rules, so local addresses stay refused there as well.
 
 **Never available:** private (ephemeral) tabs, the browser's own pages, files and saved archives, and addresses on **this computer or your local network**. Also not available: passwords, cookies, history, bookmarks, settings, downloads, files, and the activity log.
 
@@ -93,7 +121,7 @@ Only two kinds of tab. They see nothing about any other tab, not even how many t
 - **Protocol:** one JSON object per line. The only methods are `status`, `tabs.list`, `tab.read` (`tab`, `offset`, `limit`) and `tab.screenshot` (`tab`). Everything that comes from a page is inside `untrusted_web_content`.
 - **MCP tools:** `browser_status`, `list_shared_tabs`, `read_tab` (up to 40,000 characters at a time), `screenshot_tab`.
 
-### Windows
+### Windows pipe
 
 Node creates named pipes that don't refuse other computers, with Windows' default access list. So after creating its pipe, Recon Browser uses Windows PowerShell to deny network logons and to allow only your account and the system, then reads the list back. **If that fails, Claude link stays off.**
 
@@ -119,3 +147,33 @@ node tests/windows/pipe-access.mjs --remote COMPUTER PIPE-NAME COMPARISON-NAME
 ```
 
 It passes only if the ordinary comparison pipe opens from there and Claude link's pipe is denied.
+
+A second computer without Node.js can run this in PowerShell instead (fill in the three names):
+
+```powershell
+foreach ($name in 'COMPARISON-NAME', 'PIPE-NAME') {
+  try { $c = New-Object System.IO.Pipes.NamedPipeClientStream('COMPUTER', $name, 'InOut'); $c.Connect(5000); "${name}: opened"; $c.Dispose() }
+  catch { "${name}: $($_.Exception.Message)" }
+}
+```
+
+The comparison pipe must say **opened** and Claude link's pipe must say **Access to the path is denied**. Anything else proves nothing either way, except that Claude link's pipe saying **opened** is a failure.
+
+### Testing the Windows confirmation
+
+On a Windows computer, with the installed app. After each step the switch must show what is written, and so must reopening Settings.
+
+1. **Hello PIN set up:** turn Claude link on. The Windows Security prompt appears **in front of** the browser. Enter the PIN: it is on.
+2. Turn it off: nothing is asked.
+3. Turn it on and **cancel** the prompt: it stays off, with no error message.
+4. Turn it on and enter a **wrong PIN** until Windows gives up, or cancel after it: it stays off.
+5. While the prompt is open, close the browser: no prompt is left behind, and the link is off at the next start.
+6. **No Hello** (a computer or account without a PIN, but with a password): the Windows sign-in box asks for the password. A wrong one is refused; the right one turns it on.
+7. If you sign in to Windows with a **Microsoft or work account**, repeat step 6 there: this is the case that hasn't been tried anywhere.
+
+The parts that need no person run with:
+
+```
+node tests/windows/confirm-check.mjs                # the sign-in code compiles, Hello availability
+node tests/windows/confirm-check.mjs --accounts     # also with temporary accounts (administrator)
+```

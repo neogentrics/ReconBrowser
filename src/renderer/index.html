@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="style.css">
+  <!-- Last, after the browser's own styles: it gives buttons their colour (recon-theme 0.5.0) -->
+  <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
 <body class="aspect-solid">
   <!-- Tab Strip -->
@@ -189,8 +191,8 @@
   <div id="update-banner" class="update-banner" role="status" hidden>
     <span id="update-banner-text"></span>
     <div class="update-banner-actions">
-      <button id="btn-update-action" class="btn-subtle"></button>
-      <button id="btn-update-dismiss" class="btn-subtle">Later</button>
+      <button id="btn-update-action" class="btn-subtle tb-btn"></button>
+      <button id="btn-update-dismiss" class="btn-subtle tb-btn">Later</button>
     </div>
   </div>
 
@@ -237,7 +239,7 @@
           <p id="load-error-reason"></p>
           <p id="load-error-url" class="load-error-url"></p>
           <p id="load-error-detail" class="load-error-detail"></p>
-          <button type="button" id="load-error-retry" class="btn-primary">Try again</button>
+          <button type="button" id="load-error-retry" class="btn-primary big-btn">Try again</button>
         </div>
       </div>
     </main>
@@ -286,10 +288,10 @@
 
       <!-- Rail Action Toolbar -->
       <div class="rail-action-toolbar">
-        <button id="btn-rail-clip-selection" class="btn-primary" style="font-size: 11px; padding: 4px 8px;" title="Append highlighted text on active tab (Ctrl+Shift+E)">📋 Clip</button>
-        <button id="btn-rail-save-note" class="btn-subtle" style="font-size: 11px; padding: 4px 8px;">💾 Save</button>
-        <button id="btn-rail-export-md" class="btn-subtle" style="font-size: 11px; padding: 4px 8px;" title="Export Note to Markdown">📤 Export</button>
-        <button id="btn-rail-send-author-desk" class="btn-secondary" style="font-size: 11px; padding: 4px 8px;" title="Send directly to Author Desk via App Link">⚡ Send to Author Desk</button>
+        <button id="btn-rail-clip-selection" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 8px;" title="Append highlighted text on active tab (Ctrl+Shift+E)">📋 Clip</button>
+        <button id="btn-rail-save-note" class="btn-subtle tb-btn" style="font-size: 11px; padding: 4px 8px;">💾 Save</button>
+        <button id="btn-rail-export-md" class="btn-subtle tb-btn" style="font-size: 11px; padding: 4px 8px;" title="Export Note to Markdown">📤 Export</button>
+        <button id="btn-rail-send-author-desk" class="btn-secondary tb-btn" style="font-size: 11px; padding: 4px 8px;" title="Send directly to Author Desk via App Link">⚡ Send to Author Desk</button>
       </div>
 
       <!-- Mini Audio Studio Grabber Drawer at Bottom of Rail -->
@@ -387,10 +389,10 @@
 
     <div class="popover-footer" style="display: flex; flex-direction: column; gap: 6px;">
       <div style="display: flex; gap: 6px;">
-        <button id="btn-popover-open-inspector" class="btn-subtle" style="flex: 1; font-size: 11px; padding: 5px 8px;" title="Inspect live network requests and blocked trackers">🔍 Live Inspector</button>
-        <button id="btn-popover-zap-element" class="btn-subtle" style="flex: 1; font-size: 11px; padding: 5px 8px;" title="Select and persistently zap annoying elements on this page">⚡ Zap Element</button>
+        <button id="btn-popover-open-inspector" class="btn-subtle tb-btn" style="flex: 1; font-size: 11px; padding: 5px 8px;" title="Inspect live network requests and blocked trackers">🔍 Live Inspector</button>
+        <button id="btn-popover-zap-element" class="btn-subtle tb-btn" style="flex: 1; font-size: 11px; padding: 5px 8px;" title="Select and persistently zap annoying elements on this page">⚡ Zap Element</button>
       </div>
-      <button id="btn-popover-open-settings" class="btn-subtle-full">⚙ Browser Settings...</button>
+      <button id="btn-popover-open-settings" class="btn-subtle-full tb-btn">⚙ Browser Settings...</button>
     </div>
   </div>
 
@@ -523,7 +525,7 @@
                 <strong>Default Browser</strong>
                 <small id="default-browser-status-text">Checking default browser status...</small>
               </div>
-              <button id="btn-set-default-browser" class="btn-primary" style="font-size: 11.5px; padding: 4px 12px;">Make Default</button>
+              <button id="btn-set-default-browser" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">Make Default</button>
             </div>
 
             <div class="setting-toggle-row">
@@ -549,7 +551,7 @@
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px;">
               <span id="tab-suspender-stats" style="font-size: 11.5px; color: var(--text-muted);">Active Tabs: 1 | Sleeping: 0 (~0 MB RAM saved)</span>
-              <button id="btn-hibernate-background-tabs" class="btn-subtle" style="font-size: 11.5px; padding: 4px 12px;">💤 Hibernate Background Tabs Now</button>
+              <button id="btn-hibernate-background-tabs" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">💤 Hibernate Background Tabs Now</button>
             </div>
           </div>
 
@@ -589,7 +591,7 @@
               </select>
             </div>
             <div style="margin: 6px 0 12px;">
-              <button id="btn-verify-doh" class="btn-subtle" style="font-size: 12px;">🔍 Test DoH</button>
+              <button id="btn-verify-doh" class="btn-subtle tb-btn" style="font-size: 12px;">🔍 Test DoH</button>
               <div id="doh-test-result" class="doh-test-result" role="status" hidden></div>
             </div>
 
@@ -660,7 +662,7 @@
             </div>
             <div style="display: flex; gap: 8px; margin: 10px 0 10px;">
               <input type="text" id="input-sub-custom-url" class="settings-input" placeholder="Add custom filter list URL (https://...)" style="flex: 1; font-size: 11.5px;" />
-              <button id="btn-sub-add-custom" class="btn-primary" style="font-size: 11px; padding: 4px 12px; white-space: nowrap;">+ Add Subscription</button>
+              <button id="btn-sub-add-custom" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 12px; white-space: nowrap;">+ Add Subscription</button>
             </div>
             <div id="filter-subscriptions-container" style="max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px;"></div>
 
@@ -691,7 +693,7 @@
           <div class="settings-panel" id="panel-history">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px;">
               <h4 class="panel-heading" style="margin: 0;">Browsing History</h4>
-              <button id="btn-open-full-history-tab" type="button" class="btn-primary" style="font-size: 11.5px; padding: 5px 12px; background: var(--accent-purple); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <button id="btn-open-full-history-tab" type="button" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 12px; background: var(--accent-purple); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
                 <span>🚀 Open Dedicated History Tab (Ctrl+H)</span>
               </button>
             </div>
@@ -726,7 +728,7 @@
           <div class="settings-panel" id="panel-vault">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
               <h4 class="panel-heading" style="margin: 0;">Password Vault & Autofill</h4>
-              <button id="btn-vault-add-login" class="btn-primary" style="font-size: 11.5px; padding: 4px 12px;">+ Add Login</button>
+              <button id="btn-vault-add-login" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">+ Add Login</button>
             </div>
 
             <!-- Hardware Encryption Banner -->
@@ -756,8 +758,8 @@
               </div>
               <div style="display: flex; gap: 8px; margin-bottom: 10px;">
                 <input type="text" id="input-generated-password" readonly class="settings-input" style="font-family: monospace; font-size: 13px; letter-spacing: 1px; color: var(--accent-cyan); font-weight: 600; background: var(--bg-primary);" placeholder="Click Generate to create password" />
-                <button id="btn-generator-copy" class="btn-secondary" style="font-size: 11.5px; padding: 4px 12px; white-space: nowrap;">📋 Copy</button>
-                <button id="btn-generator-create" class="btn-primary" style="font-size: 11.5px; padding: 4px 12px; white-space: nowrap;">↻ Generate</button>
+                <button id="btn-generator-copy" class="btn-secondary tb-btn" style="font-size: 11.5px; padding: 4px 12px; white-space: nowrap;">📋 Copy</button>
+                <button id="btn-generator-create" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px; white-space: nowrap;">↻ Generate</button>
               </div>
               <div style="display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--text-muted); flex-wrap: wrap;">
                 <input type="range" id="slider-password-length" min="8" max="64" value="18" style="flex: 1; min-width: 120px;" />
@@ -805,7 +807,7 @@
                   <label style="display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px;">Sync Directory (Syncthing / Nextcloud / USB / Local)</label>
                   <div style="display: flex; gap: 6px;">
                     <input type="text" id="input-sync-folder-path" class="settings-input" placeholder="Select or enter folder path..." style="flex: 1; font-size: 11.5px;" readonly />
-                    <button id="btn-sync-select-folder" class="btn-secondary" style="font-size: 11.5px; padding: 4px 12px; white-space: nowrap;">📁 Browse...</button>
+                    <button id="btn-sync-select-folder" class="btn-secondary tb-btn" style="font-size: 11.5px; padding: 4px 12px; white-space: nowrap;">📁 Browse...</button>
                   </div>
                 </div>
 
@@ -813,7 +815,7 @@
                   <label style="display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px;">Master Sync Passphrase</label>
                   <div style="display: flex; gap: 6px;">
                     <input type="password" id="input-sync-passphrase" class="settings-input" placeholder="Enter passphrase to encrypt/decrypt sync payloads..." style="flex: 1; font-size: 11.5px;" />
-                    <button id="btn-sync-toggle-passphrase" class="btn-subtle" style="font-size: 12px; padding: 4px 10px;" title="Show/Hide Passphrase">👁️</button>
+                    <button id="btn-sync-toggle-passphrase" class="btn-subtle tb-btn" style="font-size: 12px; padding: 4px 10px;" title="Show/Hide Passphrase">👁️</button>
                   </div>
                 </div>
 
@@ -829,8 +831,8 @@
                     Last Synced: <span id="sync-last-time">Never</span>
                   </div>
                   <div style="display: flex; gap: 8px;">
-                    <button id="btn-sync-save-config" class="btn-subtle" style="font-size: 11.5px; padding: 5px 12px;">Save Settings</button>
-                    <button id="btn-sync-execute-now" class="btn-primary" style="font-size: 11.5px; padding: 5px 16px;">🔄 Sync Now</button>
+                    <button id="btn-sync-save-config" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 5px 12px;">Save Settings</button>
+                    <button id="btn-sync-execute-now" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 16px;">🔄 Sync Now</button>
                   </div>
                 </div>
               </div>
@@ -856,8 +858,8 @@
                     </small>
                   </div>
                   <div style="display: flex; gap: 6px;">
-                    <button id="btn-import-bookmarks-html" class="btn-secondary" style="flex: 1; font-size: 11px; padding: 5px 8px;">📥 Import HTML</button>
-                    <button id="btn-export-bookmarks-html" class="btn-subtle" style="flex: 1; font-size: 11px; padding: 5px 8px;">📤 Export HTML</button>
+                    <button id="btn-import-bookmarks-html" class="btn-secondary tb-btn" style="flex: 1; font-size: 11px; padding: 5px 8px;">📥 Import HTML</button>
+                    <button id="btn-export-bookmarks-html" class="btn-subtle tb-btn" style="flex: 1; font-size: 11px; padding: 5px 8px;">📤 Export HTML</button>
                   </div>
                 </div>
 
@@ -873,8 +875,8 @@
                     </small>
                   </div>
                   <div style="display: flex; gap: 6px;">
-                    <button id="btn-import-vault-csv" class="btn-secondary" style="flex: 1; font-size: 11px; padding: 5px 8px;">📥 Import CSV</button>
-                    <button id="btn-export-vault-csv" class="btn-subtle" style="flex: 1; font-size: 11px; padding: 5px 8px;">📤 Export CSV</button>
+                    <button id="btn-import-vault-csv" class="btn-secondary tb-btn" style="flex: 1; font-size: 11px; padding: 5px 8px;">📥 Import CSV</button>
+                    <button id="btn-export-vault-csv" class="btn-subtle tb-btn" style="flex: 1; font-size: 11px; padding: 5px 8px;">📤 Export CSV</button>
                   </div>
                 </div>
               </div>
@@ -887,8 +889,8 @@
                 Export an authenticated, AES-256-GCM encrypted snapshot (.reconbackup) of your entire Recon environment: bookmarks, password vault, history, and settings.
               </p>
               <div style="display: flex; gap: 10px;">
-                <button id="btn-create-backup" class="btn-primary" style="font-size: 11.5px; padding: 6px 14px;">📦 Create Encrypted Backup (.reconbackup)</button>
-                <button id="btn-restore-backup" class="btn-secondary" style="font-size: 11.5px; padding: 6px 14px;">♻️ Restore from Backup...</button>
+                <button id="btn-create-backup" class="btn-primary big-btn" style="font-size: 11.5px; padding: 6px 14px;">📦 Create Encrypted Backup (.reconbackup)</button>
+                <button id="btn-restore-backup" class="btn-secondary tb-btn" style="font-size: 11.5px; padding: 6px 14px;">♻️ Restore from Backup...</button>
               </div>
             </div>
           </div>
@@ -897,7 +899,7 @@
           <div class="settings-panel" id="panel-archive">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
               <h4 class="panel-heading" style="margin: 0;">Offline Research Archives (.reconarchive / MHTML)</h4>
-              <button id="btn-archive-save-current" class="btn-primary" style="font-size: 11.5px; padding: 4px 12px;">📦 Archive Active Tab</button>
+              <button id="btn-archive-save-current" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">📦 Archive Active Tab</button>
             </div>
 
             <div class="archive-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
@@ -911,7 +913,7 @@
             <!-- Search & Filter bar -->
             <div style="display: flex; gap: 8px; margin-bottom: 12px;">
               <input type="text" id="input-archive-search" class="settings-input" placeholder="Search saved archives by title, URL, or domain..." style="flex: 1;" />
-              <button id="btn-archive-refresh" class="btn-subtle" style="font-size: 12px; padding: 4px 10px;" title="Refresh Archives">🔄</button>
+              <button id="btn-archive-refresh" class="btn-subtle tb-btn" style="font-size: 12px; padding: 4px 10px;" title="Refresh Archives">🔄</button>
             </div>
 
             <!-- Archive items list container -->
@@ -926,7 +928,7 @@
           <div class="settings-panel" id="panel-readaloud">
             <h4 class="panel-heading">Read Aloud & Speech</h4>
             <div style="margin-bottom: 16px;">
-              <button id="btn-drawer-start-read" class="btn-primary" style="font-size: 12px; font-weight: 600;">🔊 Start Reading Aloud Current Page (Ctrl+Shift+A)</button>
+              <button id="btn-drawer-start-read" class="btn-primary big-btn" style="font-size: 12px; font-weight: 600;">🔊 Start Reading Aloud Current Page (Ctrl+Shift+A)</button>
             </div>
             <div class="setting-row">
               <div class="setting-label-group">
@@ -958,7 +960,7 @@
             <div id="app-link-status-list" class="app-link-status-container">
               <div class="app-link-loading" style="font-size: 12px; opacity: 0.6; padding: 4px 0;">Scanning for Recon Apps...</div>
             </div>
-            <button id="btn-refresh-app-link" class="btn-subtle" style="margin-top: 12px; font-size: 12px;">↻ Refresh Linked Apps</button>
+            <button id="btn-refresh-app-link" class="btn-subtle tb-btn" style="margin-top: 12px; font-size: 12px;">↻ Refresh Linked Apps</button>
           </div>
 
           <!-- 9. Creative Suite Studio Hub (v1.6.0) -->
@@ -1009,7 +1011,7 @@
               <p style="font-size: 11px; color: var(--text-muted); margin: 6px 0 10px;">
                 Captured audio clips are saved locally to <code style="font-family: monospace; color: var(--accent-cyan);">userData/audio_studio_clips/</code> with automated metadata tagging.
               </p>
-              <button id="btn-open-audio-drawer-settings" class="btn-primary" style="font-size: 11.5px; padding: 5px 12px;">🎙️ Open Audio Grabber Drawer...</button>
+              <button id="btn-open-audio-drawer-settings" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 12px;">🎙️ Open Audio Grabber Drawer...</button>
             </div>
           </div>
 
@@ -1030,7 +1032,7 @@
             <div class="sync-config-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                 <h5 class="subpanel-heading" style="margin: 0;">Configured Containers</h5>
-                <button id="btn-show-add-container" class="btn-primary" style="font-size: 11px; padding: 4px 10px;">+ New Container</button>
+                <button id="btn-show-add-container" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 10px;">+ New Container</button>
               </div>
               <div id="containers-settings-list" style="display: flex; flex-direction: column; gap: 8px;">
                 <!-- Populated dynamically via JS -->
@@ -1063,8 +1065,8 @@
                 <input type="text" id="input-container-proxy" class="settings-input" placeholder="e.g. socks5://127.0.0.1:9050 or http://127.0.0.1:8080" />
               </div>
               <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                <button id="btn-cancel-container-form" class="btn-secondary" style="font-size: 11px; padding: 4px 12px;">Cancel</button>
-                <button id="btn-save-container" class="btn-primary" style="font-size: 11px; padding: 4px 14px;">Save Container</button>
+                <button id="btn-cancel-container-form" class="btn-secondary tb-btn" style="font-size: 11px; padding: 4px 12px;">Cancel</button>
+                <button id="btn-save-container" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 14px;">Save Container</button>
               </div>
             </div>
 
@@ -1078,7 +1080,7 @@
                 Ephemeral tabs run entirely in volatile memory (<code style="font-family: monospace; color: var(--text-main);">recon_ephemeral_*</code>). Cookies, local storage, indexedDB, and cache are isolated from all persistent jars and automatically incinerated with a cryptographic wipe when the tab is closed.
               </p>
               <div style="display: flex; gap: 10px;">
-                <button id="btn-quick-new-ephemeral" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px; background: #dc2626; border-color: #ef4444; color: #ffffff;">🔥 Open Ephemeral Tab (Ctrl+Shift+N)</button>
+                <button id="btn-quick-new-ephemeral" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px; background: #dc2626; border-color: #ef4444; color: #ffffff;">🔥 Open Ephemeral Tab (Ctrl+Shift+N)</button>
               </div>
             </div>
           </div>
@@ -1096,7 +1098,7 @@
               </div>
               <div style="display: flex; align-items: center; gap: 10px;">
                 <span id="ai-settings-status" style="font-size: 12px; color: var(--text-muted);">Checking…</span>
-                <button id="btn-ai-settings-test" class="btn-subtle" style="font-size: 11.5px; padding: 4px 12px;">🔌 Test Connection</button>
+                <button id="btn-ai-settings-test" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔌 Test Connection</button>
               </div>
             </div>
             <div class="setting-row" style="margin-bottom: 12px;">
@@ -1117,7 +1119,7 @@
               <strong>🔒 Privacy Guarantee:</strong> All AI processing happens entirely on your local machine. No text, queries, or results are sent to any external server or cloud service.
             </div>
             <div style="margin-top: 12px;">
-              <button id="btn-open-recon-ai-from-settings" class="btn-primary" style="font-size: 12px; padding: 6px 16px;">🤖 Open Recon AI</button>
+              <button id="btn-open-recon-ai-from-settings" class="btn-primary big-btn" style="font-size: 12px; padding: 6px 16px;">🤖 Open Recon AI</button>
             </div>
           </div>
 
@@ -1136,7 +1138,7 @@
               </div>
               <div style="display: flex; align-items: center; gap: 10px;">
                 <span id="ipfs-node-status" style="font-size: 12px; color: var(--text-muted);">Probing…</span>
-                <button id="btn-check-ipfs-daemon" class="btn-subtle" style="font-size: 11.5px; padding: 4px 10px;">Probe Daemon</button>
+                <button id="btn-check-ipfs-daemon" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 10px;">Probe Daemon</button>
               </div>
             </div>
 
@@ -1156,7 +1158,7 @@
             </div>
 
             <div style="margin-bottom: 18px;">
-              <button id="btn-test-ipfs-link" class="btn-subtle" style="font-size: 11.5px; padding: 4px 12px;">🔗 Open Sample IPFS Capsule</button>
+              <button id="btn-test-ipfs-link" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔗 Open Sample IPFS Capsule</button>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🚀 Gemini Space Protocol</h5>
@@ -1177,7 +1179,7 @@
             </div>
 
             <div style="margin-bottom: 18px; margin-top: 10px;">
-              <button id="btn-open-gemini-home" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px;">🚀 Launch Gemini Space</button>
+              <button id="btn-open-gemini-home" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">🚀 Launch Gemini Space</button>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🛡️ Generation 1 Store Health &amp; Migration Audit</h5>
@@ -1187,7 +1189,7 @@
                   <strong style="color: var(--accent-green); font-size: 12px;">Data Integrity: Healthy</strong>
                   <div id="migration-audit-summary" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">All user stores (Bookmarks, Vault, History, Containers) verified.</div>
                 </div>
-                <button id="btn-run-migration-audit" class="btn-subtle" style="font-size: 11.5px; padding: 4px 10px;">Verify Stores</button>
+                <button id="btn-run-migration-audit" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 10px;">Verify Stores</button>
               </div>
             </div>
           </div>
@@ -1209,7 +1211,7 @@
                 <input type="text" id="input-new-workspace-name" class="settings-input" placeholder="e.g. Science Archive, Lore..." style="flex: 1; min-width: 180px;" />
                 <input type="text" id="input-new-workspace-icon" class="settings-input" placeholder="Icon" value="📁" style="width: 50px; text-align: center;" />
                 <input type="color" id="input-new-workspace-color" value="#7c3aed" style="width: 36px; height: 32px; border: none; background: transparent; cursor: pointer;" />
-                <button id="btn-create-workspace" class="btn-primary" style="font-size: 11.5px; padding: 6px 14px;">Add Workspace</button>
+                <button id="btn-create-workspace" class="btn-primary big-btn" style="font-size: 11.5px; padding: 6px 14px;">Add Workspace</button>
               </div>
             </div>
 
@@ -1239,7 +1241,7 @@
               A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.
             </p>
             <div style="margin-bottom: 16px;">
-              <button id="btn-settings-check-updates" class="btn-primary" style="font-size: 12px;">Check for Updates...</button>
+              <button id="btn-settings-check-updates" class="btn-primary big-btn" style="font-size: 12px;">Check for Updates...</button>
             </div>
             <div class="about-links" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; margin-bottom: 14px;">
               <div class="about-link-row">
@@ -1267,14 +1269,14 @@
               Electron · Chromium · Node · Windows 10 (x64)
             </div>
             <div class="about-actions" style="margin-top: 14px; display: flex; gap: 8px;">
-              <button id="settings-about-copy" class="btn-secondary" style="font-size: 12px;">Copy Version Details</button>
+              <button id="settings-about-copy" class="btn-secondary tb-btn" style="font-size: 12px;">Copy Version Details</button>
             </div>
           </div>
         </div>
       </div>
 
       <div class="settings-modal-footer">
-        <button id="btn-close-settings-modal-footer" class="btn-primary" style="font-size: 13px; padding: 6px 18px;">Done</button>
+        <button id="btn-close-settings-modal-footer" class="btn-primary big-btn" style="font-size: 13px; padding: 6px 18px;">Done</button>
       </div>
     </div>
   </dialog>
@@ -1325,8 +1327,8 @@
       </div>
 
       <div class="about-actions">
-        <button id="about-copy" class="btn-secondary">Copy Version Details</button>
-        <button id="about-done" class="btn-primary">Done</button>
+        <button id="about-copy" class="btn-secondary tb-btn">Copy Version Details</button>
+        <button id="about-done" class="btn-primary big-btn">Done</button>
       </div>
     </div>
   </dialog>
@@ -1400,10 +1402,10 @@
       </div>
 
       <div class="clip-modal-footer">
-        <button id="btn-clip-copy-md" class="btn-secondary">📋 Copy as Markdown</button>
+        <button id="btn-clip-copy-md" class="btn-secondary tb-btn">📋 Copy as Markdown</button>
         <div style="flex: 1;"></div>
-        <button id="btn-clip-cancel" class="btn-subtle">Cancel</button>
-        <button id="btn-clip-send" class="btn-primary" disabled>Send Clip</button>
+        <button id="btn-clip-cancel" class="btn-subtle tb-btn">Cancel</button>
+        <button id="btn-clip-send" class="btn-primary big-btn" disabled>Send Clip</button>
       </div>
     </div>
   </dialog>
@@ -1434,7 +1436,7 @@
         </div>
         <div style="display: flex; gap: 6px;">
           <input type="password" id="vault-form-password" class="settings-input" placeholder="Enter password" style="flex: 1; box-sizing: border-box;" />
-          <button id="btn-vault-form-toggle-pass" class="btn-subtle" style="font-size: 13px; padding: 4px 10px;" title="Show/Hide Password">👁️</button>
+          <button id="btn-vault-form-toggle-pass" class="btn-subtle tb-btn" style="font-size: 13px; padding: 4px 10px;" title="Show/Hide Password">👁️</button>
         </div>
       </div>
       <div>
@@ -1443,8 +1445,8 @@
       </div>
     </div>
     <div style="padding: 12px 16px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
-      <button id="btn-vault-modal-cancel" class="btn-subtle" style="font-size: 12px; padding: 6px 14px;">Cancel</button>
-      <button id="btn-vault-modal-save" class="btn-primary" style="font-size: 12px; padding: 6px 16px;">Save Login</button>
+      <button id="btn-vault-modal-cancel" class="btn-subtle tb-btn" style="font-size: 12px; padding: 6px 14px;">Cancel</button>
+      <button id="btn-vault-modal-save" class="btn-primary big-btn" style="font-size: 12px; padding: 6px 16px;">Save Login</button>
     </div>
   </dialog>
 
@@ -1458,8 +1460,8 @@
         <div class="bookmark-dlg-problem" data-input-dialog="problem" role="alert"></div>
       </div>
       <div class="input-dialog-footer">
-        <button type="button" class="btn-subtle" data-input-dialog="cancel">Cancel</button>
-        <button type="submit" class="btn-primary" data-input-dialog="confirm">OK</button>
+        <button type="button" class="btn-subtle tb-btn" data-input-dialog="cancel">Cancel</button>
+        <button type="submit" class="btn-primary big-btn" data-input-dialog="confirm">OK</button>
       </div>
     </form>
   </dialog>
@@ -1471,8 +1473,8 @@
       <p id="confirm-dlg-message" data-confirm-dialog="message"></p>
     </div>
     <div class="input-dialog-footer">
-      <button type="button" class="btn-subtle" data-confirm-dialog="cancel">Cancel</button>
-      <button type="button" class="btn-primary" data-confirm-dialog="confirm"></button>
+      <button type="button" class="btn-subtle tb-btn" data-confirm-dialog="cancel">Cancel</button>
+      <button type="button" class="btn-primary big-btn" data-confirm-dialog="confirm"></button>
     </div>
   </dialog>
 
@@ -1487,8 +1489,8 @@
         <div class="bookmark-dlg-problem" data-bookmark-dialog="problem" role="alert"></div>
       </div>
       <div class="input-dialog-footer">
-        <button type="button" class="btn-subtle" data-bookmark-dialog="cancel">Cancel</button>
-        <button type="submit" class="btn-primary">Save</button>
+        <button type="button" class="btn-subtle tb-btn" data-bookmark-dialog="cancel">Cancel</button>
+        <button type="submit" class="btn-primary big-btn">Save</button>
       </div>
     </form>
   </dialog>
@@ -1507,7 +1509,7 @@
         <button class="inspector-filter-btn" data-filter="allowed">Allowed (<span id="inspector-count-allowed">0</span>)</button>
       </div>
       <div class="inspector-header-right">
-        <button id="btn-clear-inspector" class="btn-subtle" style="font-size: 11px; padding: 3px 8px;" title="Clear Tab Request Log">🗑️ Clear</button>
+        <button id="btn-clear-inspector" class="btn-subtle tb-btn" style="font-size: 11px; padding: 3px 8px;" title="Clear Tab Request Log">🗑️ Clear</button>
         <button id="btn-close-inspector" class="modal-close-btn" title="Close Drawer (Esc)">×</button>
       </div>
     </div>
@@ -1544,7 +1546,7 @@
         <button class="inspector-filter-btn" id="btn-audio-tab-saved">Saved Clips (<span id="audio-count-saved">0</span>)</button>
       </div>
       <div class="inspector-header-right">
-        <button id="btn-scan-audio-page" class="btn-subtle" style="font-size: 11px; padding: 3px 8px;" title="Scan Active Page for Media">🔍 Scan Page</button>
+        <button id="btn-scan-audio-page" class="btn-subtle tb-btn" style="font-size: 11px; padding: 3px 8px;" title="Scan Active Page for Media">🔍 Scan Page</button>
         <button id="btn-close-audio-drawer" class="modal-close-btn" title="Close Drawer (Esc)">×</button>
       </div>
     </div>
@@ -1603,13 +1605,13 @@
           <option value="200">200</option>
           <option value="500">500</option>
         </select>
-        <button id="btn-ai-summarize" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px;">▶ Run</button>
+        <button id="btn-ai-summarize" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Run</button>
       </div>
       <div id="ai-summarize-output" style="display: none;">
         <div id="ai-summarize-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
         <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle ai-copy-btn" data-source="ai-summarize-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle ai-send-rail-btn" data-source="ai-summarize-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
+          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-summarize-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
+          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-summarize-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
         </div>
       </div>
     </div>
@@ -1620,13 +1622,13 @@
         <textarea id="ai-claims-input" rows="6" style="font-size: 12px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); resize: vertical;" placeholder="Paste text to extract factual claims from…"></textarea>
       </div>
       <div>
-        <button id="btn-ai-claims" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px;">▶ Extract Claims</button>
+        <button id="btn-ai-claims" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Extract Claims</button>
       </div>
       <div id="ai-claims-output" style="display: none;">
         <div id="ai-claims-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
         <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle ai-copy-btn" data-source="ai-claims-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle ai-send-rail-btn" data-source="ai-claims-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
+          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-claims-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
+          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-claims-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
         </div>
       </div>
     </div>
@@ -1641,13 +1643,13 @@
         <input id="ai-ask-question" type="text" style="font-size: 12px; padding: 7px 10px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main);" placeholder="What do you want to know?">
       </div>
       <div>
-        <button id="btn-ai-ask" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px;">▶ Ask AI</button>
+        <button id="btn-ai-ask" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Ask AI</button>
       </div>
       <div id="ai-ask-output" style="display: none;">
         <div id="ai-ask-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
         <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle ai-copy-btn" data-source="ai-ask-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle ai-send-rail-btn" data-source="ai-ask-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
+          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-ask-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
+          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-ask-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
         </div>
       </div>
     </div>
@@ -1660,20 +1662,20 @@
       <div style="display: flex; flex-direction: column; gap: 4px;">
         <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Instruction</label>
         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
-          <button class="btn-subtle ai-preset-btn" data-preset="Make it more concise" style="font-size: 11px; padding: 3px 8px;">Concise</button>
-          <button class="btn-subtle ai-preset-btn" data-preset="Make it more formal" style="font-size: 11px; padding: 3px 8px;">Formal</button>
-          <button class="btn-subtle ai-preset-btn" data-preset="Simplify for a general audience" style="font-size: 11px; padding: 3px 8px;">Simplify</button>
+          <button class="btn-subtle tb-btn ai-preset-btn" data-preset="Make it more concise" style="font-size: 11px; padding: 3px 8px;">Concise</button>
+          <button class="btn-subtle tb-btn ai-preset-btn" data-preset="Make it more formal" style="font-size: 11px; padding: 3px 8px;">Formal</button>
+          <button class="btn-subtle tb-btn ai-preset-btn" data-preset="Simplify for a general audience" style="font-size: 11px; padding: 3px 8px;">Simplify</button>
         </div>
         <input id="ai-rewrite-instruction" type="text" style="font-size: 12px; padding: 7px 10px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main);" placeholder="e.g. Make it more concise">
       </div>
       <div>
-        <button id="btn-ai-rewrite" class="btn-primary" style="font-size: 11.5px; padding: 5px 14px;">▶ Rewrite</button>
+        <button id="btn-ai-rewrite" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Rewrite</button>
       </div>
       <div id="ai-rewrite-output" style="display: none;">
         <div id="ai-rewrite-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
         <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle ai-copy-btn" data-source="ai-rewrite-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle ai-send-rail-btn" data-source="ai-rewrite-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
+          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-rewrite-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
+          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-rewrite-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
         </div>
       </div>
     </div>

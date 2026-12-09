@@ -708,7 +708,7 @@ function showWarning(tab) {
   const buttons = text.buttons.map(({ id, label, primary }) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = primary ? 'btn-primary' : 'btn-subtle';
+    button.className = primary ? 'btn-primary big-btn' : 'btn-subtle tb-btn';
     button.dataset.choice = id;
     button.textContent = label;
     button.addEventListener('click', () => chooseOnWarning(tab, warning, id));
@@ -1815,7 +1815,7 @@ function showDohTest({ provider, lines }) {
     if (!page) continue;
     const open = document.createElement('button');
     open.type = 'button';
-    open.className = 'btn-subtle doh-status-page';
+    open.className = 'btn-subtle tb-btn doh-status-page';
     open.textContent = `Open ${page.name}’s status page`;
     open.addEventListener('click', () => {
       createTab(page.url, true);
@@ -4362,8 +4362,8 @@ async function loadAndRenderArchives(query = '') {
             </div>
           </div>
           <div class="archive-card-actions">
-            <button class="btn-primary btn-open-archive" data-id="${escapeHtml(item.id)}" style="font-size: 11px; padding: 4px 10px;">📖 Open</button>
-            <button class="btn-subtle btn-delete-archive" data-id="${escapeHtml(item.id)}" style="font-size: 11px; padding: 4px 8px;" title="Delete Archive">🗑️</button>
+            <button class="btn-primary big-btn btn-open-archive" data-id="${escapeHtml(item.id)}" style="font-size: 11px; padding: 4px 10px;">📖 Open</button>
+            <button class="btn-subtle tb-btn btn-delete-archive" data-id="${escapeHtml(item.id)}" style="font-size: 11px; padding: 4px 8px;" title="Delete Archive">🗑️</button>
           </div>
         </div>
       `;
@@ -4654,7 +4654,7 @@ function renderFilterLists(subs) {
     <div class="sub-list-item">
       <span style="font-family: monospace; overflow: hidden; text-overflow: ellipsis; max-width: 320px;" title="${escapeHtml(url)}">${escapeHtml(url)}</span>
       <span>${escapeHtml(describeFilterList(subs.status[url]))}</span>
-      <button class="btn-subtle btn-remove-sub" data-url="${escapeHtml(url)}" style="font-size: 11px; padding: 2px 6px;">×</button>
+      <button class="btn-subtle tb-btn btn-remove-sub" data-url="${escapeHtml(url)}" style="font-size: 11px; padding: 2px 6px;">×</button>
     </div>
   `).join('');
   filterSubscriptionsContainer.querySelectorAll('.btn-remove-sub').forEach(button => {
@@ -4712,7 +4712,7 @@ async function loadZapperRules() {
         <span class="zapper-rule-selector">${escapeHtml(sel)}</span>
         <small style="color: var(--text-muted); margin-left: 6px;">(${escapeHtml(domain)})</small>
       </div>
-      <button class="btn-subtle btn-remove-zapper" data-domain="${escapeHtml(domain)}" data-sel="${escapeHtml(sel)}" style="font-size: 11px; padding: 2px 6px;">Remove</button>
+      <button class="btn-subtle tb-btn btn-remove-zapper" data-domain="${escapeHtml(domain)}" data-sel="${escapeHtml(sel)}" style="font-size: 11px; padding: 2px 6px;">Remove</button>
     </div>
   `).join('');
 
@@ -5210,7 +5210,7 @@ function renderDetectedAudioStreams(streams, from = { contentsId: null, canPrevi
           ${from.canPreview
             ? `<audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>`
             : '<small class="audio-no-preview" title="A preview would play outside this tab’s proxy or private session">No preview for this tab</small>'}
-          <button class="btn-primary btn-save-audio" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.title)}" style="font-size: 10.5px; padding: 3px 8px;">📥 Save to Audio Studio</button>
+          <button class="btn-primary big-btn btn-save-audio" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.title)}" style="font-size: 10.5px; padding: 3px 8px;">📥 Save to Audio Studio</button>
         </div>
       </div>
     `).join('');
@@ -5266,7 +5266,7 @@ async function loadSavedAudioClips() {
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
           <audio controls preload="metadata" src="/clips/${encodeURIComponent(c.id)}" style="height: 26px; max-width: 240px;"></audio>
           <div style="display: flex; gap: 4px;">
-            <button class="btn-subtle btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
+            <button class="btn-subtle tb-btn btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
           </div>
         </div>
       </div>
@@ -6271,7 +6271,7 @@ async function loadWorkspacesSettings() {
             </div>
           </div>
           <div style="display: flex; gap: 6px;">
-            ${!isDefault ? `<button class="btn-subtle btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
+            ${!isDefault ? `<button class="btn-subtle tb-btn btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
           </div>
         </div>
       `;

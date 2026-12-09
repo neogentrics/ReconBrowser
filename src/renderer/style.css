@@ -3455,6 +3455,208 @@ textarea::placeholder {
   color: var(--text-main);
 }
 
+/* ==========================================================================
+   Claude link
+   ========================================================================== */
+.share-tab-btn[hidden],
+.local-control-pill[hidden],
+#panel-claudelink [hidden] {
+  display: none !important;
+}
+
+/* At the right end of the tab strip. The tabs give way; the address bar is untouched. */
+#btn-share-tab {
+  margin-left: auto;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.local-control-pill {
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.share-tab-btn,
+.local-control-pill button {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.share-tab-btn:hover,
+.local-control-pill button:hover {
+  background: var(--bg-hover);
+}
+
+.share-tab-btn.shared {
+  border-color: var(--accent-purple);
+  box-shadow: inset 0 0 0 1px var(--accent-purple);
+}
+
+.share-tab-btn.paused {
+  border-color: var(--accent-warn);
+  box-shadow: inset 0 0 0 1px var(--accent-warn);
+}
+
+.local-control-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-main);
+  border: 1px solid var(--accent-purple);
+  border-radius: 8px;
+  padding: 1px 2px 1px 8px;
+  white-space: nowrap;
+}
+
+.local-control-pill button {
+  padding: 2px 8px;
+}
+
+.tab-share-mark {
+  color: var(--accent-ink);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.tab-share-mark.paused {
+  color: var(--accent-warn);
+}
+
+.lc-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 14px;
+  margin-top: 14px;
+}
+
+.lc-card h5 {
+  margin: 0 0 6px;
+}
+
+.lc-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin: 0 0 10px;
+}
+
+.lc-warning {
+  font-size: 12px;
+  line-height: 1.5;
+  border: 1px solid var(--accent-warn);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 8px 0;
+}
+
+.lc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.lc-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.lc-row-main strong,
+.lc-row-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-row-main small,
+.lc-empty {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.lc-add {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.lc-add input {
+  flex: 1;
+}
+
+.lc-new-key {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--accent-purple);
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 12px;
+}
+
+.lc-copy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.lc-copy pre {
+  margin: 0;
+  padding: 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.lc-log {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.lc-log table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.lc-log th,
+.lc-log td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* Addresses and reasons may break anywhere; names and actions stay whole */
+.lc-log td:nth-child(4),
+.lc-log td:nth-child(5) {
+  overflow-wrap: anywhere;
+}
+
+.lc-log tr.refused td {
+  color: var(--accent-warn);
+}
+
+
 /* Result of Settings → Test DoH */
 .doh-test-result {
   margin-top: 8px;

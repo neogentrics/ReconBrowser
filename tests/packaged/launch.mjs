@@ -8,7 +8,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { findApp, copyApp, start, tempFolder, until, wait, within, root } from './app.mjs';
 
 const require = createRequire(import.meta.url);
@@ -183,6 +183,70 @@ await check('--inspect opens no debugger, though it does with that fuse on', asy
   assert.equal(await tryOn(app), false, 'the release build listened for a debugger');
   const control = await variant('inspect', { [FuseV1Options.EnableNodeCliInspectArguments]: true });
   assert.equal(await tryOn(control), true, 'the comparison build should have listened, or this check proves nothing');
+});
+
+await check('the app’s program can’t run scripts as Node, though it can with that fuse on', async () => {
+  const runsScript = async (which) => {
+    const folder = fs.mkdtempSync(path.join(scratch, 'as-node-'));
+    const marker = path.join(folder, 'script-ran');
+    const script = path.join(folder, 'script.js');
+    fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran');`);
+    // The script first: run as Node, what follows it is the script's own business
+    const flags = process.platform === 'linux' ? ['--no-sandbox'] : process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
+    const child = spawn(which.executable, [script, `--user-data-dir=${tempFolder('profile')}`, ...flags], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', detached: process.platform !== 'win32'
+    });
+    const kill = () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
+      else { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }
+    };
+    running.add({ kill });
+    await Promise.race([new Promise(resolve => child.once('exit', resolve)), wait(12000)]);
+    kill();
+    return fs.existsSync(marker);
+  };
+  assert.equal(await runsScript(app), false, 'the release build ran a script as Node');
+  const control = await variant('as-node', { [FuseV1Options.RunAsNode]: true });
+  assert.equal(await runsScript(control), true, 'the comparison build should have run it, or this check proves nothing');
+});
+
+await check('Claude link: off in a new profile; once on, the shipped adapter works on an ordinary Node', async () => {
+  const userData = tempFolder('profile');
+  const folder = path.join(userData, 'local-control');
+  let browser = launch(app, { userData });
+  let run = await browser.window();
+  assert.equal(await run(`window.recon.invoke('local-control:get').then(s => s.enabled)`), false);
+  assert.equal(fs.existsSync(folder), false, 'a new profile already had a Claude link folder');
+  await browser.quit(run);
+
+  // As a user who turned it on left it. The question asked on turning it on is a
+  // system dialog, which nothing here can answer.
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'settings.json'), '{"enabled":true}\n');
+  browser = launch(app, { userData });
+  run = await browser.window();
+  await until('Claude link to be on', () => run(`window.recon.invoke('local-control:get').then(s => { if (s.error) throw new Error(s.error); return s.enabled; })`), 60000);
+  const made = await run(`window.recon.invoke('local-control:add-connection', 'Packaged test')`);
+  const cli = path.join(app.resources, 'cli', 'reconbrowser.js');
+  assert.ok(made.setup.terminal.startsWith('node ') && made.setup.terminal.includes(cli), made.setup.terminal);
+  const tool = spawnSync(process.execPath, [cli, 'status', '--profile', userData], {
+    env: { ...process.env, RECONBROWSER_LINK_KEY: made.key, RECONBROWSER_CLI_DIR: fs.mkdtempSync(path.join(scratch, 'cli-')) },
+    encoding: 'utf8', timeout: 30000
+  });
+  assert.equal(tool.status, 0, `${tool.stdout}${tool.stderr}`);
+  let note = '';
+  if (process.platform === 'win32') {
+    // The pipe the packaged app itself made, looked at from outside
+    const pipe = spawnSync(process.execPath, [path.join(root, 'tests', 'windows', 'pipe-access.mjs'), '--live', '--second-user'], {
+      env: { ...process.env, RB_PROFILE: userData }, encoding: 'utf8', timeout: 120000
+    });
+    note = pipe.stdout.replace(/\n/g, '\n     ');
+    assert.equal(pipe.status, 0, `${pipe.stdout}${pipe.stderr}`);
+  }
+  await browser.quit(run);
+  assert.equal(fs.existsSync(path.join(folder, 'endpoint.json')), false, 'quitting left the endpoint file');
+  return note;
 });
 
 await check('only the app file is loaded: a folder of code is ignored, though it runs with that fuse off', async () => {

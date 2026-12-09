@@ -21,6 +21,9 @@ const INVOKE = [
   'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
   'history:clear', 'history:delete', 'history:get-all', 'history:get-grouped',
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
+  'local-control:activity', 'local-control:add-connection', 'local-control:clear-activity',
+  'local-control:get', 'local-control:revoke', 'local-control:set-enabled', 'local-control:share',
+  'local-control:stop-all', 'local-control:unshare',
   'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
   'ollama:ask', 'ollama:check', 'ollama:extract-claims', 'ollama:rewrite', 'ollama:summarize',
   'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
@@ -37,13 +40,17 @@ const INVOKE = [
 
 const SEND = [
   'check-updates-manual', 'copy-to-clipboard', 'install-update-now', 'open-external-url',
-  'set-privacy-options', 'set-site-shields', 'toggle-doh', 'toggle-shields', 'update:open-page'
+  'set-privacy-options', 'set-site-shields', 'toggle-doh', 'toggle-shields', 'update:open-page',
+  'local-control:active-tab', 'local-control:claude-tab', 'local-control:tab-asleep',
+  'local-control:tab-awake', 'local-control:tab-closed'
 ];
 
 const RECEIVE = [
   'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
-  'copy-clip-as-markdown', 'dns-changed', 'media-detected-update', 'menu-close-tab', 'menu-new-container-tab',
+  'copy-clip-as-markdown', 'dns-changed', 'local-control-changed', 'local-control-refused',
+  'media-detected-update', 'menu-close-tab',
+  'menu-new-claude-tab', 'menu-new-container-tab', 'menu-share-tab',
   'menu-new-ephemeral-tab', 'menu-new-tab', 'menu-next-tab', 'menu-open-clip',
   'menu-open-history', 'menu-open-settings', 'menu-open-spotlight', 'menu-prev-tab',
   'menu-read-aloud', 'menu-reload', 'menu-set-aspect', 'menu-set-theme', 'menu-shortcuts',

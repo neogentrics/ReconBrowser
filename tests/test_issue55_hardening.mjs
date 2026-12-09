@@ -11,8 +11,9 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\
 const pkg = JSON.parse(read('package.json'));
 
 describe('#55: release hardening', () => {
-  it('turns the three protections on and the two debugging doors off', () => {
+  it('turns the three protections on and the debugging and script doors off', () => {
     assert.deepEqual(pkg.build.electronFuses, {
+      runAsNode: false,
       enableCookieEncryption: true,
       enableEmbeddedAsarIntegrityValidation: true,
       onlyLoadAppFromAsar: true,
@@ -23,9 +24,8 @@ describe('#55: release hardening', () => {
     });
   });
 
-  it('leaves RunAsNode as it was, until the Claude link launcher is chosen', () => {
-    assert.equal('runAsNode' in pkg.build.electronFuses, false);
-    assert.match(read('tests/packaged/fuses.mjs'), /RunAsNode: ON,/);
+  it('has the release check refuse a build that can run as Node', () => {
+    assert.match(read('tests/packaged/fuses.mjs'), /RunAsNode: OFF,/);
   });
 
   it('keeps the app inside the app file that is checked', () => {

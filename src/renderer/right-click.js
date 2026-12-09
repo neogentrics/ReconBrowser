@@ -2,7 +2,7 @@
 // keyboard (Shift+F10 or the Menu key). The menus themselves are native, from the
 // main process. Only functions here: renderer.js, loaded next, calls
 // wireRightClickMenus() once everything they use exists.
-/* global tabs, activeTabId, currentActiveWorkspaceId, closedTabs:writable, activeContainers,
+/* global localControl, localControlUI, tabs, activeTabId, currentActiveWorkspaceId, closedTabs:writable, activeContainers,
    tabsContainer, bookmarksBar, bookmarksList, bookmarkFolderList, bookmarksDropdown, inputDlg */
 
 // ---- keyboard: moving between items with the arrow keys -----------------------
@@ -88,8 +88,15 @@ function reopenClosedTab() {
   const entry = tabOrder.lastClosedIn(closedTabs, currentActiveWorkspaceId);
   if (!entry) return;
   closedTabs = closedTabs.filter(other => other !== entry);
+  const claudeProblem = localControl.reopenProblem(entry.containerId);
+  if (claudeProblem) {
+    showToast(claudeProblem);
+    return;
+  }
   // Without its container it would open without that container's proxy
-  if (entry.containerId !== 'default' && !activeContainers.some(c => c.id === entry.containerId)) {
+  const known = entry.containerId === 'default' || entry.containerId === localControlUI.CONTAINER.id ||
+    activeContainers.some(c => c.id === entry.containerId);
+  if (!known) {
     showToast('That tab’s container has been deleted, so it was not reopened');
     return;
   }

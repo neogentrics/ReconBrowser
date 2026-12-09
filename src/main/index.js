@@ -42,6 +42,8 @@ const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, createPageHeadings, parseFilterList, isPaused } = require('./shields-guard');
 const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
+const { createLocalControl } = require('./local-control');
+const { defaultProfile } = require('../cli/client');
 const { readerPictures } = require('./reader-pictures');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
@@ -124,6 +126,7 @@ const protectedSessions = new WeakSet();
 
 function protectSession(ses) {
   shieldsGuard.attach(ses);
+  localControl.addSession(ses);
   if (!protectedSessions.has(ses)) {
     protectedSessions.add(ses);
     // Each session serves the app's own pages itself. Only the window's gets all of them.
@@ -148,7 +151,10 @@ ipcMain.on('privacy:page-config', (event) => {
 });
 
 function applyWebRtcPolicy(contents, url = contents.getURL()) {
-  if (!contents.isDestroyed()) contents.setWebRTCIPHandlingPolicy(privacy.webrtcPolicy(url));
+  if (contents.isDestroyed()) return;
+  // In the Claude container WebRTC may not go around the proxy, whatever the Shields switch says
+  if (localControl.isClaudeSession(contents.session)) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  else contents.setWebRTCIPHandlingPolicy(privacy.webrtcPolicy(url));
 }
 const refreshWebRtcPolicy = () => electronWebContents.getAllWebContents().forEach(c => applyWebRtcPolicy(c));
 
@@ -173,6 +179,8 @@ app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') coverPopupFrames(contents);
   pageHeadings.watch(contents);
   guardAppPages(contents);
+  const { id } = contents;
+  contents.once('destroyed', () => localControl.forget(id));
   applyWebRtcPolicy(contents, '');
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) applyWebRtcPolicy(contents, details.url);
@@ -237,6 +245,32 @@ function warnOfBadSite(details, host, listed) {
 }
 app.on('session-created', protectSession);
 
+// Claude link: the optional read-only local interface. Off until turned on in Settings.
+const localControl = createLocalControl({
+  userData: app.getPath('userData'),
+  version: app.getVersion(),
+  safe: {
+    available: () => isSecureStorage(),
+    encrypt: (text) => safeStorage.encryptString(text),
+    decrypt: (data) => safeStorage.decryptString(data)
+  },
+  fromPartition: (name) => session.fromPartition(name),
+  contentsFromId: (id) => electronWebContents.fromId(id),
+  windows,
+  ask: (win, options) => dialog.showMessageBox(win, options),
+  protectSession: (ses) => protectSession(ses),
+  checkRequest: shieldsGuard.handle,
+  cli: {
+    // Outside app.asar in a packaged app, so an ordinary Node.js can run it
+    path: app.isPackaged
+      ? path.join(process.resourcesPath, 'cli', 'reconbrowser.js')
+      : path.join(__dirname, '../cli/reconbrowser.js'),
+    profile: app.getPath('userData') === defaultProfile({ home: app.getPath('home') }) ? null : app.getPath('userData')
+  },
+  onEnabledChange: () => buildMenu()
+});
+localControl.registerIpc(ipcMain);
+
 const themeMenu = () => themeMenuItems(THEMES, (id, win) => windows.send(win, 'menu-set-theme', id));
 
 function buildMenu() {
@@ -266,6 +300,11 @@ function buildMenu() {
           accelerator: 'CmdOrCtrl+Alt+T',
           click: (_item, win) => windows.send(win, 'menu-new-container-tab')
         },
+        ...(localControl.enabled ? [
+          { type: 'separator' },
+          { label: 'New Claude Tab (signed out)', click: (_item, win) => windows.send(win, 'menu-new-claude-tab') },
+          { label: 'Share This Tab with Claude Link...', click: (_item, win) => windows.send(win, 'menu-share-tab') }
+        ] : []),
         { type: 'separator' },
         {
           label: 'Browsing History',
@@ -490,6 +529,7 @@ function createWindow() {
   });
 
   windows.add(win);
+  localControl.windowOpened(win);
   lockBrowserWindow(win.webContents, (url) => windows.send(win, 'open-link-new-tab', { url }));
   win.webContents.on('will-attach-webview', (_event, webPreferences) => lockWebviewPreferences(webPreferences));
   win.loadURL(WINDOW_PAGE);
@@ -1340,7 +1380,8 @@ ipcMain.handle('reader:load-pictures', (event, { contentsId, addresses } = {}) =
   contents: Number.isInteger(contentsId) ? electronWebContents.fromId(contentsId) : null,
   ownerId: event.sender.id,
   windowSession: event.sender.session,
-  addresses
+  addresses,
+  ownRules: (ses) => localControl.isClaudeSession(ses)
 }));
 
 ipcMain.handle('app-link:format-clip', (event, clipOptions) => {
@@ -1446,7 +1487,7 @@ app.on('web-contents-created', (event, contents) => {
     controlPopups(contents);
 
     // A private tab's session is kept in memory only, and its visits are not
-    // written anywhere either. Not even to retitle an entry made by another tab.
+    // written anywhere either. The same goes for Claude tabs. Not even to retitle an entry made by another tab.
     if (contents.session.isPersistent()) {
       contents.on('did-navigate', (event, url) => {
         const title = contents.getTitle() || url;
@@ -1724,6 +1765,8 @@ const startup = app.whenReady().then(async () => {
   }
   // Before the first window, so a container's first page already uses its proxy
   await containerManager.applyAllProxies();
+  // Does nothing unless the user turned Claude link on
+  await localControl.start();
   buildMenu();
   const first = createWindow();
   starting = false;
@@ -1747,6 +1790,7 @@ app.on('second-instance', (_event, argv, cwd) => {
 });
 
 app.on('will-quit', async () => {
+  localControl.shutdown(); // first and at once: its socket must not outlive the app
   if (historyClearOnQuit) {
     try {
       historyManager.clear('all');

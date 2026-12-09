@@ -250,7 +250,35 @@ const STILL = `(() => {
 
 // ---- the browser's screens ----
 
-const SETTINGS_TABS = ['appearance', 'interface', 'privacy', 'history', 'vault', 'containers', 'sync', 'archive', 'readaloud', 'applink', 'studio', 'ai', 'gateway', 'workspaces', 'about'];
+const SETTINGS_TABS = ['appearance', 'interface', 'privacy', 'history', 'vault', 'containers', 'sync', 'archive', 'readaloud', 'applink', 'claudelink', 'studio', 'ai', 'gateway', 'workspaces', 'about'];
+
+// Claude link just after a connection is added: the key and setup commands, every warning
+// box, and a refused line in the activity list
+const NEW_CONNECTION = `openSettingsModal('claudelink');
+  return (async () => {
+    const byId = (id) => document.getElementById(id);
+    const until = async (done) => { for (let i = 0; i < 100 && !done(); i++) await new Promise(r => setTimeout(r, 100)); if (!done()) throw new Error('Claude link did not answer'); };
+    await new Promise(r => setTimeout(r, 200));
+    byId('input-local-control-name').value = 'Another program';
+    byId('btn-local-control-add').click();
+    await until(() => !byId('local-control-new-key').hidden);
+    await new Promise(r => setTimeout(r, 200));
+    for (const [id, words] of [['local-control-error', 'Windows did not accept that sign-in, so Claude link stays off.'], ['local-control-install-note', 'This copy is not supported yet.'], ['local-control-no-store', null]]) {
+      byId(id).hidden = false;
+      if (words) byId(id).textContent = words;
+    }
+    const row = document.createElement('tr');
+    row.className = 'refused';
+    for (const words of ['Today', 'Another program', 'tab.read', 'https://example.com', 'refused: not shared']) row.append(Object.assign(document.createElement('td'), { textContent: words }));
+    byId('local-control-activity').prepend(row);
+  })()`;
+// Put back as it was, or the activity list would grow with every theme
+const DROP_CONNECTION = `document.getElementById('settings-modal').close();
+  return (async () => {
+    const state = await ipcRenderer.invoke('local-control:get');
+    for (const c of state.connections.filter(c => c.name === 'Another program')) await ipcRenderer.invoke('local-control:revoke', c.id);
+    await ipcRenderer.invoke('local-control:clear-activity');
+  })()`;
 
 const shown = (id, display = 'block') => ({
   open: `document.getElementById('${id}').style.display = '${display}'`,
@@ -270,6 +298,7 @@ const SCREENS = [
   ...SETTINGS_TABS.map(tab => ({ name: `Settings: ${tab}`, roots: '#settings-modal', open: `openSettingsModal('${tab}')`, close: `document.getElementById('settings-modal').close()` })),
   ...['about-dlg', 'modal-research-clip', 'modal-add-login'].map(id => ({ name: id, roots: `#${id}`, open: `document.getElementById('${id}').showModal(); document.activeElement.blur()`, close: `document.getElementById('${id}').close()` })),
   { name: 'text dialog', roots: '#input-dlg', open: `void askForText(document.getElementById('input-dlg'), { title: 'Rename folder', label: 'Folder name', value: 'Reading' }); const field = document.getElementById('input-dlg-field'); field.setSelectionRange(0, 0); field.blur()`, close: `document.getElementById('input-dlg').close()` },
+  { name: 'Claude link: new connection', roots: '#settings-modal', open: NEW_CONNECTION, close: DROP_CONNECTION },
   { name: 'spotlight', roots: '#recon-spotlight-modal', open: `openSpotlight()`, close: `closeSpotlight()` },
   { name: 'toast', roots: '#toast', open: `toastEl.textContent = 'A short notice about something saved'; toastEl.classList.remove('toast-hidden')`, close: `document.getElementById('toast').classList.add('toast-hidden')` },
   { name: 'update notice', roots: '#update-banner, #default-browser-banner', open: `for (const id of ['update-banner', 'default-browser-banner']) { const e = document.getElementById(id); e.hidden = false; e.style.display = 'flex'; }`, close: `for (const id of ['update-banner', 'default-browser-banner']) { const e = document.getElementById(id); e.hidden = true; e.style.display = 'none'; }` }
@@ -278,6 +307,9 @@ const SCREENS = [
 /** One copy of the app, with a profile of its own, measuring `themes`. */
 async function worker(themes, origin, { failures, empty, counted }) {
   const profile = tempFolder('looks');
+  // Claude link starts on, as a user who turned it on left it, so its parts are on screen too
+  fs.mkdirSync(path.join(profile, 'local-control'));
+  fs.writeFileSync(path.join(profile, 'local-control', 'settings.json'), '{"enabled":true}\n');
   // A window behind another must keep drawing, or its picture is an old one
   const app = start({ executable: require('electron') }, {
     userData: profile,
@@ -308,6 +340,12 @@ async function worker(themes, origin, { failures, empty, counted }) {
       await wait(300);
       await pages[name].run(STILL);
     }
+
+    // A connection, and a Claude tab, which is shared without asking: the Share button,
+    // the pill and the mark on a tab are all there
+    await until('Claude link to be on', () => win.run(`!document.getElementById('btn-share-tab').hidden`), 60000);
+    await win.run(`(async () => { await ipcRenderer.invoke('local-control:add-connection', 'Claude Code'); createTab(null, false, 'claude'); })()`);
+    await until('a shared tab', () => win.run(`!document.getElementById('local-control-pill').hidden && Boolean(document.querySelector('.tab-share-mark'))`), 60000);
 
     for (const theme of themes) {
       for (const surface of SURFACES) {

@@ -36,6 +36,13 @@
 
     <div id="tabs-container" role="tablist"></div>
     <button id="btn-new-tab" title="New Tab (Ctrl+T)">+</button>
+
+    <!-- Claude link: shown only while it is on -->
+    <button id="btn-share-tab" class="share-tab-btn" type="button" hidden>Share tab</button>
+    <div class="local-control-pill" id="local-control-pill" hidden>
+      <span id="local-control-pill-text"></span>
+      <button id="btn-local-control-pill-stop" type="button" title="Stop all sharing and disconnect every program">Stop all</button>
+    </div>
   </div>
 
   <!-- Top Navigation & Omnibar -->
@@ -439,6 +446,9 @@
           </button>
           <button class="settings-nav-btn" data-tab="applink">
             <span class="nav-icon">⚡</span> Recon App Link
+          </button>
+          <button class="settings-nav-btn" data-tab="claudelink">
+            <span class="nav-icon">🔗</span> Claude link
           </button>
           <button class="settings-nav-btn" data-tab="studio">
             <span class="nav-icon">✍️</span> Studio Suite
@@ -961,6 +971,78 @@
               <div class="app-link-loading" style="font-size: 12px; opacity: 0.6; padding: 4px 0;">Scanning for Recon Apps...</div>
             </div>
             <button id="btn-refresh-app-link" class="btn-subtle tb-btn" style="margin-top: 12px; font-size: 12px;">↻ Refresh Linked Apps</button>
+          </div>
+
+          <!-- Claude link (local control) -->
+          <div class="settings-panel" id="panel-claudelink">
+            <h4 class="panel-heading">Claude link</h4>
+            <p class="lc-text">
+              Lets Claude (Claude Code or Claude Desktop) and your own terminal read the tabs you share.
+              It is read-only: it can’t click, type, open pages or send anything. It uses a local socket or pipe, never a network port.
+            </p>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong>Turn on Claude link</strong>
+                <small>Off by default. Recon Browser sends nothing itself, but what Claude reads goes to Claude, and Claude’s apps may keep copies.</small>
+                <small id="local-control-check-note"></small>
+              </div>
+              <input type="checkbox" id="toggle-local-control" class="recon-checkbox" />
+            </div>
+            <p class="lc-text">
+              <strong>Needs Node.js.</strong> Claude and the terminal tool connect through a small script that your own
+              copy of Node.js runs (from nodejs.org). Without Node.js the setup commands fail and nothing can connect;
+              the rest of the browser works as before.
+            </p>
+            <div class="lc-warning" id="local-control-error" role="alert" hidden></div>
+
+            <div id="local-control-on" hidden>
+              <div class="sync-config-card lc-card">
+                <h5 class="subpanel-heading">Connections</h5>
+                <p class="lc-text">Each program gets its own key, so you can revoke one without the others. A key lets a program read the tabs you share.</p>
+                <div class="lc-warning" id="local-control-no-store" hidden>This computer has no safe key store, so keys are never written to disk and stop working when you quit.</div>
+                <div id="local-control-connections"></div>
+                <div class="lc-add">
+                  <input type="text" id="input-local-control-name" class="settings-input" placeholder="Name, such as Claude Code or Terminal" maxlength="60" />
+                  <button id="btn-local-control-add" class="btn-primary" type="button">Add connection</button>
+                </div>
+                <div class="lc-warning" id="local-control-install-note" hidden></div>
+                <div id="local-control-new-key" class="lc-new-key" hidden></div>
+              </div>
+
+              <div class="sync-config-card lc-card">
+                <h5 class="subpanel-heading">What connected programs can see</h5>
+                <p class="lc-text">
+                  Only the tabs listed here, from every window. Use <strong>Share tab</strong>, at the right end of the tab bar.
+                  Private tabs, the browser’s own pages, and addresses on this computer or your local network can’t be shared.
+                  Sharing pauses if the tab goes to another site.
+                </p>
+                <div id="local-control-shared"></div>
+                <div class="lc-add">
+                  <button id="btn-local-control-claude-tab" class="btn-secondary" type="button">New Claude tab (signed out)</button>
+                  <button id="btn-local-control-stop-sharing" class="btn-subtle" type="button">Stop all</button>
+                </div>
+                <p class="lc-text">
+                  A page can contain text written to steer Claude. It is marked as web text, but that can’t stop a page from trying.
+                  The protection is that this link offers nothing secret and changes nothing.
+                </p>
+              </div>
+            </div>
+
+            <div class="sync-config-card lc-card">
+              <h5 class="subpanel-heading">Activity</h5>
+              <p class="lc-text">What connected programs asked for. Page text, pictures and keys are never logged. Kept for 30 days, up to 2,000 entries.</p>
+              <div class="lc-add">
+                <button id="btn-local-control-activity-refresh" class="btn-subtle" type="button">↻ Refresh</button>
+                <button id="btn-local-control-activity-clear" class="btn-subtle" type="button">Clear log</button>
+              </div>
+              <div class="lc-log">
+                <table>
+                  <thead><tr><th>When</th><th>Who</th><th>What</th><th>Site or page</th><th>Result</th></tr></thead>
+                  <tbody id="local-control-activity"></tbody>
+                </table>
+                <small class="lc-empty" id="local-control-activity-empty">Nothing yet.</small>
+              </div>
+            </div>
           </div>
 
           <!-- 9. Creative Suite Studio Hub (v1.6.0) -->
@@ -1726,6 +1808,7 @@
   <script src="bookmark-edits.js"></script>
   <script src="tab-order.js"></script>
   <script src="right-click.js"></script>
+  <script src="local-control.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

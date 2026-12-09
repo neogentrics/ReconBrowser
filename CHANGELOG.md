@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.11.0] - 2026-12-07
+## [1.11.0] - 2026-12-09
 
 ### Added
 - **Claude link**, off by default and read-only: Claude Code, Claude Desktop and your own terminal can read the tabs you share, over a local socket or pipe. See [docs/CLAUDE-LINK.md](docs/CLAUDE-LINK.md).
@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Buttons that stand apart** (#91), from the shared theme v0.5.0. In Settings and the dialogs, buttons take a colour from across the wheel from the theme's own, in every theme and in Solid, Metallic and Glass. The main button keeps the theme's accent. The toolbar's icon buttons are unchanged.
 
 ### Changed
+- **A new app icon**: a small satellite on a purple-to-teal tile, in the app, the installers and the start page. On Windows, shortcuts and pins show it after the update (#86).
 - The installed app can no longer be run as a plain Node.js program, which closes a way for other software to run code as Recon Browser.
 
 ### Fixed

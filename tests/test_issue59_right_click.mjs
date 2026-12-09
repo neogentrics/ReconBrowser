@@ -204,7 +204,10 @@ function windowWith({ choice, bookmarks = [] }) {
     allFolders: () => ['Favorites', 'Work'], createFolder: note('createFolder'), addBookmark: note('addBookmark'),
     setBookmarksBarVisibility: note('barVisible'), askForText: async () => 'Typed',
     ipcRenderer: { invoke: async (channel, request) => { asked.push([channel, plain(request)]); return choice; } },
-    document: { addEventListener() {} }
+    document: { addEventListener() {} },
+    // Claude link, off unless a test turns it on
+    localControlUI: { CONTAINER: { id: 'claude' } },
+    localControl: { reopenProblem: (id) => (id === 'claude' ? 'Claude link is off' : null) }
   });
   vm.runInContext(rightClick, context);
   return { context, tabs, done, asked, saved: () => saved };
@@ -251,6 +254,19 @@ describe('#59: a menu acts on what was clicked, not on what is showing', () => {
     });
     assert.equal(done.filter(d => d[0] === 'createTab').length, 0);
     assert.match(done[0][1], /container has been deleted/);
+  });
+
+  it('reopens a closed Claude tab only while Claude link is on', async () => {
+    const entry = { url: 'https://a.example/', containerId: 'claude', workspaceId: 'default', position: 0 };
+    const off = await onTab('reopen', 3, (w) => { w.context.closedTabs = [entry]; });
+    assert.deepEqual(off, [['toast', 'Claude link is off']]);
+    const on = await onTab('reopen', 3, (w) => {
+      w.context.closedTabs = [entry];
+      w.context.localControl.reopenProblem = () => null;
+      w.context.createTab = () => { w.done.push(['createTab', 'claude']); w.tabs.set(99, { id: 99, tabEl: {} }); return 99; };
+      w.context.tabsContainer.querySelectorAll = () => [];
+    });
+    assert.deepEqual(on, [['createTab', 'claude']]);
   });
 
   const list = [

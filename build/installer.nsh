@@ -9,6 +9,13 @@
 !define RB_HTML_TYPE "ReconBrowserHTML"
 !define RB_EXE "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
 
+; The icon the shortcuts show. An update keeps the shortcuts, and Windows keeps the
+; picture it first drew for "the .exe, icon 0". A file named after the art makes it
+; draw again whenever the art changes. The name ends with the start of icon.ico's
+; SHA-256: tests/test_issue86_shortcut_icons.mjs says what to write after a change.
+!define RB_ICON_PREFIX "recon-browser-icon-"
+!define RB_ICON_FILE "${RB_ICON_PREFIX}6026352e.ico"
+
 ; "--" ends the options: what Windows passes in is read only as an address or a file
 !macro rbOpenType TYPE NAME
   WriteRegStr SHELL_CONTEXT "Software\Classes\${TYPE}" "" "${NAME}"
@@ -34,7 +41,170 @@
   Pop $R9
 !macroend
 
+; Spells a path in full, so that one written the short way (RUNNER~1) still matches.
+; A path that doesn't exist stays as it is. Uses $1 and $8.
+!macro rbLongPath VAR REG
+  StrCpy $8 ""
+  System::Call 'kernel32::GetLongPathNameW(w ${REG}, w .r8, i ${NSIS_MAX_STRLEN}) i .r1'
+  ${if} $1 <> 0
+    StrCpy ${VAR} "$8"
+  ${endIf}
+!macroend
+
+; Points one existing shortcut at the icon file. The .lnk is opened and saved, not
+; remade, so its AppUserModelID, arguments and hotkey stay. Left alone: a shortcut
+; that is missing (the person deleted it), one that starts another program, and one
+; whose icon the person chose.
+; In: $3 the shortcut. Uses $0-$2 and $4-$9.
+!macro rbRepointShortcut
+  ${if} ${FileExists} "$3"
+    StrCpy $0 0
+    StrCpy $2 0
+    ; CLSID_ShellLink, IID_IShellLinkW
+    System::Call 'ole32::CoCreateInstance(g "{00021401-0000-0000-C000-000000000046}", p 0, i 1, g "{000214F9-0000-0000-C000-000000000046}", *p .r0) i .r1'
+    ${if} $0 P<> 0
+      ; IPersistFile
+      System::Call '$0->0(g "{0000010B-0000-0000-C000-000000000046}", *p .r2) i .r1'
+      ${if} $2 P<> 0
+        System::Call '$2->5(w r3, i 2) i .r1' ; Load
+        ${if} $1 = 0
+          StrCpy $5 ""
+          StrCpy $6 ""
+          System::Call '$0->3(w .r5, i ${NSIS_MAX_STRLEN}, p 0, i 0) i .r1' ; GetPath
+          System::Call '$0->16(w .r6, i ${NSIS_MAX_STRLEN}, *i .r7) i .r1' ; GetIconLocation
+          ExpandEnvStrings $6 "$6"
+          StrLen $8 "$INSTDIR\${RB_ICON_PREFIX}"
+          StrCpy $9 "$6" $8
+          StrCpy $4 "${RB_EXE}"
+          !insertmacro rbLongPath $4 r4
+          !insertmacro rbLongPath $5 r5
+          ${if} $5 == $4
+            !insertmacro rbLongPath $6 r6
+            ${if} $6 == ""
+            ${orIf} $6 == $4
+            ${orIf} $9 == "$INSTDIR\${RB_ICON_PREFIX}"
+              StrCpy $4 "$INSTDIR\${RB_ICON_FILE}"
+              System::Call '$0->17(w r4, i 0) i .r1' ; SetIconLocation
+              System::Call '$2->6(p 0, i 1) i .r1' ; Save
+              ; SHCNE_UPDATEITEM, SHCNF_PATHW
+              System::Call 'shell32::SHChangeNotify(i 0x2000, i 5, w r3, p 0)'
+            ${endIf}
+          ${endIf}
+        ${endIf}
+        System::Call '$2->2()' ; Release
+      ${endIf}
+      System::Call '$0->2()'
+    ${endIf}
+  ${endIf}
+!macroend
+
+!macro rbRefreshShortcuts
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  Push $9
+  File "/oname=$INSTDIR\${RB_ICON_FILE}" "${BUILD_RESOURCES_DIR}\icon.ico"
+
+  StrCpy $3 "$newStartMenuLink"
+  !insertmacro rbRepointShortcut
+  StrCpy $3 "$newDesktopLink"
+  !insertmacro rbRepointShortcut
+
+  ; The taskbar pin belongs to the person running this, also in an all-users install.
+  ; Pins are matched by what they start, as their file names vary.
+  SetShellVarContext current
+  StrCpy $R8 "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+  ${if} $installMode == "all"
+    SetShellVarContext all
+  ${endIf}
+  FindFirst $R9 $R7 "$R8\*.lnk"
+  ${doWhile} $R7 != ""
+    StrCpy $3 "$R8\$R7"
+    !insertmacro rbRepointShortcut
+    FindNext $R9 $R7
+  ${loop}
+  FindClose $R9
+
+  Pop $9
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
+; The file that tells other Recon Towers apps this one is installed, so they find it before it
+; has ever been run. The app writes the same file at every start. Spec: docs/design/the-suite.md
+; in rt-story-tracker. It is the person's own copy: %APPDATA% of whoever runs this, also in an
+; all-users install.
+!define RB_LINK_FILE "Recon Towers\app-link\installed\recon-browser.json"
+
+; Writes the file with the path in forward slashes, which Windows reads as well and which
+; needs no escaping in JSON. A path with letters outside plain ASCII is left to the app: the
+; installer would write it in the wrong encoding.
+!macro rbWriteInstalledFile
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  StrCpy $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  StrCpy $1 ""
+  StrCpy $2 0
+  ${doWhile} $2 < 1024
+    StrCpy $3 $0 1 $2
+    ${if} $3 == ""
+      ${exitDo}
+    ${endIf}
+    ${if} $3 == "\"
+      StrCpy $3 "/"
+    ${endIf}
+    StrCpy $1 "$1$3"
+    IntOp $2 $2 + 1
+  ${loop}
+  ; US-ASCII (code page 20127): was a character replaced?
+  StrCpy $4 0
+  System::Call 'kernel32::WideCharToMultiByte(i 20127, i 0, w r0, i -1, p 0, i 0, p 0, *i .r4) i .r3'
+  ${if} $4 = 0
+    SetShellVarContext current
+    CreateDirectory "$APPDATA\Recon Towers\app-link\installed"
+    ClearErrors
+    FileOpen $4 "$APPDATA\${RB_LINK_FILE}" w
+    ${ifNot} ${Errors}
+      FileWrite $4 '{$\r$\n  "id": "recon-browser",$\r$\n  "name": "Recon Browser",$\r$\n  "version": "${VERSION}",$\r$\n  "launch": "$1",$\r$\n  "protocol": 1$\r$\n}$\r$\n'
+      FileClose $4
+    ${endIf}
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
+  ${endIf}
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
 !macro customInstall
+  !insertmacro rbWriteInstalledFile
+  Push $R7
+  Push $R8
+  Push $R9
+  !insertmacro rbRefreshShortcuts
+  Pop $R9
+  Pop $R8
+  Pop $R7
+
   !insertmacro rbOpenType "${RB_URL_TYPE}" "Recon Browser Web Address"
   WriteRegStr SHELL_CONTEXT "Software\Classes\${RB_URL_TYPE}" "URL Protocol" ""
   !insertmacro rbOpenType "${RB_HTML_TYPE}" "Recon Browser HTML Document"
@@ -76,5 +246,12 @@
     !insertmacro rbDeleteIfBare "Software\Classes\.htm"
     !insertmacro rbDeleteIfBare "Software\Classes\.html\OpenWithProgids"
     !insertmacro rbDeleteIfBare "Software\Classes\.html"
+    ; Not on an update: the new version is about to be installed, and until it next ran
+    ; the other apps would list this one as not installed
+    SetShellVarContext current
+    Delete "$APPDATA\${RB_LINK_FILE}"
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
   ${endIf}
 !macroend

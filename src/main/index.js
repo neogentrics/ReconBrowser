@@ -37,6 +37,7 @@ const spotlightManager = new SpotlightManager();
 const workspaceManager = new WorkspaceManager();
 const { exportBookmarksToHtml, parseBookmarksHtml, exportVaultToCsv, parseVaultCsv } = require('./importer-exporter');
 const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link');
+const { recordInstalled } = require('./installed-file');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
 const { createShieldsGuard, createPageHeadings, parseFilterList, isPaused } = require('./shields-guard');
@@ -1755,6 +1756,8 @@ const startup = app.whenReady().then(async () => {
   }
   applyDohConfig();
   await initAppLink();
+  // So Recon Towers apps list this one as installed even when it isn't running
+  recordInstalled({ app, shared: sharedFolder({ home: app.getPath('home') }) });
   // Saved copies of the lists that are on, so the first page is already filtered
   filterLists.loadSaved();
   badSites.load();

@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const window = read('src/renderer/index.html');
-const script = read('src/renderer/renderer.js');
+const script = [read('src/renderer/renderer.js'), read('src/renderer/local-control.js')].join('\n');
 /** Every class list (in an attribute or a JavaScript string) that names one of these buttons */
-const classLists = (text, name) => [...text.matchAll(new RegExp(String.raw`(?:class="|className = '|class=\\?")([^"'$]*?)(?<![\w-])${name}(?![\w-])([^"']*)["']`, 'g'))]
+const classLists = (text, name) => [...text.matchAll(new RegExp(String.raw`(?:class="|className(?: =|:) '|class=\\?")([^"'$]*?)(?<![\w-])${name}(?![\w-])([^"']*)["']`, 'g'))]
   .map(match => `${match[1]}${name}${match[2]}`.split(/\s+/).filter(Boolean));
 
 describe('#91: the shared buttons', () => {

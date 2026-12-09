@@ -116,7 +116,7 @@
     function renderConnections() {
       const list = byId('local-control-connections');
       list.replaceChildren(...state.connections.map((c) => {
-        const revoke = make('button', { className: 'btn-subtle', textContent: 'Revoke', type: 'button' });
+        const revoke = make('button', { className: 'btn-subtle tb-btn', textContent: 'Revoke', type: 'button' });
         revoke.addEventListener('click', () => bridge.invoke('local-control:revoke', c.id));
         return make('div', { className: 'lc-row' },
           make('div', { className: 'lc-row-main' },
@@ -198,7 +198,7 @@
     }
 
     function copyBlock(label, value) {
-      const copy = make('button', { className: 'btn-subtle', textContent: 'Copy', type: 'button' });
+      const copy = make('button', { className: 'btn-subtle tb-btn', textContent: 'Copy', type: 'button' });
       copy.addEventListener('click', () => {
         bridge.send('copy-to-clipboard', value);
         toast('Copied');
@@ -209,7 +209,7 @@
     }
 
     function showNewKey({ name, key, keysKept, setup }) {
-      const done = make('button', { className: 'btn-primary', textContent: 'Done, hide the key', type: 'button' });
+      const done = make('button', { className: 'btn-primary big-btn', textContent: 'Done, hide the key', type: 'button' });
       done.addEventListener('click', hideNewKey);
       const box = byId('local-control-new-key');
       box.replaceChildren(

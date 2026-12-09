@@ -48,6 +48,17 @@ const defaults = () => JSON.stringify([
     .map(k => value(`${h}\\Software\\Classes\\${k}`)))
 ]);
 
+// The file other Recon Towers apps read to list this one as installed. It is in the real App
+// Data folder, which this test can't move, so it stops if one is already there.
+const linkFile = path.join(process.env.APPDATA, 'Recon Towers', 'app-link', 'installed', 'recon-browser.json');
+assert.equal(fs.existsSync(linkFile), false, `${linkFile} already exists. Stopping without touching it.`);
+// The temporary folder is spelled the short way here (RUNNER~1) and Windows may answer with the long one
+const spelledOut = (file) => { try { return fs.realpathSync.native(file).toLowerCase(); } catch { return file.toLowerCase(); } };
+function installedFile(file = linkFile) {
+  const info = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return { ...info, launch: spelledOut(path.normalize(info.launch)) };
+}
+
 const registered = (hive) => value(`${hive}\\Software\\RegisteredApplications`, 'ReconBrowser');
 for (const hive of ['HKCU', 'HKLM']) {
   assert.equal(registered(hive), null, `Recon Browser is already registered in ${hive}. Stopping without touching it.`);
@@ -105,6 +116,7 @@ function checkRegistered() {
 }
 
 function checkRemoved() {
+  assert.equal(fs.existsSync(linkFile), false, 'the installed file is still there');
   for (const hive of ['HKCU', 'HKLM']) {
     assert.equal(registered(hive), null, `${hive} is still registered`);
     for (const key of [CLIENT, 'Software\\Classes\\ReconBrowserURL', 'Software\\Classes\\ReconBrowserHTML']) {
@@ -115,6 +127,42 @@ function checkRemoved() {
     }
   }
 }
+
+// The shortcuts, where this kind of install puts them
+const menu = allUsers
+  ? path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Recon Browser.lnk')
+  : path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Recon Browser.lnk');
+const desktop = path.join(allUsers ? process.env.PUBLIC : process.env.USERPROFILE, 'Desktop', 'Recon Browser.lnk');
+const pins = path.join(process.env.APPDATA, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar');
+// Stand-ins for taskbar pins: one of this app under another name, one of another program
+const pin = path.join(pins, 'RB test pin.lnk');
+const otherPin = path.join(pins, 'RB test other program.lnk');
+const notepad = path.join(process.env.SystemRoot, 'System32', 'notepad.exe');
+const ownIcon = () => path.join(folder, fs.readdirSync(folder).find(f => /^recon-browser-icon-[0-9a-f]+\.ico$/.test(f)) || 'no-icon-file');
+
+function powershell(script, env) {
+  const out = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${script}`],
+    { encoding: 'utf8', env: { ...process.env, ...env }, timeout: 60000 });
+  assert.equal(out.status, 0, out.stderr);
+  return out.stdout;
+}
+// The temporary folder is spelled the short way here (RUNNER~1) and Windows may answer
+// with the long one, so paths are compared spelled in full
+const full = (file) => { try { return fs.realpathSync.native(file).toLowerCase(); } catch { return file.toLowerCase(); } };
+const fullIcon = (location) => location.replace(/^(.*)(,-?\d+)$/, (_, file, index) => full(file) + index);
+/** { target, icon, id } of a shortcut, paths spelled in full and lower case */
+function shortcut(file) {
+  const [target, icon, id] = powershell(
+    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RB_LNK); $s.TargetPath; $s.IconLocation; " +
+    "$f = (New-Object -ComObject Shell.Application).Namespace((Split-Path $env:RB_LNK)).ParseName((Split-Path $env:RB_LNK -Leaf)); " +
+    "[string]$f.ExtendedProperty('System.AppUserModel.ID')", { RB_LNK: file }).split(/\r?\n/);
+  return { target: full(target), icon: fullIcon(icon), id };
+}
+const setShortcut = (file, { target = null, icon }) => powershell(
+  "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:RB_LNK); if ($env:RB_TARGET) { $s.TargetPath = $env:RB_TARGET }; $s.IconLocation = $env:RB_ICON; $s.Save()",
+  { RB_LNK: file, RB_TARGET: target || '', RB_ICON: icon });
+const APP_ID = 'com.neogentrics.reconbrowser';
+const shows = (file, icon, what) => assert.equal(shortcut(file).icon, `${full(icon)},0`, what);
 
 const seen = [];
 const site = http.createServer((req, res) => {
@@ -140,7 +188,22 @@ try {
     assert.ok(fs.existsSync(exe), 'the app was not installed');
   });
   await step(`registers http, https, .htm and .html in ${HIVE}`, checkRegistered);
+  await step('tells other Recon Towers apps that it is installed', () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.deepEqual(installedFile(), {
+      id: 'recon-browser', name: 'Recon Browser', version, launch: spelledOut(exe), protocol: 1
+    });
+  });
   await step('leaves the default programs as they were', () => assert.equal(defaults(), before));
+
+  await step('makes Start menu and desktop shortcuts that show the icon file', () => {
+    for (const file of [menu, desktop]) {
+      const made = shortcut(file);
+      assert.equal(made.target, full(exe), file);
+      shows(file, ownIcon(), file);
+      assert.equal(made.id, APP_ID, `${file}: AppUserModelID`);
+    }
+  });
 
   // The registered command is "<exe>" -- "<address>". The test's own options go before "--".
   const app = describeApp(exe);
@@ -156,6 +219,11 @@ try {
     await until('the page', () => seen.includes('/first-launch'));
     await wait(1000);
     assert.deepEqual(await urls(window), [`${origin}/first-launch`]);
+  });
+
+  await step('the installed app writes the same file when it starts', () => {
+    // In the App Link folder the test gave it, so the installer's file stays where it was
+    assert.deepEqual(installedFile(path.join(browser.linkDir, 'installed', 'recon-browser.json')), installedFile());
   });
 
   await step('opens an address from a second launch as a tab in the same window', async () => {
@@ -193,16 +261,55 @@ try {
     }
   });
 
+  await step('an update does not remove the installed file', () => {
+    // What the old version's uninstaller does on the way to an update, without the install after it
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    fs.writeFileSync(linkFile, fs.readFileSync(linkFile, 'utf8').replace(version, 'marker'));
+    // As the installer runs it: a copy of the uninstaller, which can't be inside the folder it clears
+    const copy = path.join(tempFolder('old-uninstaller'), 'old-uninstaller.exe');
+    fs.copyFileSync(uninstaller, copy);
+    run(copy, ['/S', '/KEEP_APP_DATA', allUsers ? '/allusers' : '/currentuser', '--updated', `_?=${folder}`]);
+    assert.equal(JSON.parse(fs.readFileSync(linkFile, 'utf8')).version, 'marker', 'an update took the installed file away');
+    install();
+    assert.equal(installedFile().version, version, 'installing again did not write it');
+  });
+
   await step('keeps the registration through an update', () => {
     install('--updated');
     checkRegistered();
     assert.equal(defaults(), before);
   });
 
+  await step('an update gives existing shortcuts and the taskbar pin the icon, keeping their ID', () => {
+    // As an earlier version left them: the icon taken from the program itself
+    setShortcut(menu, { icon: `${exe},0` });
+    assert.equal(shortcut(menu).id, APP_ID, 'preparing the test lost the ID');
+    fs.mkdirSync(pins, { recursive: true });
+    fs.copyFileSync(menu, pin);
+    setShortcut(otherPin, { target: notepad, icon: `${notepad},0` });
+    fs.rmSync(desktop);
+    install('--updated');
+    for (const file of [menu, pin]) {
+      shows(file, ownIcon(), file);
+      assert.equal(shortcut(file).target, full(exe), file);
+      assert.equal(shortcut(file).id, APP_ID, `${file}: AppUserModelID`);
+    }
+    shows(otherPin, notepad, 'another program’s pin was changed');
+    assert.equal(fs.existsSync(desktop), false, 'a deleted desktop shortcut came back');
+  });
+
+  await step('an update leaves an icon the person chose', () => {
+    setShortcut(menu, { icon: `${notepad},0` });
+    install('--updated');
+    shows(menu, notepad);
+  });
+
   await step('removes everything it registered on uninstall, and changes no default', () => {
     uninstall();
     installed = false;
     checkRemoved();
+    assert.equal(fs.existsSync(menu), false, 'the Start menu shortcut is still there');
+    assert.equal(fs.existsSync(folder) && fs.readdirSync(folder).some(f => f.endsWith('.ico')), false, 'the icon file is still there');
     assert.equal(defaults(), before);
     assert.deepEqual(typeKeys(), typeKeysBefore, 'no key made for the installation is left behind');
     if (ownCanary) assert.equal(value(CANARY), 'SomeOtherProgram.test', 'a key holding another program’s value was removed');
@@ -214,10 +321,12 @@ try {
 } finally {
   browser?.kill();
   site.close();
+  fs.rmSync(linkFile, { force: true });
   if (installed && fs.existsSync(uninstaller)) {
     try { uninstall(); } catch (err) { console.error(`Cleanup failed: ${err.message}`); }
   }
   if (ownCanary) reg('delete', CANARY, '/f');
+  for (const file of [pin, otherPin]) fs.rmSync(file, { force: true });
 }
 console.log(failed ? '\nFAILED' : '\nAll installer checks passed');
 process.exit(failed ? 1 : 0);

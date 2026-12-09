@@ -48,6 +48,17 @@ const defaults = () => JSON.stringify([
     .map(k => value(`${h}\\Software\\Classes\\${k}`)))
 ]);
 
+// The file other Recon Towers apps read to list this one as installed. It is in the real App
+// Data folder, which this test can't move, so it stops if one is already there.
+const linkFile = path.join(process.env.APPDATA, 'Recon Towers', 'app-link', 'installed', 'recon-browser.json');
+assert.equal(fs.existsSync(linkFile), false, `${linkFile} already exists. Stopping without touching it.`);
+// The temporary folder is spelled the short way here (RUNNER~1) and Windows may answer with the long one
+const spelledOut = (file) => { try { return fs.realpathSync.native(file).toLowerCase(); } catch { return file.toLowerCase(); } };
+function installedFile(file = linkFile) {
+  const info = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return { ...info, launch: spelledOut(path.normalize(info.launch)) };
+}
+
 const registered = (hive) => value(`${hive}\\Software\\RegisteredApplications`, 'ReconBrowser');
 for (const hive of ['HKCU', 'HKLM']) {
   assert.equal(registered(hive), null, `Recon Browser is already registered in ${hive}. Stopping without touching it.`);
@@ -105,6 +116,7 @@ function checkRegistered() {
 }
 
 function checkRemoved() {
+  assert.equal(fs.existsSync(linkFile), false, 'the installed file is still there');
   for (const hive of ['HKCU', 'HKLM']) {
     assert.equal(registered(hive), null, `${hive} is still registered`);
     for (const key of [CLIENT, 'Software\\Classes\\ReconBrowserURL', 'Software\\Classes\\ReconBrowserHTML']) {
@@ -140,6 +152,12 @@ try {
     assert.ok(fs.existsSync(exe), 'the app was not installed');
   });
   await step(`registers http, https, .htm and .html in ${HIVE}`, checkRegistered);
+  await step('tells other Recon Towers apps that it is installed', () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.deepEqual(installedFile(), {
+      id: 'recon-browser', name: 'Recon Browser', version, launch: spelledOut(exe), protocol: 1
+    });
+  });
   await step('leaves the default programs as they were', () => assert.equal(defaults(), before));
 
   // The registered command is "<exe>" -- "<address>". The test's own options go before "--".
@@ -156,6 +174,11 @@ try {
     await until('the page', () => seen.includes('/first-launch'));
     await wait(1000);
     assert.deepEqual(await urls(window), [`${origin}/first-launch`]);
+  });
+
+  await step('the installed app writes the same file when it starts', () => {
+    // In the App Link folder the test gave it, so the installer's file stays where it was
+    assert.deepEqual(installedFile(path.join(browser.linkDir, 'installed', 'recon-browser.json')), installedFile());
   });
 
   await step('opens an address from a second launch as a tab in the same window', async () => {
@@ -193,6 +216,19 @@ try {
     }
   });
 
+  await step('an update does not remove the installed file', () => {
+    // What the old version's uninstaller does on the way to an update, without the install after it
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    fs.writeFileSync(linkFile, fs.readFileSync(linkFile, 'utf8').replace(version, 'marker'));
+    // As the installer runs it: a copy of the uninstaller, which can't be inside the folder it clears
+    const copy = path.join(tempFolder('old-uninstaller'), 'old-uninstaller.exe');
+    fs.copyFileSync(uninstaller, copy);
+    run(copy, ['/S', '/KEEP_APP_DATA', allUsers ? '/allusers' : '/currentuser', '--updated', `_?=${folder}`]);
+    assert.equal(JSON.parse(fs.readFileSync(linkFile, 'utf8')).version, 'marker', 'an update took the installed file away');
+    install();
+    assert.equal(installedFile().version, version, 'installing again did not write it');
+  });
+
   await step('keeps the registration through an update', () => {
     install('--updated');
     checkRegistered();
@@ -214,6 +250,7 @@ try {
 } finally {
   browser?.kill();
   site.close();
+  fs.rmSync(linkFile, { force: true });
   if (installed && fs.existsSync(uninstaller)) {
     try { uninstall(); } catch (err) { console.error(`Cleanup failed: ${err.message}`); }
   }

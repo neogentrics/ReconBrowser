@@ -119,6 +119,35 @@ await check('the app’s pages come from their own address, and work', async () 
   await browser.quit(run);
 });
 
+await check('it says it is installed, in the App Link folder other Recon Towers apps read', async () => {
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const userData = tempFolder('profile');
+  const shared = tempFolder('shared-link');
+  const file = path.join(shared, 'installed', 'recon-browser.json');
+  const expected = {
+    id: 'recon-browser', name: 'Recon Browser', version, protocol: 1,
+    launch: process.platform === 'darwin' ? app.executable.slice(0, app.executable.search(/\.app\//i) + 4) : app.executable
+  };
+  let browser = launch(app, { userData, env: { NMR_LINK_DIR: shared } });
+  let run = await browser.window();
+  await until('the installed file', () => fs.existsSync(file));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['recon-browser.json'], 'a temporary file was left');
+  await browser.quit(run);
+  // Starting again leaves it as it is, and puts it back if it was taken away
+  const before = fs.statSync(file).mtimeMs;
+  browser = launch(app, { userData, env: { NMR_LINK_DIR: shared } });
+  run = await browser.window();
+  await wait(1000);
+  assert.equal(fs.statSync(file).mtimeMs, before, 'a second start rewrote the file');
+  await browser.quit(run);
+  fs.rmSync(file);
+  browser = launch(app, { userData, env: { NMR_LINK_DIR: shared } });
+  run = await browser.window();
+  await until('the installed file, again', () => fs.existsSync(file));
+  await browser.quit(run);
+});
+
 await check('bookmarks and settings saved by an earlier version come across, once', async () => {
   const profile = tempFolder('profile');
   const bookmarks = [

@@ -98,15 +98,20 @@ async function ask(socketUrl, expression) {
   }
 }
 
-/** Starts the app with its own profile folder. */
+/**
+ * Starts the app with its own profile folder, and its own App Link folder. That folder is
+ * where other Recon Towers apps look for this one, so a test run must not leave a copy of
+ * the app there for the real ones to find. `linkDir` on the result is its path.
+ */
 export function start(app, { userData, args = [], env = {} } = {}) {
+  const linkDir = env.NMR_LINK_DIR || tempFolder('app-link');
   const portFile = path.join(userData, 'DevToolsActivePort');
   fs.rmSync(portFile, { force: true });
   // On macOS the real Keychain can stop to ask permission, which nobody can answer here
   const sandbox = process.platform === 'linux' ? ['--no-sandbox']
     : process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
   const child = spawn(app.executable, [...sandbox, `--user-data-dir=${userData}`, '--remote-debugging-port=0', ...args], {
-    env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'
+    env: { ...process.env, NMR_LINK_DIR: linkDir, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'
   });
   let output = '';
   child.stdout.on('data', d => { output += d; });
@@ -131,7 +136,7 @@ export function start(app, { userData, args = [], env = {} } = {}) {
   };
 
   return {
-    child, exited, gone, targets, windows, kill,
+    child, exited, gone, targets, windows, kill, linkDir,
     output: () => output,
     /** The first browser window, ready to use. */
     async window() {

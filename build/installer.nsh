@@ -14,7 +14,7 @@
 ; draw again whenever the art changes. The name ends with the start of icon.ico's
 ; SHA-256: tests/test_issue86_shortcut_icons.mjs says what to write after a change.
 !define RB_ICON_PREFIX "recon-browser-icon-"
-!define RB_ICON_FILE "${RB_ICON_PREFIX}6026352e.ico"
+!define RB_ICON_FILE "${RB_ICON_PREFIX}6ad84934.ico"
 
 ; "--" ends the options: what Windows passes in is read only as an address or a file
 !macro rbOpenType TYPE NAME

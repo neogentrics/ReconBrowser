@@ -67,7 +67,7 @@ describe('#65: only the app’s own files are served', () => {
       }
     }
     // Of the shared theme's files, only the stylesheet the pages load is served
-    const otherShared = ['themes.json', 'glass.css', 'metallic.css', 'brand.js'].map(name => `renderer/shared/theme/${name}`);
+    const otherShared = ['themes.json', 'glass.css', 'metallic.css', 'brand.js', 'buttons.css', 'crystal.css', 'crystal.json', 'crystal-colors.json'].map(name => `renderer/shared/theme/${name}`);
     for (const refused of ['renderer/index.html', 'renderer/renderer.js', 'build/icon.png', 'blank', 'clips/clip_1', ...otherShared]) {
       assert.equal((await get(forTab, `${ORIGIN}/${refused}`)).status, 404, refused);
     }

@@ -28,7 +28,7 @@ test('the shared files here are exactly what theme.lock says, taken in at a tag'
   assert.equal(lock.source, 'neogentrics/recon-theme');
   assert.match(lock.tag, /^v\d+\.\d+\.\d+$/);
   assert.match(lock.commit, /^[0-9a-f]{40}$/);
-  assert.deepEqual(Object.keys(lock.pieces.theme.files), ['brand.js', 'glass.css', 'metallic.css', 'theme.css', 'themes.json']);
+  assert.deepEqual(Object.keys(lock.pieces.theme.files), ['brand.js', 'buttons.css', 'crystal-colors.json', 'crystal.css', 'crystal.json', 'glass.css', 'metallic.css', 'theme.css', 'themes.json']);
   assert.match(read('.gitattributes'), /^src\/renderer\/shared\/\*\* -text$/m, 'no system may change their line endings');
 });
 

@@ -220,10 +220,12 @@ await check('the app’s program can’t run scripts as Node, though it can with
     const marker = path.join(folder, 'script-ran');
     const script = path.join(folder, 'script.js');
     fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran');`);
-    // The script first: run as Node, what follows it is the script's own business
+    // The script first: run as Node, what follows it is the script's own business. The release
+    // build ignores that and starts as the browser, so it gets its own App Link folder: it must
+    // not leave the real installed file behind (the installer test stops when one is there).
     const flags = process.platform === 'linux' ? ['--no-sandbox'] : process.platform === 'darwin' ? ['--use-mock-keychain'] : [];
     const child = spawn(which.executable, [script, `--user-data-dir=${tempFolder('profile')}`, ...flags], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', detached: process.platform !== 'win32'
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NMR_LINK_DIR: tempFolder('app-link') }, stdio: 'ignore', detached: process.platform !== 'win32'
     });
     const kill = () => {
       if (child.exitCode !== null || child.signalCode !== null) return;

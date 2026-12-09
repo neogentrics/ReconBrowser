@@ -67,10 +67,12 @@ async function loadPictures(tabSession, addresses, limits = LIMITS) {
 /**
  * What Reader View may do for a tab: `proxied: false` means load as usual.
  * Anything unexpected counts as proxied, so nothing is loaded directly by mistake.
+ * `ownRules` marks a session with request rules the window doesn't have (the
+ * Claude container refuses local addresses): its pictures go through it too.
  */
-async function readerPictures({ contents, ownerId, windowSession, addresses }) {
+async function readerPictures({ contents, ownerId, windowSession, addresses, ownRules = () => false }) {
   if (!contents || contents.isDestroyed() || contents.hostWebContents?.id !== ownerId) return { proxied: true, pictures: {} };
-  if (!await proxyDiffers(contents.session, windowSession)) return { proxied: false, pictures: {} };
+  if (!ownRules(contents.session) && !await proxyDiffers(contents.session, windowSession)) return { proxied: false, pictures: {} };
   return { proxied: true, pictures: await loadPictures(contents.session, addresses) };
 }
 

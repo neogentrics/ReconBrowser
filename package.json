@@ -27,6 +27,7 @@
       }
     ],
     "electronFuses": {
+      "runAsNode": false,
       "enableCookieEncryption": true,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
@@ -45,6 +46,12 @@
       "build/**",
       "!build/icon-1024.png",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "src/cli",
+        "to": "cli"
+      }
     ],
     "win": {
       "target": ["nsis", "portable"],

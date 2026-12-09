@@ -9,8 +9,9 @@ const OFF = '0'.charCodeAt(0);
 
 /** What a release build must have. Change this only on purpose. */
 export const EXPECTED = {
-  // Still Electron's default. The Claude link launcher choice (1.11.0) decides it.
-  RunAsNode: ON,
+  // The app's own program can't be used to run scripts. Claude link's adapter
+  // runs on the user's own Node.js.
+  RunAsNode: OFF,
   EnableCookieEncryption: ON,
   EnableNodeOptionsEnvironmentVariable: OFF,
   EnableNodeCliInspectArguments: OFF,

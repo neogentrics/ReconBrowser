@@ -40,7 +40,8 @@ function openTab(firstAddress = START) {
     onTabTitleUpdated: (_id, title) => { tab.title = title; },
     updateOmnibar: (address) => { shown.bar = address; },
     showWarning: () => {}, showLoadError: () => {}, explainDnsFailure: () => {},
-    updateNavButtons: () => {}, syncThemeToWebview: () => {}, btnReload: {}
+    updateNavButtons: () => {}, syncThemeToWebview: () => {}, btnReload: {},
+    localControl: { wire: () => {} }
   });
   vm.runInContext(['wireWebviewEvents', 'setLoadError', 'setWarning', 'showWarningName'].map(source).join('\n'), context);
   siteWarning.headingTo(tab, firstAddress);

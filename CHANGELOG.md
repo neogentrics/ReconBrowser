@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-07
+
+### Added
+- **Claude link**, off by default and read-only: Claude Code, Claude Desktop and your own terminal can read the tabs you share, over a local socket or pipe. See [docs/CLAUDE-LINK.md](docs/CLAUDE-LINK.md).
+  - You share one tab at a time, and sharing pauses if the tab changes site. A signed-out Claude container is emptied on quit.
+  - Private tabs, the browser's own pages and local-network addresses are never available, and an activity log shows every call.
+  - **Connecting needs [Node.js](https://nodejs.org) installed.** The Windows portable copy and the Linux AppImage aren't supported yet.
+  - Turning it on asks for your Windows Hello PIN or your account password. On macOS and Linux it asks you to confirm in a dialog, with no password check.
+  - What Claude reads goes to Claude.
+- **Buttons that stand apart** (#91), from the shared theme v0.5.0. In Settings and the dialogs, buttons take a colour from across the wheel from the theme's own, in every theme and in Solid, Metallic and Glass. The main button keeps the theme's accent. The toolbar's icon buttons are unchanged.
+
+### Changed
+- The installed app can no longer be run as a plain Node.js program, which closes a way for other software to run code as Recon Browser.
+
+### Fixed
+- Other Recon Towers apps, such as RT Story Tracker, now show Recon Browser as installed when it isn't running, and can open it (#89).
+- Windows: Start menu, desktop and taskbar shortcuts now show the current app icon after an update (#86).
+
 ## [1.10.10] - 2026-12-07
 
 ### Added

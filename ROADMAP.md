@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.10.10](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.10.10).
+The latest release is [v1.11.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.11.0).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic and Glass finishes
@@ -21,10 +21,10 @@ The latest release is [v1.10.10](https://github.com/neogentrics/ReconBrowser/rel
 - Right-click menus on tabs and bookmarks, empty bookmark folders, a stricter release build, browser registration in the Windows installer, and privacy fixes for private tabs and proxied containers (1.10.8)
 - A look-alike address warning, blocking of known scam and malware sites with Quad9 as the main DNS provider, renaming and deleting bookmark folders, stricter loading of the app's own pages, fixes for container proxies blocked on first use and for a Shields pause carrying over to the next page, and a new app icon (1.10.9)
 - The shared Recon Towers themes, 26 in all, readability fixes in every theme, and Reader View keeping to a container's proxy (1.10.10)
+- Claude link: Claude and your terminal can read the tabs you share, read-only and off by default (1.11.0)
 
 ## In progress
 
-- A design for a local connection that Claude Desktop, Claude Code and terminals can use (design only, off by default)
 - A review of every button and setting, to remove duplicates and anything nobody asked for
 
 ## Planned

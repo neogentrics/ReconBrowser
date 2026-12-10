@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-09
+
 ### Added
 - **Crystal**, a fourth look from the shared theme v0.5.0, beside Solid, Metallic and Glass: bars cut into bright facets, buttons like cut plates, and the Recon Apps button cut across its middle. Pick it in Settings under Theme Aspect (Finish), or in the View menu. It works over every theme except High Contrast. The start and history pages stay Solid.
 

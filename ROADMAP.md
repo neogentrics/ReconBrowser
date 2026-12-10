@@ -6,10 +6,10 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.11.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.11.0).
+The latest release is [v1.11.1](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.11.1).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
-- Recon themes with Solid, Metallic and Glass finishes
+- Recon themes with Solid, Metallic, Glass and Crystal finishes
 - Reader View and Read Aloud
 - Encrypted password vault with opt-in autofill, bookmarks and history
 - Zero-knowledge folder sync, bookmark and password import and export, offline research archives
@@ -22,6 +22,7 @@ The latest release is [v1.11.0](https://github.com/neogentrics/ReconBrowser/rele
 - A look-alike address warning, blocking of known scam and malware sites with Quad9 as the main DNS provider, renaming and deleting bookmark folders, stricter loading of the app's own pages, fixes for container proxies blocked on first use and for a Shields pause carrying over to the next page, and a new app icon (1.10.9)
 - The shared Recon Towers themes, 26 in all, readability fixes in every theme, and Reader View keeping to a container's proxy (1.10.10)
 - Claude link: Claude and your terminal can read the tabs you share, read-only and off by default (1.11.0)
+- Crystal, a fourth look beside Solid, Metallic and Glass (1.11.1)
 
 ## In progress
 

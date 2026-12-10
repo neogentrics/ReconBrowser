@@ -3,7 +3,7 @@
 // Loaded as a plain script before renderer.js, and by the main process.
 (function (root) {
   const DEFAULT_THEME = 'cyber';
-  const ASPECTS = ['solid', 'metallic', 'glass'];
+  const ASPECTS = ['solid', 'metallic', 'glass', 'crystal'];
 
   // Names this browser saved before the shared themes that now mean another
   // theme. The shared list has its own "red" and "aero", so these apply only to

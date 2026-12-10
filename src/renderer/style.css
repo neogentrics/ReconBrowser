@@ -197,6 +197,48 @@ body.aspect-glass .settings-modal {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.65) !important;
 }
 
+/* --- 4. CRYSTAL (Cut & Bright) ---
+   The shared crystal.css (recon-theme 0.5.0) draws the bars, tabs, dialogs, pop-ups and the search palette by their
+   shared names (.toolbar, .tabstrip, .popover, .palette, dialog.shortcuts, .tab.active, .big-btn). What follows is the
+   browser's own parts it has no name for, drawn from the same values (--c-cut, --c-rim and the rest, which the bars
+   pass down to what they hold). The two bars' ID selectors out-rank its class selectors, so they restate the colour
+   it ends on. Over every theme except High Contrast, which stays flat. */
+@media screen and (forced-colors: none) and (prefers-contrast: no-preference) {
+  :root[data-surface="crystal"]:not([data-theme="contrast"]) {
+    & #tab-strip { background-color: var(--tabstrip-fill); }
+    & #recon-navbar { background-color: var(--toolbar-fill); }
+
+    /* back, forward and the rest of the bar: cut plates */
+    & :is(.nav-controls button:not(:disabled), .nav-icon-btn, .shields-widget) {
+      background: var(--c-cut);
+      border: 1px solid var(--c-rim);
+      box-shadow: inset 0 1px 0 var(--c-edge), 0 2px 6px var(--c-glow);
+      color: var(--heading);
+    }
+    & :is(.nav-controls button:not(:disabled), .nav-icon-btn, .shields-widget):hover { filter: brightness(1.12); }
+    & :is(.nav-controls button:not(:disabled), .nav-icon-btn):active { box-shadow: inset 0 2px 5px rgba(0, 0, 20, .4); filter: brightness(.94); }
+    /* the search palette's box is the strip around it; Crystal's well under the words as well made a dark pool on light themes */
+    & #spotlight-input { background: transparent; border: none; box-shadow: none; }
+    /* the address box: a well with a cool rim */
+    & #omnibar {
+      background: linear-gradient(var(--c-well), var(--c-well)), var(--code-bg);
+      border-color: var(--c-rim);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 20, .3), 0 1px 0 var(--c-edge);
+    }
+    /* the Recon Apps button: the accent, cut across the middle, as the shared main buttons are */
+    & #btn-ecosystem {
+      --c-words: oklch(from var(--on-fill, var(--on-accent)) clamp(0, calc((l - .6) * 1000), 1) 0 0);
+      background:
+        linear-gradient(180deg, rgb(from var(--c-words) 255 255 255 / calc(.28 * (255 - r) / 255)) 0 49%, transparent 50%),
+        linear-gradient(180deg, transparent 0 49%, rgb(from var(--c-words) 0 0 0 / calc(.16 * r / 255)) 50%),
+        var(--accent-fill, var(--accent));
+      border: 1px solid color-mix(in srgb, var(--accent-fill, var(--accent)) 55%, #d5f3ff);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75), 0 3px 12px color-mix(in srgb, var(--accent-fill, var(--accent)) 55%, transparent);
+      color: var(--on-fill, var(--on-accent));
+    }
+  }
+}
+
 /* Small grey words fall short on a brushed or frosted panel, so those take the
    theme's softer text instead, as the shared themes advise */
 body.aspect-metallic :is(#shields-popover, .settings-modal),

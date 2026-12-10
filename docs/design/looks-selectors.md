@@ -8,8 +8,10 @@ tags: [design, themes, looks]
 
 # The shared themes and Looks: this browser's names
 
-Recon Browser takes its themes from `recon-theme`, the suite's theme repository, at **v0.4.0**. It keeps its own
+Recon Browser takes its themes from `recon-theme`, the suite's theme repository, at **v0.5.0**. It keeps its own
 Solid, Metallic and Glass rules: the shared `glass.css` and `metallic.css` are copied with the rest and not loaded.
+The fourth look, **Crystal**, is the shared one: `crystal.css` is loaded (by the browser window only), then `buttons.css`
+last of all, with the browser's few extra Crystal rules at the end of the `style.css` finishes (section 4).
 
 ## Where the themes come from
 
@@ -32,12 +34,12 @@ in both without a change here.
 | | |
 |---|---|
 | On `<html>` | `data-theme`, `data-tone`, `data-surface`, `data-colors`, and `data-app="recon-browser"` in the window |
-| On `<body>` | `aspect-solid`, `aspect-metallic` or `aspect-glass`, which the browser's finish rules use |
+| On `<body>` | `aspect-solid`, `aspect-metallic`, `aspect-glass` or `aspect-crystal`. The browser's own finish rules use the first three; Crystal's are the shared `crystal.css`, which goes by `data-surface` |
 | Saved as | `recon_theme` and `recon_aspect` in the window's storage |
 | Shared bar colours | `.toolbar` is on the top bar and the bookmarks bar, `.tabstrip` on the tab strip |
 | Menus inside a bar | `.rb-page-colors` gives them the page's colours back |
 | Flat themes | A theme the list marks `flat` (High Contrast) is drawn Solid. The saved finish is kept for the next theme |
-| Start and history pages | A tab's storage is not the window's, so the window hands each page its theme. The `gemini://` viewer stays Cyber |
+| Start and history pages | A tab's storage is not the window's, so the window hands each page its theme. They have no Crystal and are drawn Solid when Crystal is chosen. The `gemini://` viewer stays Cyber |
 
 *Colour-safe* and *Auto* (follow the system) are not offered. `data-colors` is always `normal`.
 
@@ -89,7 +91,7 @@ cards.
 
 ## Checking that words can be read
 
-`npm run test:looks` starts the app and, for every theme in the list in Solid, Metallic and Glass, opens its bars,
+`npm run test:looks` starts the app and, for every theme in the list in Solid, Metallic, Glass and Crystal, opens its bars,
 menus, pop-ups, dialogs, every Settings section, the search palette, the start page and the history page, scrolling to
 the end of anything that scrolls. It hides the words, takes a picture, and compares each text's colour with the worst
 pixel behind it. Words need **4.7:1**; icons
@@ -101,8 +103,12 @@ measured.
 
 ## Selector map for the shared Looks
 
-Not used: the browser keeps its own finishes. It is kept in case that changes, because **a part with another name gets
-no shared finish.** `.toolbar`, `.tabstrip` and `.tab` are the names the browser uses now.
+Only Crystal uses these: the browser keeps its own Solid, Metallic and Glass. **A part with another name gets no shared
+finish.** The names the browser carries are `.toolbar`, `.tabstrip`, `.tab`, `.popover` (on `#shields-popover`),
+`.palette` (on the search palette), `dialog.shortcuts` (on every dialog), `.tb-btn` and `.big-btn`. The side panel,
+`.seg` and the read-aloud bar are not named, so Crystal leaves them as they are. The browser's own address box, bar
+buttons and Recon Apps button are drawn in `style.css` from Crystal's values (`--c-cut`, `--c-rim`, ...), because their ID
+selectors out-rank the shared class selectors.
 
 | Reader's | Browser's, for the same part |
 |---|---|

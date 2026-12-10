@@ -43,9 +43,9 @@ describe('#91: the shared buttons', () => {
     assert.doesNotMatch(window, /nav-icon-btn[^"]*tb-btn|id="btn-(?:back|forward|reload|home)" class="tb-btn"/);
   });
 
-  it('are served to the window, and the Crystal files to nobody', () => {
+  it('are served to the window, with the Crystal look; the Crystal numbers to nobody', () => {
     const pages = read('src/main/app-pages.js');
-    assert.match(pages, /WINDOW_SHARED_STYLES = '\/renderer\/shared\/theme\/buttons\.css'/);
-    assert.doesNotMatch(pages, /crystal/);
+    assert.match(pages, /WINDOW_SHARED_STYLES = \['\/renderer\/shared\/theme\/crystal\.css', '\/renderer\/shared\/theme\/buttons\.css'\]/);
+    assert.doesNotMatch(pages, /crystal\.json|crystal-colors/);
   });
 });

@@ -25,8 +25,8 @@ const APP_ROOT = path.join(__dirname, '..', '..');
 const TAB_PAGES = ['startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html'];
 // The one shared theme file the pages load. The other copies are never served.
 const SHARED_STYLES = '/renderer/shared/theme/theme.css';
-// The browser window also loads the shared buttons (recon-theme 0.5.0). A tab's pages don't.
-const WINDOW_SHARED_STYLES = '/renderer/shared/theme/buttons.css';
+// The browser window also loads the shared Crystal look and buttons (recon-theme 0.5.0). A tab's pages don't.
+const WINDOW_SHARED_STYLES = ['/renderer/shared/theme/crystal.css', '/renderer/shared/theme/buttons.css'];
 
 const PAGE_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -44,7 +44,7 @@ const isAppAddress = (address) => String(address || '').toLowerCase().startsWith
 /** The file behind an address, or null. Nothing outside the list can be named. */
 function pageFile(pathname, { forWindow, root = APP_ROOT }) {
   if (forWindow && pathname === '/build/icon.png') return path.join(root, 'build', 'icon.png');
-  if (pathname === SHARED_STYLES || (forWindow && pathname === WINDOW_SHARED_STYLES)) return path.join(root, 'src', ...pathname.slice(1).split('/'));
+  if (pathname === SHARED_STYLES || (forWindow && WINDOW_SHARED_STYLES.includes(pathname))) return path.join(root, 'src', ...pathname.slice(1).split('/'));
   const name = /^\/renderer\/([a-z0-9-]+\.(?:html|js|css))$/.exec(pathname)?.[1];
   if (!name || (!forWindow && !TAB_PAGES.includes(name))) return null;
   return path.join(root, 'src', 'renderer', name);

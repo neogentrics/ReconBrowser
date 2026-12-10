@@ -1684,7 +1684,7 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   try {
     webviewEl.executeJavaScript(`
       if (typeof window.applyReconTheme === 'function') {
-        window.applyReconTheme(${JSON.stringify(look.entry.id)}, ${JSON.stringify(look.surface)}, ${JSON.stringify(look.entry.tone)});
+        window.applyReconTheme(${JSON.stringify(look.entry.id)}, ${JSON.stringify(look.surface === 'crystal' ? 'solid' : look.surface)}, ${JSON.stringify(look.entry.tone)});
       }
       if (typeof window.applyReconEngine === 'function') {
         window.applyReconEngine('${engine}');

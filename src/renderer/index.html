@@ -9,7 +9,8 @@
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="style.css">
-  <!-- Last, after the browser's own styles: it gives buttons their colour (recon-theme 0.5.0) -->
+  <!-- The Crystal look, then last of all the buttons, which give them their colour (recon-theme 0.5.0) -->
+  <link rel="stylesheet" href="shared/theme/crystal.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
 <body class="aspect-solid">
@@ -344,7 +345,7 @@
   </div>
 
   <!-- Dedicated Recon Shields Popover (Anchored under Shields Widget) -->
-  <div id="shields-popover" class="popover-hidden">
+  <div id="shields-popover" class="popover popover-hidden">
     <div class="popover-arrow"></div>
     <div class="popover-header">
       <div class="popover-title">
@@ -404,7 +405,7 @@
   </div>
 
   <!-- Centered Settings Modal (Tabbed Pop-up Window) -->
-  <dialog id="settings-modal" class="settings-modal">
+  <dialog id="settings-modal" class="settings-modal shortcuts">
     <div class="settings-modal-wrapper">
       <div class="settings-modal-header">
         <div class="settings-modal-title">
@@ -492,6 +493,7 @@
                 <option value="solid" selected>Solid (Matte)</option>
                 <option value="metallic">Metallic (Brushed Sheen)</option>
                 <option value="glass">Glass (Frosted Acrylic)</option>
+                <option value="crystal">Crystal (Cut &amp; Bright)</option>
               </select>
             </div>
           </div>
@@ -1364,7 +1366,7 @@
   </dialog>
 
   <!-- About Recon Browser Modal (Modeled directly on RT Markdown Reader) -->
-  <dialog id="about-dlg" class="about-modal">
+  <dialog id="about-dlg" class="about-modal shortcuts">
     <div class="about-content">
       <button id="about-close" class="about-close-btn" title="Close">×</button>
       <div class="about-header">
@@ -1416,7 +1418,7 @@
   </dialog>
 
   <!-- Research Clip Modal (Send to Recon Towers Apps) -->
-  <dialog id="modal-research-clip" class="research-clip-modal">
+  <dialog id="modal-research-clip" class="research-clip-modal shortcuts">
     <div class="clip-modal-content">
       <div class="clip-modal-header">
         <div class="clip-title-row">
@@ -1493,7 +1495,7 @@
   </dialog>
 
   <!-- Add Login to Vault Dialog Modal -->
-  <dialog id="modal-add-login" class="vault-modal" style="background: var(--card-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; width: 440px; box-shadow: 0 20px 45px rgba(0,0,0,0.6); padding: 0;">
+  <dialog id="modal-add-login" class="vault-modal shortcuts" style="background: var(--card-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 8px; width: 440px; box-shadow: 0 20px 45px rgba(0,0,0,0.6); padding: 0;">
     <div style="padding: 14px 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
       <div style="font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px;">
         <span>🔑</span>
@@ -1533,7 +1535,7 @@
   </dialog>
 
   <!-- Text input dialog (Electron has no window.prompt) -->
-  <dialog id="input-dlg" class="settings-modal input-dialog">
+  <dialog id="input-dlg" class="settings-modal input-dialog shortcuts">
     <form data-input-dialog="form">
       <div class="input-dialog-header" data-input-dialog="title"></div>
       <div class="input-dialog-body">
@@ -1549,7 +1551,7 @@
   </dialog>
 
   <!-- Asked before deleting a bookmark folder -->
-  <dialog id="confirm-dlg" class="settings-modal input-dialog" aria-labelledby="confirm-dlg-heading" aria-describedby="confirm-dlg-message">
+  <dialog id="confirm-dlg" class="settings-modal input-dialog shortcuts" aria-labelledby="confirm-dlg-heading" aria-describedby="confirm-dlg-message">
     <div class="input-dialog-header" id="confirm-dlg-heading" data-confirm-dialog="title"></div>
     <div class="input-dialog-body">
       <p id="confirm-dlg-message" data-confirm-dialog="message"></p>
@@ -1560,7 +1562,7 @@
     </div>
   </dialog>
 
-  <dialog id="bookmark-dlg" class="settings-modal input-dialog" aria-labelledby="bookmark-dlg-heading">
+  <dialog id="bookmark-dlg" class="settings-modal input-dialog shortcuts" aria-labelledby="bookmark-dlg-heading">
     <form data-bookmark-dialog="form">
       <div class="input-dialog-header" id="bookmark-dlg-heading">Edit bookmark</div>
       <div class="input-dialog-body">
@@ -1768,7 +1770,7 @@
 
   <!-- Recon Spotlight Modal Palette (v1.10.0) -->
   <div id="recon-spotlight-modal" class="spotlight-overlay" style="display: none;">
-    <div class="spotlight-dialog">
+    <div class="spotlight-dialog palette">
       <div class="spotlight-input-wrap">
         <span class="spotlight-search-icon">🔍</span>
         <input type="text" id="spotlight-input" placeholder="Search open tabs, bookmarks, history, archives, or type '>' for commands..." autocomplete="off" spellcheck="false" />

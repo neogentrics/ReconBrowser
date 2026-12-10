@@ -23,7 +23,7 @@ const listFile = path.join(root, 'src/renderer/shared/theme/themes.json');
 const LIST = fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, 'utf8')).themes : [];
 const only = (name) => (process.env[name] ? process.env[name].split(',') : null);
 const THEMES = only('LOOKS_THEMES') || LIST.map(t => t.id);
-const SURFACES = only('LOOKS_SURFACES') || ['solid', 'metallic', 'glass'];
+const SURFACES = only('LOOKS_SURFACES') || ['solid', 'metallic', 'glass', 'crystal'];
 const isFlat = (id) => LIST.find(t => t.id === id)?.flat;
 const JOBS = Number(process.env.LOOKS_JOBS) || Math.max(2, Math.min(3, Math.floor(os.availableParallelism() / 2)));
 const TEXT = 4.7;

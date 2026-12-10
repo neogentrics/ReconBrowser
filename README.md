@@ -233,7 +233,7 @@ An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 
 - **Reader View** (`Ctrl+Alt+R`): a distraction-free view of the article, with `A-` and `A+` for the text size. Press `Esc` to leave.
 - **Read Aloud** (`Ctrl+Shift+A`, stop with `Ctrl+Shift+X`): reads the page aloud with the voices already on your computer, highlighting the line being read, at 0.75x to 1.5x speed.
-- **Aspects:** Solid, Metallic or Glass, on top of any theme.
+- **Aspects:** Solid, Metallic, Glass or Crystal, on top of any theme.
 - **14 themes**, including Crimson Horizon, Amber Sunset, a High Contrast theme, and two colorblind-safe palettes (Blue-Orange and Cyan-Magenta).
 - **Your home page:** the Recon Towers site, the Recon Start Page, or any address you choose.
 - **Recon Apps:** the menu and start page launch an app that's installed on your computer instead of only opening a link.

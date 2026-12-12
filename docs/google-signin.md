@@ -8,11 +8,22 @@ and must not offer automation.
 ## What Recon Browser does
 
 - Everywhere except Google sign-in, tabs send the plain Chrome user agent (issue #10): no `Electron` or app tokens.
-- On `accounts.google.com` over https, a tab sends the same user agent plus ` ReconBrowser/<version>`, in the request and in `navigator.userAgent`.
-  The tab also sends no brand hints there (`sec-ch-ua`, `navigator.userAgentData`), because Chromium's own hints name "Chromium" next to the app's name, and the
-  user agent alone passes where the user agent with those hints did not. The tab moves back to normal as soon as it goes anywhere else.
-  The code is `followHost` in `src/main/user-agent.js`; it uses the tab's debugger to set the agent without hints.
-- Nothing is faked: no `window.chrome` objects, no client-hint brands, no header rewriting.
+- On `accounts.google.com` over https, a tab sends the Chrome user agent plus ` ReconBrowser/<version>`, in the request and in
+  `navigator.userAgent`, and sends **no client hints** (no `sec-ch-ua`, and `navigator.userAgentData` has no brands). Firefox sends none either.
+  Chromium's own hints name "Chromium" and "Not A Brand" but not this app, and with them the token alone was still refused.
+- It does this per tab, through the tab's debugger (`Emulation.setUserAgentOverride`, in `followHost` in `src/main/user-agent.js`),
+  and removes it when the tab goes anywhere else, so every other site gets the plain Chrome user agent with its normal hints.
+- It fakes nothing: no `window.chrome` objects, no "Google Chrome" brand, no header rewriting.
+
+## How it was measured
+
+One built Windows app, a made-up address typed into Google's email box, the result read from the page. Before the fix: "This browser or
+app may not be secure". With the token alone (hints left in): the same. With the token and no hints: "Couldn't find this account", which
+means Google accepted the browser.
+
+**A tester must use a fixed debugging port.** The same fixed build was refused when launched with `--remote-debugging-port=0` and
+accepted with a fixed port (`--remote-debugging-port=9400`, say). Google appears to react to that flag, so `npm run check:google-signin`
+picks a fixed port, and any hand test through the debugging port should too. A person's own browser has neither flag.
 
 ## What it cannot promise
 

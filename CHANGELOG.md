@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-11
+
 ### Fixed
-- **Signing in to Google works again.** Google refused sign-in here with "This browser or app may not be secure". Its published rules say a browser must name itself on accounts.google.com and must not pass as another browser, and the clean Chrome user agent (#10) did the opposite. Now a tab on `accounts.google.com` says what it is, the Chrome user agent plus `ReconBrowser/<version>`, in both the request and `navigator.userAgent`, and with no client hints (`sec-ch-ua`; Firefox sends none either), set per tab and removed when the tab leaves. Every other site still sees the plain Chrome one with its normal hints. No `window.chrome` objects are faked and no "Google Chrome" brand is claimed. Google can change its rules; `docs/google-signin.md` says what to do then. `npm run check:google-signin` tests it against Google by hand. No page objects are faked and no headers are rewritten.
+- **Signing in to Google works again.** Google was refusing sign-in here with "This browser or app may not be secure". Google's own rules say a browser must say what it is on its sign-in page, and this one was presenting itself as plain Chrome. Now, only on Google's sign-in page (`accounts.google.com`), a tab tells Google it is Chrome plus `ReconBrowser` and its version, and sends no extra browser-brand details (Firefox sends none either). It goes back to normal as soon as the tab leaves that page, and every other site sees what it saw before. Nothing is faked: no pretend Chrome objects and no claim to be Google Chrome. Google can change its rules at any time; `docs/google-signin.md` says how we check and what we do if it does.
+- A tester who drives the browser through its debugging port must give it a fixed port: Google refused the same build when the port was left to be chosen at random. People using the browser normally are not affected.
+- `npm run check:google-signin` tests the sign-in page by hand with a made-up address. It never signs in to anything.
 
 ## [1.11.1] - 2026-12-09
 

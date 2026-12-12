@@ -77,7 +77,7 @@ body.aspect-solid .settings-modal {
 /* the search box is the strip around it, so the look's well under the words made them too faint; and two small badges */
 :root:is([data-surface="metallic"], [data-surface="glass"]):not([data-theme="contrast"]) {
   & #spotlight-input { background: transparent; border: none; box-shadow: none; }
-  & :is(.bookmark-folder-badge, .clip-badge) { background: transparent; color: var(--text); }
+  & .bookmark-folder-badge { background: transparent; color: var(--text); }
 }
 
 /* --- 4. CRYSTAL (Cut & Bright) ---
@@ -803,6 +803,7 @@ textarea::placeholder {
 
 .menu-item-clip .clip-badge {
   line-height: 13px;
+  color: var(--text-soft); /* softer, not faded by opacity, which no look can correct */
 }
 
 .menu-item:hover {

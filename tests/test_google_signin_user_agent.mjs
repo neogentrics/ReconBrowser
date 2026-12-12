@@ -18,8 +18,20 @@ function fakeTab() {
   const tab = {
     agent: CLEAN,
     loaded: [],
+    hints: true,
+    attached: false,
     setUserAgent(value) { tab.agent = value; },
-    loadURL(url) { tab.loaded.push([url, tab.agent]); return Promise.resolve(); },
+    loadURL(url) { tab.loaded.push([url, tab.agent, tab.hints]); return Promise.resolve(); },
+    debugger: {
+      isAttached: () => tab.attached,
+      attach() { tab.attached = true; },
+      detach() { tab.attached = false; tab.hints = true; },
+      async sendCommand(method, params) {
+        assert.equal(method, 'Emulation.setUserAgentOverride');
+        assert.deepEqual(Object.keys(params), ['userAgent'], 'the agent alone, no brand hints');
+        tab.hints = false;
+      }
+    },
     on(name, fn) { handlers[name] = fn; },
     fire(name, ...args) { handlers[name](...args); }
   };
@@ -42,13 +54,16 @@ describe('Google sign-in: the page is told what this browser is', () => {
     }
   });
 
-  it('is in place before the page is asked for, however the tab is sent there', () => {
+  it('is in place before the page is asked for, however the tab is sent there', async () => {
     const tab = fakeTab();
     followHost(tab, { cleanAgent: CLEAN, version: '1.11.1' });
-    tab.loadURL('https://accounts.google.com/');
+    await tab.loadURL('https://accounts.google.com/');
     assert.equal(tab.loaded[0][1], `${CLEAN} ReconBrowser/1.11.1`, 'address bar, bookmark or first load');
-    tab.loadURL('https://example.com/');
+    assert.equal(tab.loaded[0][2], false, 'and without Chromium\'s own brand hints');
+    await tab.loadURL('https://example.com/');
     assert.equal(tab.loaded[1][1], CLEAN, 'another site gets the clean one back');
+    assert.equal(tab.loaded[1][2], true, 'with its hints back');
+    assert.equal(tab.attached, false);
     tab.fire('will-navigate', {}, 'https://accounts.google.com/x');
     assert.equal(tab.agent, `${CLEAN} ReconBrowser/1.11.1`, 'a link');
     tab.fire('will-navigate', {}, 'https://example.com/');
@@ -67,16 +82,16 @@ describe('Google sign-in: the page is told what this browser is', () => {
     assert.equal(tab.agent, `${CLEAN} ReconBrowser/1.11.1`);
   });
 
-  it('only changes the agent when the address moves between the two', () => {
+  it('only changes the agent when the address moves between the two', async () => {
     const tab = fakeTab();
     let calls = 0;
     const set = tab.setUserAgent;
     tab.setUserAgent = (v) => { calls += 1; set(v); };
     followHost(tab, { cleanAgent: CLEAN, version: '1.11.1' });
-    for (const url of ['https://a.example/', 'https://b.example/', 'https://c.example/']) tab.loadURL(url);
+    for (const url of ['https://a.example/', 'https://b.example/', 'https://c.example/']) await tab.loadURL(url);
     assert.equal(calls, 0);
-    tab.loadURL('https://accounts.google.com/a');
-    tab.loadURL('https://accounts.google.com/b');
+    await tab.loadURL('https://accounts.google.com/a');
+    await tab.loadURL('https://accounts.google.com/b');
     assert.equal(calls, 1);
   });
 

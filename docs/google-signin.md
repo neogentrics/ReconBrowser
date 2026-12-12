@@ -9,7 +9,9 @@ and must not offer automation.
 
 - Everywhere except Google sign-in, tabs send the plain Chrome user agent (issue #10): no `Electron` or app tokens.
 - On `accounts.google.com` over https, a tab sends the same user agent plus ` ReconBrowser/<version>`, in the request and in `navigator.userAgent`.
-  The tab moves back to the plain one as soon as it goes anywhere else. The code is `followHost` in `src/main/user-agent.js`.
+  The tab also sends no brand hints there (`sec-ch-ua`, `navigator.userAgentData`), because Chromium's own hints name "Chromium" next to the app's name, and the
+  user agent alone passes where the user agent with those hints did not. The tab moves back to normal as soon as it goes anywhere else.
+  The code is `followHost` in `src/main/user-agent.js`; it uses the tab's debugger to set the agent without hints.
 - Nothing is faked: no `window.chrome` objects, no client-hint brands, no header rewriting.
 
 ## What it cannot promise

@@ -41,18 +41,29 @@ function withAppToken(cleanAgent, version) {
  */
 function followHost(contents, { cleanAgent, version }) {
   let honest = false;
+  let attached = Promise.resolve();
+  const hold = (work) => { attached = attached.then(work).catch(() => {}); return attached; };
   const follow = (url) => {
     const want = needsAppToken(url);
-    if (want === honest) return;
+    if (want === honest) return attached;
     honest = want;
-    contents.setUserAgent(want ? withAppToken(cleanAgent, version) : cleanAgent);
+    const agent = want ? withAppToken(cleanAgent, version) : cleanAgent;
+    contents.setUserAgent(agent);
+    // Chromium sends brand hints (sec-ch-ua, navigator.userAgentData) of its own that
+    // Google reads next to the user agent. Say the user agent and nothing more here.
+    return hold(async () => {
+      const dbg = contents.debugger;
+      if (want) {
+        if (!dbg.isAttached()) dbg.attach('1.3');
+        await dbg.sendCommand('Emulation.setUserAgentOverride', { userAgent: agent });
+      } else if (dbg.isAttached()) {
+        dbg.detach();
+      }
+    });
   };
-  // A tab the browser itself sends somewhere (address bar, bookmark, first load) raises
-  // no will-navigate, and did-start-navigation comes after the request is made, so the
-  // address is looked at on the way in too
   const loadURL = contents.loadURL.bind(contents);
-  contents.loadURL = (url, options) => {
-    follow(url);
+  contents.loadURL = async (url, options) => {
+    await follow(url);
     return loadURL(url, options);
   };
   contents.on('will-navigate', (_event, url) => follow(url));

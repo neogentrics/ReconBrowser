@@ -74,6 +74,11 @@ body.aspect-solid .settings-modal {
 :root:is([data-surface="metallic"], [data-surface="glass"]):not([data-theme="contrast"]) :is(.popover, dialog.shortcuts, .palette, .sidebar) {
   --text-muted: var(--text-soft);
 }
+/* the search box is the strip around it, so the look's well under the words made them too faint; and two small badges */
+:root:is([data-surface="metallic"], [data-surface="glass"]):not([data-theme="contrast"]) {
+  & #spotlight-input { background: transparent; border: none; box-shadow: none; }
+  & :is(.bookmark-folder-badge, .clip-badge) { background: transparent; color: var(--text); }
+}
 
 /* --- 4. CRYSTAL (Cut & Bright) ---
    The shared crystal.css (recon-theme 0.5.0) draws the bars, tabs, dialogs, pop-ups and the search palette by their

@@ -19,3 +19,20 @@ and must not offer automation.
 Google also says it does not allow sign-in from embedded frameworks such as CEF, and it does not mention Electron by name. It may change its checks at any time.
 `npm run check:google-signin` (by hand, one run, never in CI) loads the sign-in page with a made-up address and prints `ok`, `BLOCKED` or `CHALLENGED`.
 A CAPTCHA means Google has seen too many visits from one address: stop and try later.
+
+## If Google blocks us again
+
+**How we notice.** Someone reports "This browser or app may not be secure", or we run `npm run check:google-signin` before a release (one run; a CAPTCHA means stop and wait).
+Later, a button in Settings > About may run the same check on request. It never runs in the background and never against Google without the person pressing it.
+
+**What to try, in order.** Stop at the first that works, and record the result in this file.
+1. Re-read Google's current rules (link above) and the sign-in help page <https://support.google.com/accounts/answer/7675428>. They may have changed what they ask.
+2. Run the check with the user agent variants Google's rules allow: the app token in a different place or spelled differently, with and without the brand hints.
+3. Move to a newer Electron (a newer Chromium). Google keys on Chromium's version and its hint brands, and old ones age out.
+4. Use a different web view for Google sign-in only. On Windows that is WebView2 (the Edge engine the owner's small C# browser uses). It is a larger change, so it is the long-term option, not the first.
+5. Last, tell the person plainly (below) and give them a way round.
+
+**Never.** Fake `window.chrome`, claim to be Google Chrome, rewrite headers in transit, or script the sign-in. That is what Google blocks, and it would put the person's own Google accounts at risk.
+
+**What the person sees when sign-in is blocked.** Google's own error shows inside the tab. Recon Browser should add one plain line under it, not hide it:
+"Google is not letting this browser sign you in right now. Your other sites still work. You can sign in to this account in another browser, then use Recon Browser's account link where the site offers one, or try again after the next Recon Browser update."

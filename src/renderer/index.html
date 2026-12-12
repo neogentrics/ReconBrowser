@@ -9,7 +9,9 @@
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="style.css">
-  <!-- The Crystal look, then last of all the buttons, which give them their colour (recon-theme 0.5.0) -->
+  <!-- The three shared looks (Metallic, Glass, Crystal), then last of all the buttons, which give them their colour (recon-theme 0.5.0) -->
+  <link rel="stylesheet" href="shared/theme/metallic.css">
+  <link rel="stylesheet" href="shared/theme/glass.css">
   <link rel="stylesheet" href="shared/theme/crystal.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
@@ -24,7 +26,7 @@
     </div>
 
     <!-- Workspace Dropdown Menu -->
-    <div id="workspace-dropdown-menu" class="rb-page-colors workspace-dropdown" style="display: none;">
+    <div id="workspace-dropdown-menu" class="rb-page-colors workspace-dropdown popover" style="display: none;">
       <div class="workspace-dropdown-header">
         <span>📁 Project Workspaces</span>
         <button id="btn-add-workspace-quick" class="workspace-add-mini-btn" title="Create New Workspace">+</button>
@@ -68,7 +70,7 @@
         <span class="container-badge-name" id="omnibar-container-name">Default</span>
       </div>
       <!-- Container Quick Picker Dropdown -->
-      <div id="container-picker-menu" class="rb-page-colors container-picker-dropdown" style="display: none;">
+      <div id="container-picker-menu" class="rb-page-colors container-picker-dropdown popover" style="display: none;">
         <div class="container-picker-header">
           <span>📦 Active Persona Jars</span>
           <span style="font-size: 10px; color: var(--text-muted);">Partition Isolated</span>
@@ -100,7 +102,7 @@
     <!-- Recon Apps Ecosystem Quick Menu -->
     <div class="ecosystem-menu" id="ecosystem-menu-container">
       <button id="btn-ecosystem" title="Recon Apps Hub">⚡ Recon Apps</button>
-      <div class="rb-page-colors ecosystem-dropdown" id="ecosystem-dropdown">
+      <div class="rb-page-colors ecosystem-dropdown popover" id="ecosystem-dropdown">
         <div class="dropdown-header">Recon Towers Ecosystem</div>
         <a href="#" data-url="https://recontowers.com" class="menu-item">🌐 Recon Towers Hub</a>
         <a href="#" data-url="https://neogentrics.com" class="menu-item">🏢 Neo Gentrics</a>
@@ -110,7 +112,7 @@
         <div style="height: 1px; background: var(--border-color); margin: 6px 0; opacity: 0.6;"></div>
         <a href="#" id="menu-send-clip" class="menu-item menu-item-clip" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
           <span>📎 Send Research Clip</span>
-          <span class="clip-badge" style="font-size: 10px; opacity: 0.7; background: rgba(255,255,255,0.08); padding: 0 5px; border-radius: 4px; border: 1px solid var(--border-color);">Ctrl+Shift+C</span>
+          <span class="clip-badge" style="font-size: 10px; background: rgba(255,255,255,0.08); padding: 0 5px; border-radius: 4px; border: 1px solid var(--border-color);">Ctrl+Shift+C</span>
         </a>
         <div style="height: 1px; background: var(--border-color); margin: 6px 0; opacity: 0.6;"></div>
         <label class="dropdown-toggle-item" id="dropdown-item-toggle-apps" style="display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; font-size: 12px; cursor: pointer; user-select: none;">
@@ -123,7 +125,7 @@
     <!-- Bookmarks Quick Menu Button -->
     <div class="bookmarks-menu-container" style="position: relative;">
       <button id="btn-bookmarks-toggle" class="nav-icon-btn" title="Bookmarks (Ctrl+B)">★</button>
-      <div class="rb-page-colors bookmarks-dropdown" id="bookmarks-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 300px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 1000; padding: 6px; font-size: 12px;">
+      <div class="rb-page-colors bookmarks-dropdown popover" id="bookmarks-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 300px; z-index: 1000; padding: 6px; font-size: 12px;">
         <div class="dropdown-header" style="padding: 6px 10px; font-weight: 700; border-bottom: 1px solid var(--border-color); color: var(--text-main); display: flex; justify-content: space-between; align-items: center;">
           <span>★ Bookmarks</span>
           <div style="display: flex; gap: 4px;">
@@ -162,7 +164,7 @@
     <!-- Password Vault & Autofill Button -->
     <div class="vault-menu-container" style="position: relative;">
       <button id="btn-vault-toggle" class="nav-icon-btn" title="Password Vault & Autofill (Ctrl+Shift+L)">🔑</button>
-      <div class="rb-page-colors vault-dropdown" id="vault-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 280px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 1000; padding: 8px; font-size: 12px;">
+      <div class="rb-page-colors vault-dropdown popover" id="vault-dropdown" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; width: 280px; z-index: 1000; padding: 8px; font-size: 12px;">
         <div class="dropdown-header" style="padding: 4px 6px 8px; font-weight: 700; border-bottom: 1px solid var(--border-color); color: var(--text-main); display: flex; justify-content: space-between; align-items: center;">
           <span>🔑 Recon Vault</span>
           <button id="btn-vault-open-settings" style="background: transparent; border: none; color: var(--accent-cyan); font-size: 11px; cursor: pointer;">Manage Vault</button>
@@ -210,7 +212,7 @@
   </div>
 
   <!-- Floating Read Aloud Controller Bar -->
-  <div id="read-aloud-bar" class="speech-bar-hidden">
+  <div id="read-aloud-bar" class="speak-bar speech-bar-hidden">
     <div class="speech-bar-inner">
       <span class="speech-icon">🔊</span>
       <span class="speech-info" id="speech-status">Ready to read</span>
@@ -252,7 +254,7 @@
       </div>
     </main>
     <div id="rail-resizer" class="rail-resizer" style="display: none;"></div>
-    <aside id="companion-rail" class="companion-rail companion-rail-hidden">
+    <aside id="companion-rail" class="companion-rail sidebar companion-rail-hidden">
       <!-- Companion Rail Header -->
       <div class="rail-header">
         <div class="rail-header-title">
@@ -1766,7 +1768,7 @@
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="toast-hidden"></div>
+  <div id="toast" class="popover toast-hidden"></div>
 
   <!-- Recon Spotlight Modal Palette (v1.10.0) -->
   <div id="recon-spotlight-modal" class="spotlight-overlay" style="display: none;">

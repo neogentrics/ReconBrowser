@@ -8,10 +8,16 @@ tags: [design, themes, looks]
 
 # The shared themes and Looks: this browser's names
 
-Recon Browser takes its themes from `recon-theme`, the suite's theme repository, at **v0.5.0**. It keeps its own
-Solid, Metallic and Glass rules: the shared `glass.css` and `metallic.css` are copied with the rest and not loaded.
-The fourth look, **Crystal**, is the shared one: `crystal.css` is loaded (by the browser window only), then `buttons.css`
-last of all, with the browser's few extra Crystal rules at the end of the `style.css` finishes (section 4).
+Recon Browser takes its themes from `recon-theme`, the suite's theme repository, at **v0.5.0**. Solid is the browser's own
+matte finish. **Metallic, Glass and Crystal are the shared files**: `metallic.css`, `glass.css` and `crystal.css` are loaded
+(by the browser window only), then `buttons.css` last of all. The browser's few extra rules for parts the shared files
+have no name for are at the end of the `style.css` finishes (section 4).
+
+A surface gets a look by wearing the shared name, not by a rule of the browser's own. Menus and toasts wear `.popover`,
+the companion rail `.sidebar`, the read-aloud bar `.speak-bar`, dialogs `.shortcuts`, the search box `.palette`. Paint a
+surface by hand (an inline `background:`, an ID rule with the `background` shorthand) and a look cannot reach it.
+`tests/test_looks_reach_every_surface.mjs` keeps the names in place. Before 1.11.2 Metallic and Glass were the browser's own
+rules and changed only the toolbar, the active tab, the shields pop-up and Settings (7 of 110 painted surfaces).
 
 ## Where the themes come from
 

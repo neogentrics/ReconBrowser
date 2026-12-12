@@ -45,7 +45,7 @@ describe('#91: the shared buttons', () => {
 
   it('are served to the window, with the Crystal look; the Crystal numbers to nobody', () => {
     const pages = read('src/main/app-pages.js');
-    assert.match(pages, /WINDOW_SHARED_STYLES = \['\/renderer\/shared\/theme\/crystal\.css', '\/renderer\/shared\/theme\/buttons\.css'\]/);
+    assert.match(pages, /WINDOW_SHARED_STYLES = \['\/renderer\/shared\/theme\/metallic\.css', '\/renderer\/shared\/theme\/glass\.css', '\/renderer\/shared\/theme\/crystal\.css', '\/renderer\/shared\/theme\/buttons\.css'\]/);
     assert.doesNotMatch(pages, /crystal\.json|crystal-colors/);
   });
 });

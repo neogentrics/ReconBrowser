@@ -7,7 +7,7 @@
 /* The themes are the shared ones: shared/theme/theme.css, then theme-map.css. */
 
 /* ==========================================================================
-   Aspect Variations (Solid, Metallic, Glass)
+   Aspect Variations (Solid here; Metallic, Glass and Crystal are the shared files)
    ========================================================================== */
 
 /* --- 1. SOLID (Matte Architectural Finish) --- */
@@ -69,134 +69,6 @@ body.aspect-solid .settings-modal {
   border: 1.5px solid var(--border-color) !important;
 }
 
-/* --- 2. METALLIC (Brushed Sheen & Chamfered Edge Finish) --- */
-body.aspect-metallic header,
-body.aspect-metallic #recon-navbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 30%, light-dark(rgba(0, 0, 0, 0.037), rgba(0, 0, 0, 0.15)) 70%, rgba(255, 255, 255, 0.08) 100%), var(--bg-secondary) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.4), 0 3px 12px rgba(0, 0, 0, 0.35) !important;
-  border-bottom: 1px solid var(--border-color) !important;
-  backdrop-filter: none !important;
-}
-
-/* Omnibar in Metallic aspect: Clean, high-contrast, zero dark mud */
-body.aspect-metallic #omnibar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, light-dark(rgba(0, 0, 0, 0.035), rgba(0, 0, 0, 0.14)) 100%), var(--input-bg) !important;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.15) !important;
-  border: 1.5px solid var(--border-color) !important;
-  color: var(--text-main) !important;
-}
-
-/* Light themes in Metallic aspect: ensure white/cream crisp input background */
-:root[data-bar-tone="light"] body.aspect-metallic #omnibar {
-  background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.75) 100%), var(--input-bg) !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 0 rgba(255, 255, 255, 0.9) !important;
-  border: 1.5px solid var(--border-color) !important;
-  color: var(--text-main) !important;
-}
-
-body.aspect-metallic .shields-widget,
-body.aspect-metallic .nav-controls button:not(:disabled),
-body.aspect-metallic .nav-icon-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 50%, light-dark(rgba(0, 0, 0, 0.045), rgba(0, 0, 0, 0.18)) 100%), var(--card-bg) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 5px rgba(0, 0, 0, 0.3) !important;
-  border: 1px solid var(--border-color) !important;
-  color: var(--text-main) !important;
-}
-
-/* Recon Apps button in Metallic: Always rich accent purple with crisp white text */
-body.aspect-metallic #btn-ecosystem {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.08) 50%, light-dark(rgba(0, 0, 0, 0.062), rgba(0, 0, 0, 0.25)) 100%), var(--accent-purple) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  color: var(--on-accent) !important;
-}
-
-body.aspect-metallic .tab {
-  color: var(--text-muted) !important;
-}
-
-body.aspect-metallic .tab.active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 50%, light-dark(rgba(0, 0, 0, 0.037), rgba(0, 0, 0, 0.15)) 100%), var(--card-bg) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
-  border-color: var(--border-color) !important;
-  color: var(--text-main) !important;
-}
-
-body.aspect-metallic #shields-popover,
-body.aspect-metallic #settings-drawer,
-body.aspect-metallic .settings-modal {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 30%, light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2)) 60%, rgba(255, 255, 255, 0.08) 80%, light-dark(rgba(0, 0, 0, 0.075), rgba(0, 0, 0, 0.3)) 100%), var(--card-bg) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 20px 50px rgba(0, 0, 0, 0.75) !important;
-  border: 1px solid var(--border-color) !important;
-}
-
-/* --- 3. GLASS (Frosted Acrylic & Ambient Glow Finish) --- */
-body.aspect-glass header,
-body.aspect-glass #recon-navbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 100%), color-mix(in srgb, var(--bg-secondary) 65%, var(--bg-primary)) !important;
-  backdrop-filter: blur(28px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35) !important;
-}
-
-body.aspect-glass #omnibar {
-  background: color-mix(in srgb, var(--input-bg) 70%, transparent) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1.5px solid var(--border-color) !important;
-  color: var(--text-main) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), 0 0 10px color-mix(in srgb, var(--accent-purple) 25%, transparent) !important;
-}
-
-:root[data-bar-tone="light"] body.aspect-glass #omnibar {
-  background: rgba(255, 255, 255, 0.88) !important;
-  color: var(--text-main) !important;
-  border: 1.5px solid var(--border-color) !important;
-}
-
-body.aspect-glass .shields-widget,
-body.aspect-glass #read-aloud-bar,
-body.aspect-glass .reader-header-bar,
-body.aspect-glass .nav-controls button:not(:disabled),
-body.aspect-glass .nav-icon-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 100%), color-mix(in srgb, var(--card-bg) 65%, transparent) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid var(--border-color) !important;
-  color: var(--text-main) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 4px 14px rgba(0, 0, 0, 0.3) !important;
-}
-
-body.aspect-glass #btn-ecosystem {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, light-dark(rgba(0, 0, 0, 0.037), rgba(0, 0, 0, 0.15)) 100%), var(--accent-purple) !important;
-  color: var(--on-accent) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-}
-
-body.aspect-glass .tab {
-  color: var(--text-muted) !important;
-}
-
-body.aspect-glass .tab.active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 100%), color-mix(in srgb, var(--card-bg) 75%, transparent) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border-color: var(--border-color) !important;
-  color: var(--text-main) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3) !important;
-}
-
-body.aspect-glass #shields-popover,
-body.aspect-glass #settings-drawer,
-body.aspect-glass .settings-modal {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 100%), light-dark(color-mix(in srgb, var(--card-bg) 96%, transparent), color-mix(in srgb, var(--card-bg) 82%, transparent)) !important;
-  backdrop-filter: blur(36px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(36px) saturate(200%) !important;
-  border: 1px solid var(--border-color) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.65) !important;
-}
-
 /* --- 4. CRYSTAL (Cut & Bright) ---
    The shared crystal.css (recon-theme 0.5.0) draws the bars, tabs, dialogs, pop-ups and the search palette by their
    shared names (.toolbar, .tabstrip, .popover, .palette, dialog.shortcuts, .tab.active, .big-btn). What follows is the
@@ -237,13 +109,6 @@ body.aspect-glass .settings-modal {
       color: var(--on-fill, var(--on-accent));
     }
   }
-}
-
-/* Small grey words fall short on a brushed or frosted panel, so those take the
-   theme's softer text instead, as the shared themes advise */
-body.aspect-metallic :is(#shields-popover, .settings-modal),
-body.aspect-glass :is(#shields-popover, .settings-modal) {
-  --text-muted: var(--text-soft);
 }
 
 body {
@@ -878,6 +743,15 @@ textarea::placeholder {
 
 #btn-ecosystem:hover {
   opacity: 0.9;
+}
+
+/* These two draw their box here, not inline, so a look (Metallic, Glass, Crystal) can paint over it */
+.bookmarks-dropdown,
+.vault-dropdown {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
 .ecosystem-dropdown {

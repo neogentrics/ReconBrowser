@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Metallic, Glass and Crystal now reach the whole browser.** Metallic and Glass were the browser's own rules and changed only the toolbar, the active tab, the shields pop-up and Settings. They are now the shared looks, like Crystal, so the Recon Apps, workspace, container, bookmarks and vault menus, the companion rail, the read-aloud bar and the toast take them too.
+
 ## [1.11.1] - 2026-12-09
 
 ### Added

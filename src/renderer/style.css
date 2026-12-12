@@ -69,6 +69,12 @@ body.aspect-solid .settings-modal {
   border: 1.5px solid var(--border-color) !important;
 }
 
+/* Small grey words fall short on a brushed or frosted panel, so panels and menus take the
+   theme's softer text instead, as the shared themes advise */
+:root:is([data-surface="metallic"], [data-surface="glass"]):not([data-theme="contrast"]) :is(.popover, dialog.shortcuts, .palette, .sidebar) {
+  --text-muted: var(--text-soft);
+}
+
 /* --- 4. CRYSTAL (Cut & Bright) ---
    The shared crystal.css (recon-theme 0.5.0) draws the bars, tabs, dialogs, pop-ups and the search palette by their
    shared names (.toolbar, .tabstrip, .popover, .palette, dialog.shortcuts, .tab.active, .big-btn). What follows is the

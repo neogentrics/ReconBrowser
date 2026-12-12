@@ -61,7 +61,7 @@ const THEMES = require('../renderer/shared/theme/themes.json');
 // The browser's own pages have their own address type. This must come before 'ready'.
 protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
 
-const { cleanUserAgent } = require('./user-agent');
+const { cleanUserAgent, followHost } = require('./user-agent');
 
 // The default for every session, so it reaches all tab partitions, popups and
 // workers. It has to be set before the first session is created.
@@ -186,6 +186,10 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) applyWebRtcPolicy(contents, details.url);
   });
+  // Google's sign-in wants a browser that names itself, so its host gets the app token
+  if (contents.getType() === 'webview' || contents.getType() === 'window') {
+    followHost(contents, { cleanAgent: app.userAgentFallback, version: app.getVersion() });
+  }
   // Lets the preload reach frames inside a page too. It does not give pages Node.
   contents.on('will-attach-webview', (_e, webPreferences) => {
     webPreferences.nodeIntegrationInSubFrames = true;

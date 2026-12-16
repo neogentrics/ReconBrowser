@@ -138,3 +138,48 @@ describe('Recon Browser v1.9.0 — Decentralized Gateway Suite', () => {
   });
 
 });
+
+describe('Gemini viewer: what it says about the connection', () => {
+  it('turns connection errors into plain words', async () => {
+    const { plainGeminiError } = await import('../src/main/gemini.js');
+    assert.equal(plainGeminiError(new Error('Connection to a.example:1965 timed out after 10000ms')), 'That server did not answer. Try again, or pick another capsule.');
+    assert.match(plainGeminiError(new Error('Gemini TLS connection error: getaddrinfo ENOTFOUND a.example')), /No server was found/);
+    assert.match(plainGeminiError(new Error('connect ECONNREFUSED 127.0.0.1:1965')), /would not take the connection/);
+    assert.doesNotMatch(plainGeminiError(new Error("Error invoking remote method 'gemini:fetch'")), /invoking/);
+  });
+
+  it('claims nothing about the connection before there is one', async () => {
+    const { readFileSync } = await import('node:fs');
+    const html = readFileSync(new URL('../src/renderer/gemini-viewer.html', import.meta.url), 'utf8');
+    assert.match(html, /id="capsule-cert" role="status">Connecting\.\.\.</);
+    assert.doesNotMatch(html, /TLS 1\.3 Verified/);
+    assert.doesNotMatch(html, /geminispace\.info/);
+  });
+
+  it('notices when a server comes back with another certificate', async () => {
+    const tls = (await import('node:tls')).default;
+    const { GeminiManager } = await import('../src/main/gemini.js');
+    const { EventEmitter } = await import('node:events');
+    const prints = ['AA', 'AA', 'BB'];
+    const real = tls.connect;
+    tls.connect = (_options, connected) => {
+      const socket = new EventEmitter();
+      const fingerprint = prints.shift();
+      socket.getPeerCertificate = () => ({ fingerprint });
+      socket.getProtocol = () => 'TLSv1.3';
+      socket.destroy = () => {};
+      socket.write = () => setImmediate(() => { socket.emit('data', Buffer.from('20 text/gemini\r\n# Hi\n')); socket.emit('end'); });
+      setImmediate(connected);
+      return socket;
+    };
+    try {
+      const gemini = new GeminiManager();
+      const seen = [];
+      for (let i = 0; i < 3; i++) seen.push((await gemini.fetch('gemini://capsule.example/')).tls);
+      assert.deepEqual(seen.map((t) => t.certificate), ['first', 'same', 'changed']);
+      assert.equal(seen[0].version, 'TLSv1.3');
+    } finally {
+      tls.connect = real;
+    }
+  });
+});

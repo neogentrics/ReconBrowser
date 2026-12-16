@@ -24,7 +24,7 @@ const { CompanionRailManager } = require('./companion-rail');
 const { AudioGrabberManager } = require('./audio-grabber');
 const { ContainerManager } = require('./containers');
 const { IPFSManager } = require('./ipfs');
-const { GeminiManager } = require('./gemini');
+const { GeminiManager, plainGeminiError } = require('./gemini');
 const { MigrationManager } = require('./migration');
 const { SpotlightManager } = require('./spotlight');
 const { WorkspaceManager } = require('./workspaces');
@@ -1438,7 +1438,12 @@ ipcMain.handle('gemini:fetch', async (event, { url, contentsId }) => {
   await containerManager.proxiesApplied();
   const refusal = geminiRefusal(askedTab(event, contentsId), containerManager);
   if (refusal) return { status: 53, error: refusal, url };
-  return await geminiManager.fetch(url);
+  try {
+    return await geminiManager.fetch(url);
+  } catch (err) {
+    console.warn('[Gemini]', err.message);
+    return { failed: true, error: plainGeminiError(err), url };
+  }
 });
 ipcMain.handle('migration:audit', async () => {
   return await migrationManager.runAuditAndMigrate();

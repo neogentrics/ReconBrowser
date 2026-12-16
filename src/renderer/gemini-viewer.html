@@ -2,7 +2,7 @@
 <html lang="en" data-theme="cyber" data-tone="dark">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-05b5EPc6qttX4mB8aSsW56JgspnhRSNvoQGw5BRnDV0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3MvHmMy+tBtxBuFNZrwM9kdR+ErXCWVt1+PYt/F+e68='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon Gemini Viewer</title>
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
@@ -90,6 +90,21 @@
       font-size: 11px;
       font-weight: 600;
       cursor: help;
+    }
+
+    .cert-pill.pending {
+      background: transparent;
+      border-color: var(--border-color, rgba(255, 255, 255, 0.2));
+      color: var(--text-muted, #94a3b8);
+      cursor: default;
+    }
+
+    .gemini-capsules {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 16px;
     }
 
     .cert-pill.unverified {
@@ -330,7 +345,7 @@
         <span class="capsule-url-text" id="capsule-url">Connecting...</span>
       </div>
       <div class="capsule-meta-pills">
-        <span class="cert-pill" id="capsule-cert" title="TOFU (Trust On First Use) TLS Fingerprint">🔒 TLS 1.3 Verified</span>
+        <span class="cert-pill pending" id="capsule-cert" role="status">Connecting...</span>
       </div>
       <div class="capsule-actions">
         <button class="action-btn" id="btn-copy-url" title="Copy Gemini URL">📋 Copy URL</button>
@@ -349,7 +364,7 @@
 
   <script>
     const urlParams = new URLSearchParams(window.location.search);
-    let currentGeminiUrl = urlParams.get('url') || 'gemini://geminispace.info';
+    let currentGeminiUrl = urlParams.get('url') || 'gemini://gemini.circumlunar.space/';
     let rawGemtextSource = '';
     let isRawMode = false;
     let parsedHtmlContent = '';
@@ -374,21 +389,14 @@
     // Global callback invoked by parent renderer when Gemini response resolves
     window.__renderGeminiResponse = function(response) {
       if (!response) {
-        renderError('Empty response received from decentralized network.');
+        showConnection(null);
+        renderError('The server sent nothing back. Try again, or pick another capsule.');
         return;
       }
 
       updateUrlDisplay(response.url || currentGeminiUrl);
 
-      // Certificate display
-      if (response.cert && response.cert.fingerprint) {
-        elCert.textContent = `🔒 ${response.cert.issuer || 'TOFU'} · ${response.cert.fingerprint.slice(0, 14)}...`;
-        elCert.title = `Fingerprint: ${response.cert.fingerprint}\nValid To: ${response.cert.validTo || 'N/A'}`;
-        elCert.classList.remove('unverified');
-      } else {
-        elCert.textContent = '🔓 Unverified TLS';
-        elCert.classList.add('unverified');
-      }
+      showConnection(response.tls);
 
       // Input requested (Status 10 or 11)
       if (response.status >= 10 && response.status <= 19) {
@@ -428,15 +436,47 @@
       wireLinkClicks();
     };
 
+    // Says only what the connection showed. Until there is one, it says Connecting.
+    function showConnection(tls) {
+      elCert.classList.remove('pending', 'unverified');
+      elCert.title = tls && tls.fingerprint ? 'Certificate fingerprint: ' + tls.fingerprint : '';
+      if (!tls) {
+        elCert.textContent = 'Not connected';
+        elCert.classList.add('pending');
+        return;
+      }
+      const version = String(tls.version || 'TLS').replace('TLSv', 'TLS ');
+      const notes = { first: 'certificate seen for the first time', same: 'same certificate as before', changed: 'the certificate has changed', none: 'no certificate' };
+      const worry = tls.certificate === 'changed' || tls.certificate === 'none';
+      elCert.textContent = (worry ? '⚠️ ' : '🔒 ') + 'Encrypted (' + version + '), ' + (notes[tls.certificate] || notes.none);
+      if (worry) elCert.classList.add('unverified');
+    }
+
+    function connecting() {
+      elCert.textContent = 'Connecting...';
+      elCert.title = '';
+      elCert.classList.remove('unverified');
+      elCert.classList.add('pending');
+    }
+
+    const CAPSULES = [
+      ['gemini://gemini.circumlunar.space/', 'Project Gemini (the original home page)'],
+      ['gemini://geminiprotocol.net/', 'Gemini protocol: news and software'],
+      ['gemini://geminiprotocol.net/docs/', 'Gemini protocol: documentation']
+    ];
+
     function renderError(msg) {
       elBody.innerHTML = `
         <div class="gemini-error-card">
-          <div class="gemini-error-title">⚠️ Gemini Connection Error</div>
+          <div class="gemini-error-title">This page did not open</div>
           <p>${escapeHtml(msg)}</p>
           <button class="action-btn" id="btn-try-again">Try Again</button>
+          <div class="gemini-capsules">${CAPSULES.map(([url, name]) => `<a href="${url}" class="gemini-link">${escapeHtml(name)}</a>`).join('')}</div>
         </div>
       `;
+      wireLinkClicks();
       document.getElementById('btn-try-again').addEventListener('click', () => {
+        connecting();
         console.log('RECON_GEMINI_REQ:LOAD:' + currentGeminiUrl);
       });
     }
@@ -473,6 +513,7 @@
     });
 
     btnReload.addEventListener('click', () => {
+      connecting();
       elBody.innerHTML = `
         <div class="gemini-loading">
           <div class="spinner"></div>

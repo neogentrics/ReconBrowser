@@ -188,8 +188,16 @@ function openHistoryTab() {
 }
 
 // Helper to resolve Gemini viewer URL (v1.9.0 Decentralized Gateway)
+const DEFAULT_GEMINI_HOME = 'gemini://gemini.circumlunar.space/';
+
+/** The person's Gemini home page. The old built-in one stopped answering, so it is not kept. */
+function geminiHome() {
+  const saved = (localStorage.getItem('recon_gemini_home') || '').trim();
+  return saved.startsWith('gemini://') ? saved : DEFAULT_GEMINI_HOME;
+}
+
 function getGeminiViewerURL(url) {
-  const target = url || 'gemini://geminispace.info';
+  const target = url || geminiHome();
   return `${pageURL('gemini-viewer.html')}?url=${encodeURIComponent(target)}`;
 }
 
@@ -1061,9 +1069,9 @@ function updateOmnibar(url) {
   } else if (url.includes('gemini-viewer.html')) {
     try {
       const u = new URL(url);
-      omnibar.value = u.searchParams.get('url') || 'gemini://geminispace.info';
+      omnibar.value = u.searchParams.get('url') || geminiHome();
     } catch {
-      omnibar.value = 'gemini://geminispace.info';
+      omnibar.value = geminiHome();
     }
     btnReaderView.style.display = 'none';
     btnReadAloud.style.display = 'none';
@@ -5850,12 +5858,20 @@ async function loadGatewaySettings() {
     });
   }
 
+  const inputGeminiHome = document.getElementById('input-gemini-home');
+  if (inputGeminiHome) {
+    inputGeminiHome.value = geminiHome();
+    inputGeminiHome.addEventListener('change', () => {
+      localStorage.setItem('recon_gemini_home', inputGeminiHome.value.trim());
+      inputGeminiHome.value = geminiHome();
+    });
+  }
+
   const btnOpenGemini = document.getElementById('btn-open-gemini-home');
   if (btnOpenGemini) {
     btnOpenGemini.addEventListener('click', () => {
-      const home = (document.getElementById('input-gemini-home') && document.getElementById('input-gemini-home').value) || 'gemini://geminispace.info';
       closeSettingsModal();
-      openGeminiTab(home);
+      openGeminiTab();
     });
   }
 
@@ -6218,7 +6234,7 @@ function executeCommandAction(action) {
       openSettingsModal('gateway');
       break;
     case 'launch-gemini':
-      openGeminiTab('gemini://geminispace.info');
+      openGeminiTab();
       break;
     case 'open-settings':
       openSettingsModal('appearance');

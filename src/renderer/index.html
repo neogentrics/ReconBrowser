@@ -460,11 +460,12 @@
           <button class="settings-nav-btn" data-tab="studio">
             <span class="nav-icon">✍️</span> Studio Suite
           </button>
-          <button class="settings-nav-btn" data-tab="gateway">
-            <span class="nav-icon">🪐</span> Decentralized Gateway
-          </button>
           <button class="settings-nav-btn" data-tab="workspaces">
             <span class="nav-icon">📁</span> Workspaces
+          </button>
+          <div class="settings-nav-heading">Advanced</div>
+          <button class="settings-nav-btn" data-tab="gateway">
+            <span class="nav-icon">🪐</span> Decentralized Gateway
           </button>
           <button class="settings-nav-btn" data-tab="about">
             <span class="nav-icon">ℹ️</span> About
@@ -1210,18 +1211,10 @@
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🚀 Gemini Space Protocol</h5>
             <div class="setting-row" style="margin-bottom: 10px;">
               <div class="setting-label-group">
-                <strong>Gemini Space Home Portal</strong>
-                <small>Default directory for gemini:// navigation</small>
+                <strong>Gemini home page</strong>
+                <small>The page that opens first in the Gemini viewer. Clear it to go back to the usual one.</small>
               </div>
-              <input type="text" id="input-gemini-home" class="settings-input" value="gemini://geminispace.info" style="width: 240px;" />
-            </div>
-
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>TOFU (Trust On First Use) Certificate Tracking</strong>
-                <small>Record cryptographic fingerprints for self-signed TLS certificates</small>
-              </div>
-              <input type="checkbox" id="toggle-gemini-tofu" class="recon-checkbox" checked />
+              <input type="text" id="input-gemini-home" class="settings-input" placeholder="gemini://gemini.circumlunar.space/" style="width: 280px;" />
             </div>
 
             <div style="margin-bottom: 18px; margin-top: 10px;">

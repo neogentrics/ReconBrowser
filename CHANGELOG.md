@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Gemini viewer says Connecting until it is connected, then shows what the connection was, including a warning if a server's certificate has changed. A server that does not answer gets a plain message, Try Again and other places to start. The home page is one that answers, and you can change it.
 - Neon Glow now reaches the address bar, the workspace button and the strips under the address bar, so the window matches Settings.
 - The Main workspace button and Share tab are level with the tabs, and the Spotlight button no longer sits on top of the search icon.
 - Delete buttons in Settings (Workspaces, Containers) were unreadable on some looks.

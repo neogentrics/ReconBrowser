@@ -49,6 +49,8 @@ class GeminiManager {
 
     return new Promise((resolve, reject) => {
       let isSettled = false;
+      // What the handshake found, for the viewer's badge. Stays null until there is a connection.
+      let secured = null;
       const timer = setTimeout(() => {
         if (!isSettled) {
           isSettled = true;
@@ -65,10 +67,14 @@ class GeminiManager {
       }, () => {
         // Record / verify TLS certificate fingerprint (TOFU)
         const cert = socket.getPeerCertificate();
+        secured = { version: socket.getProtocol(), certificate: 'none' };
         if (cert && cert.fingerprint) {
-          const known = this.knownCertificates.get(host);
+          const key = `${host}:${port}`;
+          const known = this.knownCertificates.get(key);
+          secured.fingerprint = cert.fingerprint256 || cert.fingerprint;
+          secured.certificate = !known ? 'first' : known.fingerprint === cert.fingerprint ? 'same' : 'changed';
           if (!known) {
-            this.knownCertificates.set(host, {
+            this.knownCertificates.set(key, {
               fingerprint: cert.fingerprint,
               validFrom: cert.valid_from,
               validTo: cert.valid_to,
@@ -127,7 +133,7 @@ class GeminiManager {
         }
 
         const bodyBuffer = Buffer.concat(chunks);
-        const certInfo = this.knownCertificates.get(host) || null;
+        const certInfo = this.knownCertificates.get(`${host}:${port}`) || null;
 
         // Status code evaluation
         // 1x: INPUT
@@ -138,7 +144,8 @@ class GeminiManager {
             prompt: meta || 'Input required:',
             isSensitive: statusCode === 11,
             url: parsed.href,
-            cert: certInfo
+            cert: certInfo,
+            tls: secured
           });
         }
 
@@ -163,7 +170,8 @@ class GeminiManager {
             meta: meta,
             error: errorMsg,
             url: parsed.href,
-            cert: certInfo
+            cert: certInfo,
+            tls: secured
           });
         }
 
@@ -193,7 +201,8 @@ class GeminiManager {
           text: textContent,
           html: htmlContent,
           url: parsed.href,
-          cert: certInfo
+          cert: certInfo,
+          tls: secured
         });
       });
 
@@ -359,6 +368,17 @@ class GeminiManager {
   }
 }
 
+/** What to tell the person when a page could not be fetched. */
+function plainGeminiError(err) {
+  const message = String(err && err.message || err);
+  if (/timed out|ETIMEDOUT/i.test(message)) return 'That server did not answer. Try again, or pick another capsule.';
+  if (/ENOTFOUND|EAI_AGAIN/i.test(message)) return 'No server was found by that name. Check the address, or check that you are online.';
+  if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|closed connection/i.test(message)) return 'That server would not take the connection. Try again later, or pick another capsule.';
+  if (/Invalid URL/i.test(message)) return 'That is not a gemini:// address the browser can read.';
+  return 'That page could not be loaded. Try again, or pick another capsule.';
+}
+
 module.exports = {
-  GeminiManager
+  GeminiManager,
+  plainGeminiError
 };

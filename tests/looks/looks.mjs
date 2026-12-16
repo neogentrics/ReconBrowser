@@ -250,7 +250,7 @@ const STILL = `(() => {
 
 // ---- the browser's screens ----
 
-const SETTINGS_TABS = ['appearance', 'interface', 'privacy', 'history', 'vault', 'containers', 'sync', 'archive', 'readaloud', 'applink', 'claudelink', 'studio', 'gateway', 'workspaces', 'about'];
+const SETTINGS_TABS = ['appearance', 'interface', 'privacy', 'history', 'downloads', 'vault', 'containers', 'sync', 'archive', 'readaloud', 'applink', 'claudelink', 'studio', 'gateway', 'workspaces', 'about'];
 
 // Claude link just after a connection is added: the key and setup commands, every warning
 // box, and a refused line in the activity list

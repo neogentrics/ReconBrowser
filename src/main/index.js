@@ -16,6 +16,7 @@ const { Updater, RELEASES_URL } = require('./updater');
 const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
+const { DownloadManager } = require('./downloads');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
 const { ShieldsManager } = require('./shields2');
@@ -248,6 +249,30 @@ function warnOfBadSite(details, host, listed) {
 }
 app.on('session-created', protectSession);
 
+const downloads = new DownloadManager({
+  dir: app.getPath('userData'),
+  systemFolder: () => app.getPath('downloads'),
+  changed: () => windows.broadcast('downloads-changed'),
+  unsafe: (host) => Boolean(badSites.match(host)),
+  remembers: () => historyManager.getSettings().enabled && !historyManager.clearsOnExit(),
+  shell
+});
+app.on('session-created', (ses) => downloads.attach(ses));
+ipcMain.handle('downloads:list', () => downloads.list());
+ipcMain.handle('downloads:act', (_event, { action, id }) => downloads.act(String(action), String(id || '')));
+ipcMain.handle('downloads:get-settings', () => downloads.getSettings());
+ipcMain.handle('downloads:set-settings', (_event, patch = {}) => {
+  // A folder is chosen in the system's own dialog. The page can only put it back to the usual one.
+  const { ask, alwaysShowButton, folder } = patch;
+  return downloads.setSettings({ ask, alwaysShowButton, ...(folder === null ? { folder } : {}) });
+});
+ipcMain.handle('downloads:choose-folder', async (event) => {
+  const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+    title: 'Choose where downloads are saved', defaultPath: downloads.folder(), properties: ['openDirectory', 'createDirectory']
+  });
+  return picked.canceled || !picked.filePaths[0] ? downloads.getSettings() : downloads.setSettings({ folder: picked.filePaths[0] });
+});
+
 // Claude link: the optional read-only local interface. Off until turned on in Settings.
 const localControl = createLocalControl({
   userData: app.getPath('userData'),
@@ -313,6 +338,11 @@ function buildMenu() {
           label: 'Browsing History',
           accelerator: 'CmdOrCtrl+H',
           click: (_item, win) => windows.send(win, 'menu-open-history')
+        },
+        {
+          label: 'Downloads',
+          accelerator: 'CmdOrCtrl+J',
+          click: (_item, win) => windows.send(win, 'menu-open-downloads')
         },
         {
           label: 'Close Tab',
@@ -414,6 +444,10 @@ function buildMenu() {
           label: 'New Container Tab...',
           accelerator: 'CmdOrCtrl+Alt+T',
           click: (_item, win) => windows.send(win, 'menu-new-container-tab')
+        },
+        {
+          label: 'Downloads (Ctrl+J)',
+          click: (_item, win) => windows.send(win, 'menu-open-downloads')
         },
         { type: 'separator' },
         {
@@ -1506,6 +1540,8 @@ ipcMain.handle('menu:show', (event, request) => {
 app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
     controlPopups(contents);
+    const contentsId = contents.id;
+    contents.once('destroyed', () => downloads.forget(contentsId));
 
     // A private tab's session is kept in memory only, and its visits are not
     // written anywhere either. The same goes for Claude tabs. Not even to retitle an entry made by another tab.
@@ -1791,6 +1827,7 @@ const startup = app.whenReady().then(async () => {
   filterLists.loadSaved();
   badSites.load();
   setupDefaultSession();
+  downloads.attach(session.defaultSession);
   if (!await bringStorageAcross()) {
     app.quit();
     return;

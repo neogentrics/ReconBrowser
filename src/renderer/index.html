@@ -162,6 +162,19 @@
       </div>
     </div>
 
+    <!-- Downloads: shown only while there is something to show -->
+    <div class="downloads-anchor" id="downloads-anchor" hidden>
+      <button id="btn-downloads" class="nav-icon-btn" title="Downloads (Ctrl+J)" aria-label="Downloads" aria-expanded="false" aria-controls="downloads-panel"><span aria-hidden="true">⬇</span><span class="downloads-ring" aria-hidden="true"></span><span class="downloads-dot" aria-hidden="true"></span></button>
+      <div id="downloads-panel" class="rb-page-colors popover downloads-panel" role="dialog" aria-label="Downloads" hidden>
+        <div class="downloads-head"><strong>Downloads</strong><button type="button" id="btn-downloads-close" class="downloads-x" aria-label="Close">×</button></div>
+        <div id="downloads-list"></div>
+        <div class="downloads-foot">
+          <button type="button" class="btn-subtle tb-btn" data-dl-action="open-folder">Open folder</button>
+          <button type="button" class="btn-subtle tb-btn" id="btn-downloads-all">See all downloads</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Browsing History Quick Button -->
     <button id="btn-history-toggle" class="nav-icon-btn" title="Browsing History (Ctrl+H)">🕒</button>
 
@@ -435,6 +448,9 @@
           </button>
           <button class="settings-nav-btn" data-tab="history">
             <span class="nav-icon">🕒</span> Browsing History
+          </button>
+          <button class="settings-nav-btn" data-tab="downloads">
+            <span class="nav-icon">⬇️</span> Downloads
           </button>
           <button class="settings-nav-btn" data-tab="vault">
             <span class="nav-icon">🔑</span> Password Vault
@@ -779,6 +795,28 @@
               <label><input type="checkbox" id="history-now-cache" class="recon-checkbox" /> The cache (all of it)</label>
               <button type="button" id="history-now-clear" class="btn-danger-quiet">Clear now…</button>
             </div>
+          </div>
+
+          <div class="settings-panel" id="panel-downloads">
+            <h4 class="panel-heading">Downloads</h4>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Save files in</strong>
+                <small id="downloads-folder">…</small>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button type="button" id="btn-downloads-folder" class="btn-subtle tb-btn">Change…</button>
+                <button type="button" id="btn-downloads-folder-reset" class="btn-subtle tb-btn" hidden>Use the usual folder</button>
+              </div>
+            </div>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Ask me where to save each file</strong><small>Off saves straight into the folder above. A file never replaces one with the same name.</small></span>
+              <input type="checkbox" id="downloads-ask" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Always show the Downloads button</strong><small>Off shows it only while something is downloading or waiting to be looked at. Ctrl+J opens it either way.</small></span>
+              <input type="checkbox" id="downloads-always" class="recon-checkbox" />
+            </label>
           </div>
 
           <!-- 5. Password Vault Panel -->
@@ -1680,6 +1718,7 @@
 
   <script src="input-dialog.js"></script>
   <script src="theme-choice.js"></script>
+  <script src="download-rows.js"></script>
   <script src="app-addresses.js"></script>
   <script src="tab-messages.js"></script>
   <script src="reader-sanitize.js"></script>

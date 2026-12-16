@@ -3874,3 +3874,82 @@ textarea::placeholder {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Downloads */
+.downloads-anchor { position: relative; display: flex; align-items: center; }
+.downloads-anchor[hidden], .downloads-panel[hidden] { display: none !important; }
+#btn-downloads { position: relative; }
+.downloads-ring, .downloads-dot { position: absolute; pointer-events: none; display: none; }
+.downloads-ring {
+  inset: 1px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent-purple) calc(var(--dl, 0) * 1%), transparent 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+.downloads-dot {
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-purple);
+}
+#btn-downloads[data-state="running"] .downloads-ring,
+#btn-downloads[data-state="unseen"] .downloads-dot { display: block; }
+
+.downloads-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: -60px;
+  z-index: 1300;
+  width: 340px;
+  max-height: 440px;
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+.downloads-head, .downloads-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.downloads-foot button, .dl-actions button {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  color: var(--text-main);
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.downloads-x {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 6px;
+}
+#downloads-list { overflow-y: auto; min-height: 44px; }
+.dl-empty { padding: 12px; color: var(--text-muted); text-align: center; }
+.dl-row {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dl-name { font-weight: 600; overflow-wrap: anywhere; }
+.dl-meta { color: var(--text-muted); font-size: 11px; }
+.dl-warn { font-size: 11px; border-left: 3px solid var(--accent-red); padding-left: 6px; }
+.dl-bar { height: 4px; border-radius: 2px; background: var(--border-color); overflow: hidden; }
+.dl-bar > i { display: block; height: 100%; background: var(--accent-purple); }
+.dl-actions { display: flex; gap: 6px; flex-wrap: wrap; }

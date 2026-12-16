@@ -22,7 +22,7 @@ const SCHEME_PRIVILEGES = { scheme: SCHEME, privileges: { standard: true, secure
 
 const APP_ROOT = path.join(__dirname, '..', '..');
 // What a tab may load. The browser window may load these and its own files.
-const TAB_PAGES = ['startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html'];
+const TAB_PAGES = ['startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html', 'downloads.html'];
 // The one shared theme file the pages load. The other copies are never served.
 const SHARED_STYLES = '/renderer/shared/theme/theme.css';
 // The browser window also loads the shared Crystal look and buttons (recon-theme 0.5.0). A tab's pages don't.

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Downloads. A button appears in the toolbar while something is downloading, with its progress, and stays until you have looked at what arrived. Ctrl+J opens it at any time, and there is a Downloads tab for the full list. Choose the folder, or be asked each time, in Settings > Downloads. Files that can run programs wait for you to say Keep before the browser will open them.
 - History settings: keep history or not, leave out searches or chosen sites, how long and how many pages to keep, and what to clear when you close the browser. The list of pages itself is in the History tab (Ctrl+H).
 
 ### Fixed

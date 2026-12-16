@@ -618,6 +618,10 @@ function wireWebviewEvents(tabData, webviewEl) {
     } else if (msg.startsWith('RECON_HISTORY_CLEAR_QUIT:')) {
       const val = msg.replace('RECON_HISTORY_CLEAR_QUIT:', '').trim() === 'true';
       ipcRenderer.invoke('history:set-clear-on-quit', val);
+    } else if (msg.startsWith('RECON_DL_ACT:')) {
+      const [action, id] = msg.slice('RECON_DL_ACT:'.length).split(':');
+      if (action === 'load') refreshDownloads();
+      else ipcRenderer.invoke('downloads:act', { action, id });
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
       ipcRenderer.invoke('gemini:fetch', { url: gUrl, contentsId: webviewEl.getWebContentsId() }).then(res => {
@@ -926,6 +930,7 @@ function updateSuspenderStats() {
 function switchTab(id) {
   if (!tabs.has(id)) return;
   toolbarMenus.closeAll();
+  queueMicrotask(() => { if (typeof downloadsList !== 'undefined') renderDownloads(); });
   activeTabId = id;
 
   const targetTab = tabs.get(id);
@@ -1289,6 +1294,8 @@ function loadSettingsTab(tabId) {
     loadAboutSettingsInfo();
   } else if (tabId === 'history') {
     loadHistorySettings();
+  } else if (tabId === 'downloads') {
+    loadDownloadSettings();
   } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
     loadAndRenderVault();
   } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
@@ -3458,6 +3465,86 @@ if (localStorage.getItem('recon_history_clear_on_quit') !== null) {
   const was = localStorage.getItem('recon_history_clear_on_quit') === 'true';
   ipcRenderer.invoke('history:set-clear-on-quit', was).then(() => localStorage.removeItem('recon_history_clear_on_quit'));
 }
+
+// ==========================================================================
+// Downloads: the toolbar button and its panel, and the Downloads tab
+// ==========================================================================
+const downloadsAnchor = document.getElementById('downloads-anchor');
+const downloadsButton = document.getElementById('btn-downloads');
+const downloadsPanel = document.getElementById('downloads-panel');
+let downloadsList = [];
+let downloadsAlways = false;
+
+const isDownloadsPage = (tab) => Boolean(tab && tab.webviewEl && internalPageName(webviewAddress(tab.webviewEl), window.location.href) === 'downloads.html');
+
+function renderDownloads() {
+  const running = downloadsList.filter(d => d.state === 'progressing' || d.state === 'paused');
+  const unseen = downloadsList.some(d => !d.seen && (d.state === 'completed' || d.state === 'interrupted'));
+  const total = running.reduce((sum, d) => sum + d.total, 0);
+  const received = running.reduce((sum, d) => sum + d.received, 0);
+  downloadsButton.dataset.state = running.length ? 'running' : unseen ? 'unseen' : '';
+  downloadsButton.style.setProperty('--dl', total ? String(Math.round(100 * received / total)) : '15');
+  downloadsAnchor.hidden = !(downloadsAlways || running.length || unseen || !downloadsPanel.hidden || isDownloadsPage(tabs.get(activeTabId)));
+  if (!downloadsPanel.hidden) downloadRows.draw(document.getElementById('downloads-list'), downloadsList.slice(0, 8), 'Nothing downloaded yet.');
+  for (const tab of tabs.values()) {
+    if (isDownloadsPage(tab)) replyToPage(tab.webviewEl, 'downloads.html', `if (typeof window.renderDownloads === 'function') window.renderDownloads(${JSON.stringify(downloadsList)});`);
+  }
+}
+
+async function refreshDownloads() {
+  [downloadsList, { alwaysShowButton: downloadsAlways }] = await Promise.all([ipcRenderer.invoke('downloads:list'), ipcRenderer.invoke('downloads:get-settings')]);
+  renderDownloads();
+}
+
+function setDownloadsPanel(open) {
+  if (downloadsPanel.hidden !== open) return;
+  downloadsPanel.hidden = !open;
+  downloadsButton.setAttribute('aria-expanded', String(open));
+  // Looking at the list is what makes a finished download seen
+  if (!open) ipcRenderer.invoke('downloads:act', { action: 'seen' });
+  renderDownloads();
+}
+
+function openDownloadsTab() {
+  setDownloadsPanel(false);
+  for (const [id, tab] of tabs.entries()) {
+    if (isDownloadsPage(tab)) return switchTab(id);
+  }
+  createTab(pageURL('downloads.html'), true);
+}
+
+downloadsButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setDownloadsPanel(downloadsPanel.hidden);
+});
+downloadsPanel.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const button = e.target.closest('[data-dl-action]');
+  if (button) ipcRenderer.invoke('downloads:act', { action: button.dataset.dlAction, id: button.dataset.dlId });
+});
+document.getElementById('btn-downloads-close').addEventListener('click', () => setDownloadsPanel(false));
+document.getElementById('btn-downloads-all').addEventListener('click', openDownloadsTab);
+document.addEventListener('click', () => setDownloadsPanel(false));
+window.addEventListener('blur', () => setDownloadsPanel(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') setDownloadsPanel(false);
+});
+ipcRenderer.on('menu-open-downloads', () => setDownloadsPanel(true));
+ipcRenderer.on('downloads-changed', refreshDownloads);
+
+async function loadDownloadSettings() {
+  const settings = await ipcRenderer.invoke('downloads:get-settings');
+  document.getElementById('downloads-folder').textContent = settings.folderShown;
+  document.getElementById('btn-downloads-folder-reset').hidden = !settings.folder;
+  document.getElementById('downloads-ask').checked = settings.ask;
+  document.getElementById('downloads-always').checked = settings.alwaysShowButton;
+}
+const saveDownloadSettings = (patch) => ipcRenderer.invoke('downloads:set-settings', patch).then(loadDownloadSettings);
+document.getElementById('btn-downloads-folder').addEventListener('click', () => ipcRenderer.invoke('downloads:choose-folder').then(loadDownloadSettings));
+document.getElementById('btn-downloads-folder-reset').addEventListener('click', () => saveDownloadSettings({ folder: null }));
+document.getElementById('downloads-ask').addEventListener('change', (e) => saveDownloadSettings({ ask: e.target.checked }));
+document.getElementById('downloads-always').addEventListener('change', (e) => saveDownloadSettings({ alwaysShowButton: e.target.checked }));
+refreshDownloads();
 
 if (btnHistoryToggle) {
   btnHistoryToggle.addEventListener('click', (e) => {

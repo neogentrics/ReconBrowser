@@ -47,8 +47,8 @@ const btnCloseSettingsModal = document.getElementById('btn-close-settings-modal'
 const btnCloseSettingsModalFooter = document.getElementById('btn-close-settings-modal-footer');
 const settingsNavBtns = document.querySelectorAll('.settings-nav-btn');
 const settingsPanels = document.querySelectorAll('.settings-panel');
-const selectTheme = document.getElementById('select-theme');
-const selectAspect = document.getElementById('select-aspect');
+const themeGrid = document.getElementById('theme-grid');
+const lookGrid = document.getElementById('look-grid');
 const selectEngine = document.getElementById('select-engine');
 const selectHomeDest = document.getElementById('select-home-dest');
 const customHomeGroup = document.getElementById('custom-home-group');
@@ -168,8 +168,9 @@ let ttsSpeaking = false;
 let ttsPaused = false;
 
 // Helper to resolve startpage URL
-function getStartPageURL() {
-  return pageURL('startpage.html');
+/** An ephemeral tab has its own start page. Its name ends in startpage.html, so it counts as one everywhere. */
+function getStartPageURL(ephemeral = false) {
+  return pageURL(ephemeral ? 'ephemeral-startpage.html' : 'startpage.html');
 }
 
 // Helper to resolve history page URL (v1.8.0 dedicated tab)
@@ -188,8 +189,16 @@ function openHistoryTab() {
 }
 
 // Helper to resolve Gemini viewer URL (v1.9.0 Decentralized Gateway)
+const DEFAULT_GEMINI_HOME = 'gemini://geminiprotocol.net/';
+
+/** The person's Gemini home page. The old built-in one stopped answering, so it is not kept. */
+function geminiHome() {
+  const saved = (localStorage.getItem('recon_gemini_home') || '').trim();
+  return saved.startsWith('gemini://') ? saved : DEFAULT_GEMINI_HOME;
+}
+
 function getGeminiViewerURL(url) {
-  const target = url || 'gemini://geminispace.info';
+  const target = url || geminiHome();
   return `${pageURL('gemini-viewer.html')}?url=${encodeURIComponent(target)}`;
 }
 
@@ -276,7 +285,7 @@ let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
+  const url = upToDate(initialUrl || getStartPageURL(isEphemeral || containerId === 'ephemeral'), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -325,7 +334,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
   tabEl.style.setProperty('--tab-container-color', containerObj.color);
 
   const containerBadgeHtml = `<div class="tab-container-strip" style="background-color: ${containerObj.color};"></div>`;
-  const iconDisplay = isStart ? '⚡' : (isHistory ? '🕒' : (containerObj.isEphemeral ? '🔥' : (containerObj.id !== 'default' ? containerObj.icon : '🌐')));
+  const iconDisplay = containerObj.isEphemeral ? '🔥' : (isStart ? '⚡' : (isHistory ? '🕒' : (containerObj.id !== 'default' ? containerObj.icon : '🌐')));
 
   tabEl.innerHTML = `
     ${containerBadgeHtml}
@@ -578,8 +587,9 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
-      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
-      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
+      ipcRenderer.invoke('history:get-settings').then(settings => {
+        replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${Boolean(settings.exit.history)};`);
+      });
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -608,10 +618,11 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_CLEAR_QUIT:')) {
       const val = msg.replace('RECON_HISTORY_CLEAR_QUIT:', '').trim() === 'true';
-      // Saved too, because every new window re-sends the stored value on load
-      localStorage.setItem('recon_history_clear_on_quit', String(val));
-      if (toggleHistoryClearOnQuit) toggleHistoryClearOnQuit.checked = val;
       ipcRenderer.invoke('history:set-clear-on-quit', val);
+    } else if (msg.startsWith('RECON_DL_ACT:')) {
+      const [action, id] = msg.slice('RECON_DL_ACT:'.length).split(':');
+      if (action === 'load') refreshDownloads();
+      else ipcRenderer.invoke('downloads:act', { action, id });
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
       ipcRenderer.invoke('gemini:fetch', { url: gUrl, contentsId: webviewEl.getWebContentsId() }).then(res => {
@@ -766,7 +777,7 @@ function leaveWarning(tab) {
   }
   // Nothing under the warning to return to, as in a new tab
   if (way === 'back' || !shown || shown === 'about:blank') {
-    navigate(tab.webviewEl, getStartPageURL());
+    navigate(tab.webviewEl, getStartPageURL(tab.isEphemeral));
     return;
   }
   if (tab.loadError) {
@@ -920,6 +931,7 @@ function updateSuspenderStats() {
 function switchTab(id) {
   if (!tabs.has(id)) return;
   toolbarMenus.closeAll();
+  queueMicrotask(() => { if (typeof downloadsList !== 'undefined') renderDownloads(); });
   activeTabId = id;
 
   const targetTab = tabs.get(id);
@@ -1017,7 +1029,7 @@ function onTabNavigated(id, newUrl) {
   const isStart = newUrl.includes('startpage.html');
   const faviconEl = tab.tabEl.querySelector('.tab-favicon');
   if (faviconEl) {
-    const icon = isStart ? '⚡' : (tab.isEphemeral ? '🔥' : (tab.containerObj && tab.containerObj.id !== 'default' ? tab.containerObj.icon : '🌐'));
+    const icon = isStart && !tab.isEphemeral ? '⚡' : (tab.isEphemeral ? '🔥' : (tab.containerObj && tab.containerObj.id !== 'default' ? tab.containerObj.icon : '🌐'));
     faviconEl.textContent = icon;
   }
 
@@ -1061,9 +1073,9 @@ function updateOmnibar(url) {
   } else if (url.includes('gemini-viewer.html')) {
     try {
       const u = new URL(url);
-      omnibar.value = u.searchParams.get('url') || 'gemini://geminispace.info';
+      omnibar.value = u.searchParams.get('url') || geminiHome();
     } catch {
-      omnibar.value = 'gemini://geminispace.info';
+      omnibar.value = geminiHome();
     }
     btnReaderView.style.display = 'none';
     btnReadAloud.style.display = 'none';
@@ -1128,7 +1140,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
     } else if (input.toLowerCase() === 'recon://start' || input.toLowerCase() === 'about:start') {
-      targetUrl = getStartPageURL();
+      targetUrl = getStartPageURL(tabs.get(activeTabId)?.isEphemeral);
     } else if (input.toLowerCase().startsWith('gemini://')) {
       targetUrl = getGeminiViewerURL(input);
     } else if (input.toLowerCase().startsWith('ipfs://') || input.toLowerCase().startsWith('ipns://')) {
@@ -1197,7 +1209,7 @@ btnHome.addEventListener('click', () => {
   let targetUrl = 'https://recontowers.com';
 
   if (homeDest === 'startpage') {
-    targetUrl = getStartPageURL();
+    targetUrl = getStartPageURL(activeTab.isEphemeral);
   } else if (homeDest === 'custom') {
     targetUrl = localStorage.getItem('recon_home_custom_url') || 'https://recontowers.com';
   }
@@ -1241,17 +1253,7 @@ function openSettingsModal(tabId = 'appearance') {
 
   switchSettingsTab(tabId);
 
-  if (tabId === 'about') {
-    loadAboutSettingsInfo();
-  } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-    loadAndRenderHistory();
-  } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
-    loadAndRenderVault();
-  } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
-    loadAndRenderContainersSettings();
-  } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
-    checkDefaultBrowserStatus();
-  }
+  loadSettingsTab(tabId);
 
   if (settingsModal && !settingsModal.open) {
     settingsModal.showModal();
@@ -1286,31 +1288,41 @@ if (btnCloseSettingsModalFooter) {
   btnCloseSettingsModalFooter.addEventListener('click', closeSettingsModal);
 }
 
+// What a Settings page needs loaded, however it was opened: the list at the side,
+// a menu, or Spotlight.
+function loadSettingsTab(tabId) {
+  if (tabId === 'about') {
+    loadAboutSettingsInfo();
+  } else if (tabId === 'history') {
+    loadHistorySettings();
+  } else if (tabId === 'downloads') {
+    loadDownloadSettings();
+  } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
+    loadAndRenderVault();
+  } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
+    loadAndRenderContainersSettings();
+  } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
+    loadSyncSettings();
+  } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
+    loadAndRenderArchives();
+  } else if (tabId === 'privacy' && typeof loadShields2Settings === 'function') {
+    loadShields2Settings();
+  } else if (tabId === 'studio' && typeof loadStudioSettings === 'function') {
+    loadStudioSettings();
+  } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
+    checkDefaultBrowserStatus();
+  } else if (tabId === 'gateway' && typeof loadGatewaySettings === 'function') {
+    loadGatewaySettings();
+  } else if (tabId === 'workspaces' && typeof loadWorkspacesSettings === 'function') {
+    loadWorkspacesSettings();
+  }
+}
+
 settingsNavBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const tabId = btn.getAttribute('data-tab');
     switchSettingsTab(tabId);
-    if (tabId === 'about') {
-      loadAboutSettingsInfo();
-    } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-      loadAndRenderHistory();
-    } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
-      loadAndRenderVault();
-    } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
-      loadSyncSettings();
-    } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
-      loadAndRenderArchives();
-    } else if (tabId === 'privacy' && typeof loadShields2Settings === 'function') {
-      loadShields2Settings();
-    } else if (tabId === 'studio' && typeof loadStudioSettings === 'function') {
-      loadStudioSettings();
-    } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
-      checkDefaultBrowserStatus();
-    } else if (tabId === 'gateway' && typeof loadGatewaySettings === 'function') {
-      loadGatewaySettings();
-    } else if (tabId === 'workspaces' && typeof loadWorkspacesSettings === 'function') {
-      loadWorkspacesSettings();
-    }
+    loadSettingsTab(tabId);
   });
 });
 
@@ -1609,21 +1621,47 @@ sendPrivacyOptions();
 const themeList = window.reconThemes;
 
 /** The theme and finish to show: those asked for, else the saved ones. */
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
 function currentLook(theme = null, aspect = null) {
-  const entry = themeChoice.findTheme(themeList,
-    theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME);
+  const saved = theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME;
+  const entry = themeChoice.findTheme(themeList, themeChoice.resolve(saved, systemDark.matches));
   const finish = themeChoice.validAspect(aspect || localStorage.getItem('recon_aspect'));
-  return { entry, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
+  const choice = saved === themeChoice.AUTO ? saved : entry.id;
+  return { entry, choice, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
 }
 
-/** The picker: every theme in the list, one heading for each of its groups. */
+/** The picker: Auto first, then every theme in the list, under its group. */
 function fillThemePicker() {
-  selectTheme.replaceChildren(...themeList.groups.map(group => {
-    const heading = document.createElement('optgroup');
-    heading.label = group.label;
-    heading.append(...themeList.themes.filter(t => t.group === group.id).map(t =>
-      new Option(t.id === themeChoice.DEFAULT_THEME ? `${t.label} (default)` : t.label, t.id)));
-    return heading;
+  const choice = (id, label, swatch) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'swatch-choice';
+    button.dataset.themeId = id;
+    button.setAttribute('aria-pressed', 'false');
+    const sample = document.createElement('span');
+    sample.className = 'theme-sw';
+    sample.setAttribute('aria-hidden', 'true');
+    for (const [name, colour] of Object.entries(swatch)) sample.style.setProperty(`--sw-${name}`, colour);
+    const words = document.createElement('span');
+    words.className = 'swatch-name';
+    words.textContent = label;
+    button.append(sample, words);
+    return button;
+  };
+  themeGrid.replaceChildren(...themeList.groups.flatMap(group => {
+    const grid = document.createElement('div');
+    grid.className = 'swatch-grid';
+    const themes = themeList.themes.filter(t => t.group === group.id);
+    if (group.id === 'shared') {
+      grid.append(choice(themeChoice.AUTO, 'Auto', { desk: '#e8ebf0', page: '#171a21', accent: '#7c9cff' }));
+    }
+    grid.append(...themes.map(t => choice(t.id, t.label, t.swatch)));
+    if (group.id === 'shared') return [grid];
+    const heading = document.createElement('div');
+    heading.className = 'swatch-group-label';
+    heading.textContent = group.label;
+    return [heading, grid];
   }));
 }
 
@@ -1637,16 +1675,18 @@ function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
   page.dataset.barTone = getComputedStyle(document.getElementById('recon-navbar')).colorScheme;
 
   if (persist) {
-    localStorage.setItem('recon_theme', look.entry.id);
+    localStorage.setItem('recon_theme', look.choice);
     localStorage.setItem('recon_aspect', look.aspect);
   }
 
-  if (selectTheme) selectTheme.value = look.entry.id;
-  if (selectAspect) {
-    selectAspect.value = look.surface;
-    selectAspect.disabled = look.entry.flat;
-    document.getElementById('aspect-note').hidden = !look.entry.flat;
+  for (const button of themeGrid.querySelectorAll('[data-theme-id]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.themeId === look.choice));
   }
+  for (const button of lookGrid.querySelectorAll('[data-look]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.look === look.surface));
+    button.disabled = look.entry.flat;
+  }
+  document.getElementById('aspect-note').hidden = !look.entry.flat;
 
   // Broadcast to all active webviews
   tabs.forEach(tab => {
@@ -1704,12 +1744,19 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
 
 fillThemePicker();
 
-selectTheme.addEventListener('change', (e) => {
-  applyThemeAndAspect(e.target.value, null);
+themeGrid.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-theme-id]');
+  if (button) applyThemeAndAspect(button.dataset.themeId, null);
 });
 
-selectAspect.addEventListener('change', (e) => {
-  applyThemeAndAspect(null, e.target.value);
+lookGrid.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-look]');
+  if (button) applyThemeAndAspect(null, button.dataset.look);
+});
+
+// Auto changes with the computer, while the browser is open
+systemDark.addEventListener('change', () => {
+  if (localStorage.getItem('recon_theme') === themeChoice.AUTO) applyThemeAndAspect(null, null, { persist: false });
 });
 
 // ==========================================================================
@@ -2820,11 +2867,6 @@ document.addEventListener('keydown', (e) => {
     if (audioGrabberDrawer && audioGrabberDrawer.classList.contains('inspector-drawer-visible')) {
       closeAudioGrabberDrawer();
     }
-    const aiDrawer = document.getElementById('recon-ai-drawer');
-    if (aiDrawer && aiDrawer.classList.contains('inspector-drawer-visible')) {
-      aiDrawer.classList.add('inspector-drawer-hidden');
-      aiDrawer.classList.remove('inspector-drawer-visible');
-    }
     const activeTab = tabs.get(activeTabId);
     if (activeTab && activeTab.readerActive) {
       toggleReaderView();
@@ -3156,6 +3198,16 @@ function renderBookmarks() {
       </div>
     `).join('');
 
+    if (!bms.length && localStorage.getItem('recon_bookmarks_hint') !== 'dismissed') {
+      const key = navigator.platform.startsWith('Mac') ? 'Cmd+D' : 'Ctrl+D';
+      bookmarksBar.innerHTML = `<span class="bookmarks-hint">Your bookmarks show here. Press ${key} to add the page you are on.</span>`
+        + '<button type="button" class="bookmarks-hint-close" aria-label="Dismiss this hint">×</button>';
+      bookmarksBar.querySelector('.bookmarks-hint-close').addEventListener('click', () => {
+        localStorage.setItem('recon_bookmarks_hint', 'dismissed');
+        renderBookmarks();
+      });
+    }
+
     bookmarksBar.querySelectorAll('.bookmark-bar-item').forEach(el => {
       el.addEventListener('click', (e) => {
         const url = el.getAttribute('data-url');
@@ -3351,135 +3403,149 @@ ipcRenderer.on('media-detected-update', () => {
 // Browsing History Tracking System (v1.4.0)
 // ==========================================================================
 const btnHistoryToggle = document.getElementById('btn-history-toggle');
-const inputHistorySearch = document.getElementById('input-history-search');
-const selectClearHistoryRange = document.getElementById('select-clear-history-range');
-const btnClearHistory = document.getElementById('btn-clear-history');
-const toggleHistoryClearOnQuit = document.getElementById('toggle-history-clear-on-quit');
-const historyGroupsContainer = document.getElementById('history-groups-container');
+// Settings > History: the settings themselves. The list of pages is the History tab.
+const historyField = (name) => document.getElementById(`history-${name}`);
 
-async function loadAndRenderHistory(query = '') {
-  if (!historyGroupsContainer) return;
+async function loadHistorySettings() {
+  const [settings, usage] = await Promise.all([ipcRenderer.invoke('history:get-settings'), ipcRenderer.invoke('history:usage')]);
+  historyField('enabled').checked = settings.enabled;
+  historyField('searches').checked = settings.searches;
+  historyField('keep').value = String(settings.keepDays);
+  historyField('max').value = String(settings.maxEntries);
+  historyField('exceptions').value = settings.exceptions.join('\n');
+  for (const kind of ['history', 'cookies', 'cache']) historyField(`exit-${kind}`).checked = settings.exit[kind];
+  const size = usage.bytes < 1024 * 1024 ? `${Math.ceil(usage.bytes / 1024)} KB` : `${(usage.bytes / 1024 / 1024).toFixed(1)} MB`;
+  historyField('usage').textContent = usage.entries
+    ? `${usage.entries.toLocaleString()} ${usage.entries === 1 ? 'page' : 'pages'}, ${size} on this computer.`
+    : 'Nothing is saved just now.';
+}
+
+async function saveHistorySettings(patch) {
   try {
-    const groups = await ipcRenderer.invoke('history:get-grouped', query);
-    if (!groups || groups.length === 0) {
-      historyGroupsContainer.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); padding: 32px 16px; font-size: 12px;">
-          ${query ? 'No history matching your search.' : 'No browsing history recorded yet.'}
-        </div>`;
-      return;
-    }
-
-    historyGroupsContainer.innerHTML = groups.map(group => {
-      const itemsHtml = group.items.map(item => {
-        const d = new Date(item.timestamp);
-        const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `
-          <div class="history-item-row" data-url="${escapeHtml(item.url)}">
-            <span class="history-time">${timeStr}</span>
-            <div class="history-item-info">
-              <span class="history-item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span>
-              <span class="history-item-url" title="${escapeHtml(item.url)}">${escapeHtml(item.url)}</span>
-            </div>
-            <button class="history-item-del" data-id="${item.id}" title="Remove from history">×</button>
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div class="history-day-card">
-          <div class="history-day-header">
-            <div class="history-day-left">
-              <span class="day-toggle-arrow">▼</span>
-              <span class="day-title">${escapeHtml(group.label)}</span>
-            </div>
-            <span class="day-count">${group.items.length} ${group.items.length === 1 ? 'page' : 'pages'}</span>
-          </div>
-          <div class="history-items-list">
-            ${itemsHtml}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    // Wire day card collapsible toggle
-    historyGroupsContainer.querySelectorAll('.history-day-header').forEach(hdr => {
-      hdr.addEventListener('click', () => {
-        const card = hdr.closest('.history-day-card');
-        if (card) card.classList.toggle('collapsed');
-      });
-    });
-
-    // Wire click to navigate and delete
-    historyGroupsContainer.querySelectorAll('.history-item-row').forEach(row => {
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.history-item-del')) {
-          e.stopPropagation();
-          const delId = e.target.closest('.history-item-del').getAttribute('data-id');
-          if (delId) deleteHistoryItem(delId);
-          return;
-        }
-        const url = row.getAttribute('data-url');
-        if (url) {
-          closeSettingsModal();
-          const activeTab = tabs.get(activeTabId);
-          if (activeTab && activeTab.webviewEl) {
-            navigate(activeTab.webviewEl, url);
-          } else {
-            createTab(url, true);
-          }
-        }
-      });
-    });
+    await ipcRenderer.invoke('history:set-settings', patch);
   } catch (err) {
-    console.error('[Recon History] Failed to load history:', err);
-    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load history</div>`;
+    showToast('That setting could not be saved');
+  }
+  loadHistorySettings();
+}
+
+historyField('enabled').addEventListener('change', (e) => saveHistorySettings({ enabled: e.target.checked }));
+historyField('searches').addEventListener('change', (e) => saveHistorySettings({ searches: e.target.checked }));
+historyField('keep').addEventListener('change', (e) => {
+  const keepDays = Number(e.target.value);
+  if (keepDays > 0 && !confirm(`History older than ${keepDays} days will be deleted now. Carry on?`)) return loadHistorySettings();
+  saveHistorySettings({ keepDays });
+});
+historyField('max').addEventListener('change', (e) => saveHistorySettings({ maxEntries: Number(e.target.value) }));
+historyField('exceptions').addEventListener('change', (e) => saveHistorySettings({ exceptions: e.target.value.split('\n') }));
+for (const kind of ['history', 'cookies', 'cache']) {
+  historyField(`exit-${kind}`).addEventListener('change', (e) => saveHistorySettings({ exit: { [kind]: e.target.checked } }));
+}
+
+historyField('now-clear').addEventListener('click', async () => {
+  const kinds = { history: historyField('now-history').checked, cookies: historyField('now-cookies').checked, cache: historyField('now-cache').checked };
+  const range = historyField('now-range');
+  const going = [
+    kinds.history && `your history from ${range.selectedOptions[0].text}`,
+    kinds.cookies && 'all cookies and site data (you will be signed out of websites)',
+    kinds.cache && 'the whole cache'
+  ].filter(Boolean);
+  if (!going.length) return showToast('Tick what to clear first');
+  if (!confirm(`This deletes:\n\n• ${going.join('\n• ')}\n\nIt cannot be undone.`)) return;
+  try {
+    await ipcRenderer.invoke('history:clear-data', { range: range.value, kinds });
+    showToast('Cleared');
+  } catch (err) {
+    showToast('That could not all be cleared');
+  }
+  loadHistorySettings();
+});
+
+// "Clear on browser exit" used to be kept by the window. It is carried over once.
+if (localStorage.getItem('recon_history_clear_on_quit') !== null) {
+  const was = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+  ipcRenderer.invoke('history:set-clear-on-quit', was).then(() => localStorage.removeItem('recon_history_clear_on_quit'));
+}
+
+// ==========================================================================
+// Downloads: the toolbar button and its panel, and the Downloads tab
+// ==========================================================================
+const downloadsAnchor = document.getElementById('downloads-anchor');
+const downloadsButton = document.getElementById('btn-downloads');
+const downloadsPanel = document.getElementById('downloads-panel');
+let downloadsList = [];
+let downloadsAlways = false;
+
+const isDownloadsPage = (tab) => Boolean(tab && tab.webviewEl && internalPageName(webviewAddress(tab.webviewEl), window.location.href) === 'downloads.html');
+
+function renderDownloads() {
+  const running = downloadsList.filter(d => d.state === 'progressing' || d.state === 'paused');
+  const unseen = downloadsList.some(d => !d.seen && (d.state === 'completed' || d.state === 'interrupted'));
+  const total = running.reduce((sum, d) => sum + d.total, 0);
+  const received = running.reduce((sum, d) => sum + d.received, 0);
+  downloadsButton.dataset.state = running.length ? 'running' : unseen ? 'unseen' : '';
+  downloadsButton.style.setProperty('--dl', total ? String(Math.round(100 * received / total)) : '15');
+  downloadsAnchor.hidden = !(downloadsAlways || running.length || unseen || !downloadsPanel.hidden || isDownloadsPage(tabs.get(activeTabId)));
+  if (!downloadsPanel.hidden) downloadRows.draw(document.getElementById('downloads-list'), downloadsList.slice(0, 8), 'Nothing downloaded yet.');
+  for (const tab of tabs.values()) {
+    if (isDownloadsPage(tab)) replyToPage(tab.webviewEl, 'downloads.html', `if (typeof window.renderDownloads === 'function') window.renderDownloads(${JSON.stringify(downloadsList)});`);
   }
 }
 
-async function deleteHistoryItem(id) {
-  try {
-    await ipcRenderer.invoke('history:delete', id);
-    const q = inputHistorySearch ? inputHistorySearch.value.trim() : '';
-    await loadAndRenderHistory(q);
-    showToast('Entry removed from history');
-  } catch (err) {
-    showToast('Failed to delete history entry');
+async function refreshDownloads() {
+  [downloadsList, { alwaysShowButton: downloadsAlways }] = await Promise.all([ipcRenderer.invoke('downloads:list'), ipcRenderer.invoke('downloads:get-settings')]);
+  renderDownloads();
+}
+
+function setDownloadsPanel(open) {
+  if (downloadsPanel.hidden !== open) return;
+  downloadsPanel.hidden = !open;
+  downloadsButton.setAttribute('aria-expanded', String(open));
+  // Looking at the list is what makes a finished download seen
+  if (!open) ipcRenderer.invoke('downloads:act', { action: 'seen' });
+  renderDownloads();
+}
+
+function openDownloadsTab() {
+  setDownloadsPanel(false);
+  for (const [id, tab] of tabs.entries()) {
+    if (isDownloadsPage(tab)) return switchTab(id);
   }
+  createTab(pageURL('downloads.html'), true);
 }
 
-if (btnClearHistory) {
-  btnClearHistory.addEventListener('click', async () => {
-    const range = selectClearHistoryRange ? selectClearHistoryRange.value : '24h';
-    const rangeLabels = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days', 'all': 'all time' };
-    try {
-      await ipcRenderer.invoke('history:clear', range);
-      await loadAndRenderHistory();
-      showToast(`Browsing history cleared (${rangeLabels[range] || range})`);
-    } catch (err) {
-      showToast('Failed to clear history');
-    }
-  });
-}
+downloadsButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setDownloadsPanel(downloadsPanel.hidden);
+});
+downloadsPanel.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const button = e.target.closest('[data-dl-action]');
+  if (button) ipcRenderer.invoke('downloads:act', { action: button.dataset.dlAction, id: button.dataset.dlId });
+});
+document.getElementById('btn-downloads-close').addEventListener('click', () => setDownloadsPanel(false));
+document.getElementById('btn-downloads-all').addEventListener('click', openDownloadsTab);
+document.addEventListener('click', () => setDownloadsPanel(false));
+window.addEventListener('blur', () => setDownloadsPanel(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') setDownloadsPanel(false);
+});
+ipcRenderer.on('menu-open-downloads', () => setDownloadsPanel(true));
+ipcRenderer.on('downloads-changed', refreshDownloads);
 
-let historySearchTimer = null;
-if (inputHistorySearch) {
-  inputHistorySearch.addEventListener('input', (e) => {
-    clearTimeout(historySearchTimer);
-    historySearchTimer = setTimeout(() => {
-      loadAndRenderHistory(e.target.value.trim());
-    }, 200);
-  });
+async function loadDownloadSettings() {
+  const settings = await ipcRenderer.invoke('downloads:get-settings');
+  document.getElementById('downloads-folder').textContent = settings.folderShown;
+  document.getElementById('btn-downloads-folder-reset').hidden = !settings.folder;
+  document.getElementById('downloads-ask').checked = settings.ask;
+  document.getElementById('downloads-always').checked = settings.alwaysShowButton;
 }
-
-if (toggleHistoryClearOnQuit) {
-  const savedVal = localStorage.getItem('recon_history_clear_on_quit') === 'true';
-  toggleHistoryClearOnQuit.checked = savedVal;
-  ipcRenderer.invoke('history:set-clear-on-quit', savedVal);
-  toggleHistoryClearOnQuit.addEventListener('change', (e) => {
-    localStorage.setItem('recon_history_clear_on_quit', String(e.target.checked));
-    ipcRenderer.invoke('history:set-clear-on-quit', e.target.checked);
-  });
-}
+const saveDownloadSettings = (patch) => ipcRenderer.invoke('downloads:set-settings', patch).then(loadDownloadSettings);
+document.getElementById('btn-downloads-folder').addEventListener('click', () => ipcRenderer.invoke('downloads:choose-folder').then(loadDownloadSettings));
+document.getElementById('btn-downloads-folder-reset').addEventListener('click', () => saveDownloadSettings({ folder: null }));
+document.getElementById('downloads-ask').addEventListener('change', (e) => saveDownloadSettings({ ask: e.target.checked }));
+document.getElementById('downloads-always').addEventListener('change', (e) => saveDownloadSettings({ alwaysShowButton: e.target.checked }));
+refreshDownloads();
 
 if (btnHistoryToggle) {
   btnHistoryToggle.addEventListener('click', (e) => {
@@ -5565,7 +5631,7 @@ async function loadAndRenderContainersSettings() {
       : `<span style="font-size: 11px; color: var(--text-muted);">Direct Connection</span>`;
 
     const deleteBtn = !c.isDefault
-      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: var(--accent-red); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
+      ? `<button class="btn-danger-quiet btn-delete-container" data-id="${c.id}">Delete</button>`
       : '';
 
     row.innerHTML = `
@@ -5759,310 +5825,6 @@ wireRightClickMenus();
 createTab(getStartPageURL());
 
 
-// =============================================================================
-// v1.8.0: Recon AI — Local Intelligence Bridge
-// =============================================================================
-
-(function () {
-  const reconAiDrawer = document.getElementById('recon-ai-drawer');
-  const btnReconAi = document.getElementById('btn-recon-ai');
-  const btnCloseReconAi = document.getElementById('btn-close-recon-ai');
-  const aiModelSelect = document.getElementById('ai-model-select');
-  const aiStatusPill = document.getElementById('ai-status-pill');
-  const aiSpinner = document.getElementById('ai-spinner');
-
-  if (!reconAiDrawer) return;
-
-  // ── Drawer open/close ──────────────────────────────────────────────────────
-  function openReconAiDrawer() {
-    reconAiDrawer.classList.remove('inspector-drawer-hidden');
-    reconAiDrawer.classList.add('inspector-drawer-visible');
-    // Auto-fill selected text in all text inputs
-    const activeWv = document.querySelector('.tab-webview.active-webview') ||
-                     document.querySelector('webview');
-    if (activeWv) {
-      activeWv.executeJavaScript('window.getSelection().toString()')
-        .then((sel) => {
-          if (sel && sel.trim()) {
-            const fields = ['ai-summarize-input', 'ai-claims-input', 'ai-rewrite-input', 'ai-ask-context'];
-            fields.forEach(id => {
-              const el = document.getElementById(id);
-              if (el && !el.value) el.value = sel.trim();
-            });
-          }
-        })
-        .catch(() => {});
-    }
-  }
-
-  function closeReconAiDrawer() {
-    reconAiDrawer.classList.add('inspector-drawer-hidden');
-    reconAiDrawer.classList.remove('inspector-drawer-visible');
-  }
-
-  if (btnReconAi) btnReconAi.addEventListener('click', () => {
-    if (reconAiDrawer.classList.contains('inspector-drawer-visible')) {
-      closeReconAiDrawer();
-    } else {
-      openReconAiDrawer();
-    }
-  });
-  if (btnCloseReconAi) btnCloseReconAi.addEventListener('click', closeReconAiDrawer);
-
-  // Keyboard shortcut Ctrl+Shift+I
-  document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.shiftKey && e.key === 'I') {
-      e.preventDefault();
-      if (reconAiDrawer.classList.contains('inspector-drawer-visible')) {
-        closeReconAiDrawer();
-      } else {
-        openReconAiDrawer();
-      }
-    }
-  });
-
-  // ── Status & model loading ─────────────────────────────────────────────────
-  async function loadOllamaStatus() {
-    try {
-      const result = await ipcRenderer.invoke('ollama:check');
-      if (result.connected) {
-        aiStatusPill.textContent = `🟢 Ollama Connected — ${result.models.length} model${result.models.length === 1 ? '' : 's'} available`;
-        aiStatusPill.style.background = 'rgba(34,197,94,0.15)';
-        aiStatusPill.style.color = 'var(--accent-green)';
-        aiStatusPill.style.borderColor = 'rgba(34,197,94,0.3)';
-
-        // Populate model selects
-        const selects = document.querySelectorAll('#ai-model-select');
-        selects.forEach(sel => {
-          sel.innerHTML = '';
-          result.models.forEach((m) => {
-            const opt = document.createElement('option');
-            opt.value = m.name;
-            opt.textContent = m.name;
-            sel.appendChild(opt);
-          });
-        });
-
-        // Update settings panel
-        const settingsStatus = document.getElementById('ai-settings-status');
-        if (settingsStatus) {
-          settingsStatus.textContent = `🟢 Connected — ${result.models.length} model(s)`;
-          settingsStatus.style.color = 'var(--accent-green)';
-        }
-        const settingsModelList = document.getElementById('ai-settings-model-list');
-        if (settingsModelList) {
-          settingsModelList.innerHTML = result.models.map(m => `<div style="font-size:11.5px;padding:2px 0;">• ${m.name}</div>`).join('') || '<em>No models installed.</em>';
-          settingsModelList.style.color = 'var(--text-main)';
-          settingsModelList.style.fontStyle = 'normal';
-        }
-      } else {
-        aiStatusPill.textContent = '🔴 Ollama Offline';
-        aiStatusPill.style.background = 'rgba(239,68,68,0.15)';
-        aiStatusPill.style.color = 'var(--accent-red)';
-        aiStatusPill.style.borderColor = 'rgba(239,68,68,0.3)';
-
-        const settingsStatus = document.getElementById('ai-settings-status');
-        if (settingsStatus) {
-          settingsStatus.textContent = `🔴 Offline — ${result.error || 'Cannot reach Ollama'}`;
-          settingsStatus.style.color = 'var(--accent-red)';
-        }
-      }
-    } catch (err) {
-      aiStatusPill.textContent = '🔴 Ollama Offline';
-    }
-  }
-
-  loadOllamaStatus();
-
-  // ── Tab switching ──────────────────────────────────────────────────────────
-  document.querySelectorAll('[data-ai-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('[data-ai-tab]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const tab = btn.dataset.aiTab;
-      document.querySelectorAll('.ai-tab-panel').forEach(p => { p.style.display = 'none'; });
-      const panel = document.getElementById(`ai-tab-${tab}`);
-      if (panel) panel.style.display = 'flex';
-    });
-  });
-
-  // ── Spinner helpers ────────────────────────────────────────────────────────
-  function showSpinner() {
-    aiSpinner.style.display = 'block';
-    document.querySelectorAll('.ai-tab-panel').forEach(p => { p.style.display = 'none'; });
-  }
-  function hideSpinner() {
-    aiSpinner.style.display = 'none';
-    // Re-show active tab
-    const activeTab = document.querySelector('[data-ai-tab].active');
-    if (activeTab) {
-      const panel = document.getElementById(`ai-tab-${activeTab.dataset.aiTab}`);
-      if (panel) panel.style.display = 'flex';
-    } else {
-      const first = document.getElementById('ai-tab-summarize');
-      if (first) first.style.display = 'flex';
-    }
-  }
-
-  function showError(outputId, msg) {
-    const output = document.getElementById(outputId);
-    const result = document.getElementById(outputId.replace('-output', '-result'));
-    if (output && result) {
-      result.textContent = `⚠️ Error: ${msg}`;
-      result.style.color = 'var(--accent-red)';
-      output.style.display = 'block';
-    }
-  }
-
-  function showResult(outputId, text) {
-    const output = document.getElementById(outputId);
-    const result = document.getElementById(outputId.replace('-output', '-result'));
-    if (output && result) {
-      result.textContent = text;
-      result.style.color = '';
-      output.style.display = 'block';
-    }
-  }
-
-  function getSelectedModel() {
-    return aiModelSelect ? aiModelSelect.value : '';
-  }
-
-  // ── Summarize ──────────────────────────────────────────────────────────────
-  const btnSummarize = document.getElementById('btn-ai-summarize');
-  if (btnSummarize) {
-    btnSummarize.addEventListener('click', async () => {
-      const text = document.getElementById('ai-summarize-input').value.trim();
-      const maxWords = parseInt(document.getElementById('ai-summarize-words').value, 10) || 100;
-      const model = getSelectedModel();
-      if (!text) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:summarize', { text, model, maxWords });
-        hideSpinner();
-        showResult('ai-summarize-output', res.summary);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-summarize-output', err.message);
-      }
-    });
-  }
-
-  // ── Extract Claims ─────────────────────────────────────────────────────────
-  const btnClaims = document.getElementById('btn-ai-claims');
-  if (btnClaims) {
-    btnClaims.addEventListener('click', async () => {
-      const text = document.getElementById('ai-claims-input').value.trim();
-      const model = getSelectedModel();
-      if (!text) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:extract-claims', { text, model });
-        hideSpinner();
-        showResult('ai-claims-output', res.claims);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-claims-output', err.message);
-      }
-    });
-  }
-
-  // ── Ask AI ─────────────────────────────────────────────────────────────────
-  const btnAsk = document.getElementById('btn-ai-ask');
-  if (btnAsk) {
-    btnAsk.addEventListener('click', async () => {
-      const context = document.getElementById('ai-ask-context').value.trim();
-      const question = document.getElementById('ai-ask-question').value.trim();
-      const model = getSelectedModel();
-      if (!question) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:ask', { question, context, model });
-        hideSpinner();
-        showResult('ai-ask-output', res.answer);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-ask-output', err.message);
-      }
-    });
-  }
-
-  // ── Rewrite ────────────────────────────────────────────────────────────────
-  const btnRewrite = document.getElementById('btn-ai-rewrite');
-  if (btnRewrite) {
-    btnRewrite.addEventListener('click', async () => {
-      const text = document.getElementById('ai-rewrite-input').value.trim();
-      const instruction = document.getElementById('ai-rewrite-instruction').value.trim();
-      const model = getSelectedModel();
-      if (!text || !instruction) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:rewrite', { text, instruction, model });
-        hideSpinner();
-        showResult('ai-rewrite-output', res.result);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-rewrite-output', err.message);
-      }
-    });
-  }
-
-  // ── Preset buttons ─────────────────────────────────────────────────────────
-  document.querySelectorAll('.ai-preset-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const instructionInput = document.getElementById('ai-rewrite-instruction');
-      if (instructionInput) instructionInput.value = btn.dataset.preset;
-    });
-  });
-
-  // ── Copy buttons ───────────────────────────────────────────────────────────
-  document.querySelectorAll('.ai-copy-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const src = document.getElementById(btn.dataset.source);
-      if (src) {
-        ipcRenderer.send('copy-to-clipboard', src.textContent);
-      }
-    });
-  });
-
-  // ── Send to Companion Rail ─────────────────────────────────────────────────
-  document.querySelectorAll('.ai-send-rail-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const src = document.getElementById(btn.dataset.source);
-      if (!src || !src.textContent.trim()) return;
-      const railInput = document.getElementById('companion-input') ||
-                        document.getElementById('rail-editor') ||
-                        document.querySelector('.companion-rail textarea') ||
-                        document.querySelector('#companion-rail textarea');
-      if (railInput) {
-        railInput.value = (railInput.value ? railInput.value + '\n\n' : '') + src.textContent.trim();
-        // Open companion rail if not already open
-        const rail = document.getElementById('companion-rail');
-        if (rail && rail.classList.contains('companion-rail-hidden')) {
-          const toggleBtn = document.getElementById('btn-toggle-companion-rail');
-          if (toggleBtn) toggleBtn.click();
-        }
-      }
-    });
-  });
-
-  // ── Settings panel buttons ─────────────────────────────────────────────────
-  const btnTestSettings = document.getElementById('btn-ai-settings-test');
-  if (btnTestSettings) {
-    btnTestSettings.addEventListener('click', loadOllamaStatus);
-  }
-
-  const btnOpenFromSettings = document.getElementById('btn-open-recon-ai-from-settings');
-  if (btnOpenFromSettings) {
-    btnOpenFromSettings.addEventListener('click', () => {
-      // Close settings modal if open
-      const settingsModal = document.getElementById('settings-modal');
-      if (settingsModal) settingsModal.style.display = 'none';
-      openReconAiDrawer();
-    });
-  }
-})();
-
 // ==========================================================================
 // Decentralized Gateway & Generation 1 Memory Suspender (v1.9.0)
 // ==========================================================================
@@ -6126,12 +5888,20 @@ async function loadGatewaySettings() {
     });
   }
 
+  const inputGeminiHome = document.getElementById('input-gemini-home');
+  if (inputGeminiHome) {
+    inputGeminiHome.value = geminiHome();
+    inputGeminiHome.addEventListener('change', () => {
+      localStorage.setItem('recon_gemini_home', inputGeminiHome.value.trim());
+      inputGeminiHome.value = geminiHome();
+    });
+  }
+
   const btnOpenGemini = document.getElementById('btn-open-gemini-home');
   if (btnOpenGemini) {
     btnOpenGemini.addEventListener('click', () => {
-      const home = (document.getElementById('input-gemini-home') && document.getElementById('input-gemini-home').value) || 'gemini://geminispace.info';
       closeSettingsModal();
-      openGeminiTab(home);
+      openGeminiTab();
     });
   }
 
@@ -6298,7 +6068,7 @@ async function loadWorkspacesSettings() {
             </div>
           </div>
           <div style="display: flex; gap: 6px;">
-            ${!isDefault ? `<button class="btn-subtle tb-btn btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
+            ${!isDefault ? `<button class="btn-danger-quiet btn-del-workspace" data-id="${escapeHtml(ws.id)}">Delete</button>` : ''}
           </div>
         </div>
       `;
@@ -6464,9 +6234,6 @@ function executeCommandAction(action) {
     case 'new-container-tab':
       toggleContainerPicker();
       break;
-    case 'open-ai':
-      openReconAiDrawer();
-      break;
     case 'open-history':
       openHistoryTab();
       break;
@@ -6497,7 +6264,7 @@ function executeCommandAction(action) {
       openSettingsModal('gateway');
       break;
     case 'launch-gemini':
-      openGeminiTab('gemini://geminispace.info');
+      openGeminiTab();
       break;
     case 'open-settings':
       openSettingsModal('appearance');
@@ -6708,3 +6475,18 @@ window.addEventListener('beforeunload', () => {
     }
   }
 });
+
+// The container badge sits inside the address bar and is as wide as its name, so
+// the text starts where the badge ends. In a narrow window only its icon shows.
+(() => {
+  const badge = document.getElementById('omnibar-container-badge');
+  const fit = () => {
+    const narrow = omnibar.offsetWidth < 620;
+    badge.classList.toggle('badge-compact', narrow);
+    omnibar.classList.toggle('omnibar-narrow', narrow);
+    if (badge.offsetWidth) omnibar.style.paddingLeft = `${badge.offsetLeft + badge.offsetWidth + 8}px`;
+  };
+  const watcher = new ResizeObserver(fit);
+  watcher.observe(badge);
+  watcher.observe(omnibar);
+})();

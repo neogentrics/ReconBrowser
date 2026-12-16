@@ -16,6 +16,7 @@ const { Updater, RELEASES_URL } = require('./updater');
 const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
+const { DownloadManager } = require('./downloads');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
 const { ShieldsManager } = require('./shields2');
@@ -23,10 +24,8 @@ const { FilterSubscriptions } = require('./filter-subscriptions');
 const { CompanionRailManager } = require('./companion-rail');
 const { AudioGrabberManager } = require('./audio-grabber');
 const { ContainerManager } = require('./containers');
-const { OllamaManager } = require('./ollama');
-const ollamaManager = new OllamaManager();
 const { IPFSManager } = require('./ipfs');
-const { GeminiManager } = require('./gemini');
+const { GeminiManager, plainGeminiError } = require('./gemini');
 const { MigrationManager } = require('./migration');
 const { SpotlightManager } = require('./spotlight');
 const { WorkspaceManager } = require('./workspaces');
@@ -250,6 +249,30 @@ function warnOfBadSite(details, host, listed) {
 }
 app.on('session-created', protectSession);
 
+const downloads = new DownloadManager({
+  dir: app.getPath('userData'),
+  systemFolder: () => app.getPath('downloads'),
+  changed: () => windows.broadcast('downloads-changed'),
+  unsafe: (host) => Boolean(badSites.match(host)),
+  remembers: () => historyManager.getSettings().enabled && !historyManager.clearsOnExit(),
+  shell
+});
+app.on('session-created', (ses) => downloads.attach(ses));
+ipcMain.handle('downloads:list', () => downloads.list());
+ipcMain.handle('downloads:act', (_event, { action, id }) => downloads.act(String(action), String(id || '')));
+ipcMain.handle('downloads:get-settings', () => downloads.getSettings());
+ipcMain.handle('downloads:set-settings', (_event, patch = {}) => {
+  // A folder is chosen in the system's own dialog. The page can only put it back to the usual one.
+  const { ask, alwaysShowButton, folder } = patch;
+  return downloads.setSettings({ ask, alwaysShowButton, ...(folder === null ? { folder } : {}) });
+});
+ipcMain.handle('downloads:choose-folder', async (event) => {
+  const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+    title: 'Choose where downloads are saved', defaultPath: downloads.folder(), properties: ['openDirectory', 'createDirectory']
+  });
+  return picked.canceled || !picked.filePaths[0] ? downloads.getSettings() : downloads.setSettings({ folder: picked.filePaths[0] });
+});
+
 // Claude link: the optional read-only local interface. Off until turned on in Settings.
 const localControl = createLocalControl({
   userData: app.getPath('userData'),
@@ -315,6 +338,11 @@ function buildMenu() {
           label: 'Browsing History',
           accelerator: 'CmdOrCtrl+H',
           click: (_item, win) => windows.send(win, 'menu-open-history')
+        },
+        {
+          label: 'Downloads',
+          accelerator: 'CmdOrCtrl+J',
+          click: (_item, win) => windows.send(win, 'menu-open-downloads')
         },
         {
           label: 'Close Tab',
@@ -416,6 +444,10 @@ function buildMenu() {
           label: 'New Container Tab...',
           accelerator: 'CmdOrCtrl+Alt+T',
           click: (_item, win) => windows.send(win, 'menu-new-container-tab')
+        },
+        {
+          label: 'Downloads (Ctrl+J)',
+          click: (_item, win) => windows.send(win, 'menu-open-downloads')
         },
         { type: 'separator' },
         {
@@ -957,16 +989,31 @@ ipcMain.handle('vault:is-available', () => vault.isAvailable());
 // ==========================================================================
 // Browsing History IPC Handlers (v1.4.0)
 // ==========================================================================
-let historyClearOnQuit = false;
+// Cookies and cache belong to sessions: the browser's own and each container's.
+async function clearSiteData({ cookies = false, cache = false }) {
+  if (!cookies && !cache) return;
+  const partitions = new Set(['persist:recon_default', ...containerManager.getContainers().map(c => containerManager.getPartitionKey(c.id))]);
+  const sessions = [session.defaultSession, ...[...partitions].map(p => session.fromPartition(p))];
+  await Promise.all(sessions.flatMap(ses => [
+    ...(cookies ? [ses.clearStorageData()] : []),
+    ...(cache ? [ses.clearCache()] : [])
+  ]));
+}
+ipcMain.handle('history:get-settings', () => historyManager.getSettings());
+ipcMain.handle('history:set-settings', (event, patch) => historyManager.setSettings(patch));
+ipcMain.handle('history:usage', () => historyManager.usage());
+ipcMain.handle('history:clear-data', async (event, { range, kinds = {} }) => {
+  if (kinds.history) historyManager.clear(range);
+  await clearSiteData(kinds);
+  return true;
+});
 ipcMain.handle('history:get-all', () => historyManager.getAll());
 ipcMain.handle('history:get-grouped', (event, query) => historyManager.getGroupedByDay(query));
 ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));
 ipcMain.handle('history:clear', (event, range) => historyManager.clear(range));
-ipcMain.handle('history:get-clear-on-quit', () => historyClearOnQuit);
 ipcMain.handle('history:set-clear-on-quit', (event, val) => {
-  historyClearOnQuit = Boolean(val);
-  return historyClearOnQuit;
+  return historyManager.setSettings({ exit: { history: Boolean(val) } }).exit.history;
 });
 
 // ==========================================================================
@@ -1426,14 +1473,6 @@ ipcMain.handle('app-link:send-clip', async (event, { appId, clipOptions }) => {
   }
 });
 
-// Recon AI — Ollama IPC Handlers (v1.8.0)
-ipcMain.handle('ollama:check', () => ollamaManager.checkConnection());
-ipcMain.handle('ollama:list-models', () => ollamaManager.listModels());
-ipcMain.handle('ollama:summarize', (event, { text, model, maxWords }) => ollamaManager.summarize(text, model, maxWords));
-ipcMain.handle('ollama:extract-claims', (event, { text, model }) => ollamaManager.extractClaims(text, model));
-ipcMain.handle('ollama:ask', (event, { question, context, model }) => ollamaManager.askQuestion(question, context, model));
-ipcMain.handle('ollama:rewrite', (event, { text, instruction, model }) => ollamaManager.rewriteSelection(text, instruction, model));
-
 // Decentralized Gateway IPC Handlers (v1.9.0)
 ipcMain.handle('ipfs:resolve', async (event, { uri, preferredGateway }) => {
   return await ipfsManager.resolveUrl(uri, preferredGateway);
@@ -1448,7 +1487,12 @@ ipcMain.handle('gemini:fetch', async (event, { url, contentsId }) => {
   await containerManager.proxiesApplied();
   const refusal = geminiRefusal(askedTab(event, contentsId), containerManager);
   if (refusal) return { status: 53, error: refusal, url };
-  return await geminiManager.fetch(url);
+  try {
+    return await geminiManager.fetch(url);
+  } catch (err) {
+    console.warn('[Gemini]', err.message);
+    return { failed: true, error: plainGeminiError(err), url };
+  }
 });
 ipcMain.handle('migration:audit', async () => {
   return await migrationManager.runAuditAndMigrate();
@@ -1496,6 +1540,8 @@ ipcMain.handle('menu:show', (event, request) => {
 app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
     controlPopups(contents);
+    const contentsId = contents.id;
+    contents.once('destroyed', () => downloads.forget(contentsId));
 
     // A private tab's session is kept in memory only, and its visits are not
     // written anywhere either. The same goes for Claude tabs. Not even to retitle an entry made by another tab.
@@ -1765,6 +1811,15 @@ const startup = app.whenReady().then(async () => {
     console.warn('[Recon Migration] Startup audit warning:', err.message);
   }
   applyDohConfig();
+  // What should have gone when the browser last closed goes now, if closing did not finish it
+  try {
+    if (historyManager.clearsOnExit()) historyManager.clear('all');
+    else historyManager.prune();
+    await clearSiteData(historyManager.getSettings().exit);
+  } catch (err) {
+    console.warn('[Recon History] Could not clear on start:', err.message);
+  }
+  setInterval(() => historyManager.prune(), 60 * 60 * 1000).unref();
   await initAppLink();
   // So Recon Towers apps list this one as installed even when it isn't running
   recordInstalled({ app, shared: sharedFolder({ home: app.getPath('home') }) });
@@ -1772,6 +1827,7 @@ const startup = app.whenReady().then(async () => {
   filterLists.loadSaved();
   badSites.load();
   setupDefaultSession();
+  downloads.attach(session.defaultSession);
   if (!await bringStorageAcross()) {
     app.quit();
     return;
@@ -1804,11 +1860,12 @@ app.on('second-instance', (_event, argv, cwd) => {
 
 app.on('will-quit', async () => {
   localControl.shutdown(); // first and at once: its socket must not outlive the app
-  if (historyClearOnQuit) {
+  if (historyManager.clearsOnExit()) {
     try {
       historyManager.clear('all');
     } catch {}
   }
+  clearSiteData(historyManager.getSettings().exit).catch(() => {});
   if (appLinkInstance) {
     await appLinkInstance.stop();
     appLinkInstance = null;

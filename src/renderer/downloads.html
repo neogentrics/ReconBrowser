@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cyber" data-tone="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zD71PQNWK3Hk5wa6u0F+fNPCYV6nkbdISKjaa08AsnU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Downloads</title>
+  <link rel="stylesheet" href="shared/theme/theme.css">
+  <link rel="stylesheet" href="theme-map.css">
+  <link rel="stylesheet" href="startpage.css">
+  <style>
+    body { margin: 0; padding: 32px 20px 80px; display: block; min-height: 100vh; background: var(--bg); color: var(--text); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+    main { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    .top { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    #search { flex: 1; min-width: 200px; }
+    #search, button { background: var(--page); color: var(--text); border: 1px solid var(--line, #8886); border-radius: 8px; padding: 7px 11px; font: inherit; }
+    button { cursor: pointer; }
+    #list { background: var(--page); border: 1px solid var(--line, #8886); border-radius: 12px; }
+    .dl-empty { padding: 28px; text-align: center; }
+    .dl-row { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .dl-row + .dl-row { border-top: 1px solid var(--line, #8886); }
+    .dl-name { font-weight: 600; overflow-wrap: anywhere; }
+    .dl-meta { font-size: 12px; }
+    .dl-warn { font-size: 12px; border-left: 3px solid #dc2626; padding-left: 8px; }
+    .dl-bar { height: 5px; border-radius: 3px; background: var(--line, #8886); overflow: hidden; }
+    .dl-bar > i { display: block; height: 100%; background: var(--accent); }
+    .dl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .dl-actions button { padding: 4px 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Downloads</h1>
+    <div class="top">
+      <input type="search" id="search" placeholder="Search downloads" aria-label="Search downloads">
+      <button type="button" data-dl-action="open-folder">Open folder</button>
+      <button type="button" data-dl-action="clear">Clear list</button>
+    </div>
+    <div id="list"></div>
+  </main>
+  <script>
+// How one download is drawn, in the toolbar panel and on the Downloads tab.
+(function (root) {
+  const size = (bytes) => {
+    if (!(bytes > 0)) return '';
+    const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+    const n = Math.min(units.length - 1, Math.floor(Math.log2(bytes) / 10));
+    const value = bytes / 1024 ** n;
+    return `${value >= 10 || n === 0 ? Math.round(value) : value.toFixed(1)} ${units[n]}`;
+  };
+  const left = (seconds) => {
+    if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s left`;
+    if (seconds < 3600) return `${Math.round(seconds / 60)} min left`;
+    return `${Math.round(seconds / 3600)} h left`;
+  };
+  const describe = (d) => {
+    if (d.state === 'progressing') {
+      const parts = [d.total ? `${size(d.received) || '0 bytes'} of ${size(d.total)}` : size(d.received)];
+      if (d.speed) parts.push(`${size(d.speed)}/s`);
+      if (d.speed && d.total > d.received) parts.push(left((d.total - d.received) / d.speed));
+      return parts.filter(Boolean).join(' · ') || 'Starting…';
+    }
+    if (d.state === 'paused') return `Paused · ${size(d.received) || '0 bytes'}${d.total ? ` of ${size(d.total)}` : ''}`;
+    if (d.state === 'cancelled') return 'Cancelled';
+    if (d.state === 'interrupted') return 'Did not finish';
+    if (d.missing) return 'Moved or deleted';
+    return size(d.received || d.total) || 'Done';
+  };
+  const actions = (d) => {
+    if (d.state === 'progressing') return [['pause', 'Pause'], ['cancel', 'Cancel']];
+    if (d.state === 'paused') return [['resume', 'Resume'], ['cancel', 'Cancel']];
+    const rest = [['remove', 'Remove from list']];
+    if (d.state === 'interrupted') return d.canRetry ? [['retry', 'Retry'], ...rest] : rest;
+    if (d.state !== 'completed' || d.missing) return rest;
+    if (d.needsKeep) return [['keep', 'Keep'], ['delete', 'Delete'], ['show', 'Show in folder']];
+    return [['open', 'Open'], ['show', 'Show in folder'], ...rest];
+  };
+  /** Draws `list` into `box`. Everything from a download is set as text. */
+  function draw(box, list, empty) {
+    const make = (tag, className, text) => {
+      const el = document.createElement(tag);
+      el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    };
+    if (!list.length) return box.replaceChildren(make('div', 'dl-empty', empty));
+    box.replaceChildren(...list.map((d) => {
+      const row = make('div', 'dl-row');
+      row.append(make('span', 'dl-name', d.name), make('span', 'dl-meta', describe(d)));
+      if (d.state === 'progressing' || d.state === 'paused') {
+        const bar = make('div', 'dl-bar');
+        const fill = document.createElement('i');
+        fill.style.width = `${d.total ? Math.min(100, 100 * d.received / d.total) : 0}%`;
+        bar.append(fill);
+        row.append(bar);
+      }
+      if (d.needsKeep) row.append(make('div', 'dl-warn', d.unsafe ? 'This came from a site on the scam and malware list. Keep it only if you are sure.' : 'This kind of file can run programs on your computer. Keep it only if you meant to download it.'));
+      const buttons = make('div', 'dl-actions');
+      for (const [action, label] of actions(d)) {
+        const b = make('button', '', label);
+        b.type = 'button';
+        b.dataset.dlAction = action;
+        b.dataset.dlId = d.id;
+        buttons.append(b);
+      }
+      row.append(buttons);
+      return row;
+    }));
+  }
+  const api = { size, describe, actions, draw };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.downloadRows = api;
+})(globalThis);
+
+    let all = [];
+    const list = document.getElementById('list');
+    const search = document.getElementById('search');
+    const ask = (action, id) => console.log('RECON_DL_ACT:' + action + (id ? ':' + id : ''));
+    function show() {
+      const q = search.value.trim().toLowerCase();
+      downloadRows.draw(list, q ? all.filter((d) => d.name.toLowerCase().includes(q) || d.url.toLowerCase().includes(q)) : all, q ? 'No downloads match that.' : 'Nothing downloaded yet.');
+    }
+    window.renderDownloads = (next) => { all = next; show(); };
+    window.applyReconTheme = (theme, surface, tone) => {
+      if (!theme) return;
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.tone = tone;
+    };
+    search.addEventListener('input', show);
+    document.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-dl-action]');
+      if (button && e.isTrusted) ask(button.dataset.dlAction, button.dataset.dlId);
+    });
+    ask('load');
+    ask('seen');
+  </script>
+</body>
+</html>

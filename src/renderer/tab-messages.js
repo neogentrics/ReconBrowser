@@ -5,7 +5,8 @@
   const PAGE_MESSAGES = {
     'startpage.html': ['RECON_ACTION:TOGGLE_SHIELDS', 'RECON_ACTION:TOGGLE_DOH', 'RECON_ACTION:SHOW_TELEMETRY_INFO'],
     'history.html': ['RECON_HISTORY_REQ:LOAD:', 'RECON_HISTORY_NAV:', 'RECON_HISTORY_DEL:', 'RECON_HISTORY_CLEAR:', 'RECON_HISTORY_CLEAR_QUIT:'],
-    'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:', 'RECON_GEMINI_NAV:']
+    'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:', 'RECON_GEMINI_NAV:'],
+    'downloads.html': ['RECON_DL_ACT:']
   };
 
   /** Which of the browser's own pages an address is, or null. `base` is the window's address. */

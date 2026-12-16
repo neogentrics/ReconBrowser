@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Interface & Layout is grouped into Home and new tab, Toolbar, Tabs and Default browser, and each switch says what it shows or hides.
+- Themes and looks are picked from a grid of swatches in Settings, with the same names and order as RT Markdown Reader. New: Auto, which follows your computer's light or dark mode.
+
+### Added
+
+- Settings explains in plain words what Gemini and IPFS are, with something safe to try, and the Gemini viewer shows a short introduction until you close it.
+- Ephemeral tabs open on their own start page, which says what is wiped when the tab closes, what is kept, and what sites and your network can still see.
+- Downloads. A button appears in the toolbar while something is downloading, with its progress, and stays until you have looked at what arrived. Ctrl+J opens it at any time, and there is a Downloads tab for the full list. Choose the folder, or be asked each time, in Settings > Downloads. Files that can run programs wait for you to say Keep before the browser will open them.
+- History settings: keep history or not, leave out searches or chosen sites, how long and how many pages to keep, and what to clear when you close the browser. The list of pages itself is in the History tab (Ctrl+H).
+
+### Fixed
+
+- An ephemeral tab's label no longer covers the address bar text. In a narrow window the label shows as its icon, and the bar gives the whole width to what you type.
+- In the History tab, clearing the "Last 4 weeks" deleted all of your history. It now deletes only the last four weeks.
+- Lists in Settings use the window's height and scroll with the page, not in a short box of their own.
+- An empty bookmarks bar says what it is for, with a hint you can dismiss.
+- The Gemini viewer says Connecting until it is connected, then shows what the connection was, including a warning if a server's certificate has changed. A server that does not answer gets a plain message, Try Again and other places to start. The home page is one that answers, and you can change it.
+- Neon Glow now reaches the address bar, the workspace button and the strips under the address bar, so the window matches Settings.
+- The Main workspace button and Share tab are level with the tabs, and the Spotlight button no longer sits on top of the search icon.
+- Delete buttons in Settings (Workspaces, Containers) were unreadable on some looks.
+- Settings pages opened from a menu or Spotlight now load their lists, as they do when opened from the side list.
+
+### Removed
+
+- Recon AI removed for now. The robot button, its Settings page and its drawer are gone, and the browser no longer contacts Ollama on this computer at all. The code is kept on the `recon-ai-parked` branch.
+
+## [Unreleased]
+
 ## [1.11.3] - 2026-12-15
 
 ### Added

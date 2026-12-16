@@ -149,7 +149,8 @@ describe('Issue #14: what a tab may ask the window to do', () => {
   const messages = {
     'startpage.html': ['RECON_ACTION:TOGGLE_SHIELDS', 'RECON_ACTION:TOGGLE_DOH', 'RECON_ACTION:SHOW_TELEMETRY_INFO'],
     'history.html': ['RECON_HISTORY_REQ:LOAD:', 'RECON_HISTORY_NAV:https://a/', 'RECON_HISTORY_DEL:1', 'RECON_HISTORY_CLEAR:all', 'RECON_HISTORY_CLEAR_QUIT:true'],
-    'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:gemini://a', 'RECON_GEMINI_NAV:gemini://a']
+    'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:gemini://a', 'RECON_GEMINI_NAV:gemini://a'],
+    'downloads.html': ['RECON_DL_ACT:load']
   };
 
   it('accepts each message from its own page and from nowhere else', () => {
@@ -256,7 +257,7 @@ describe('Issue #14: Content-Security-Policy', () => {
     assert.doesNotMatch(renderer, /\son(click|error|load|change|input)="/);
   });
 
-  for (const name of ['startpage.html', 'history.html', 'gemini-viewer.html']) {
+  for (const name of ['startpage.html', 'history.html', 'gemini-viewer.html', 'downloads.html']) {
     it(`${name} runs its one script, matched by hash`, () => {
       const source = read(`src/renderer/${name}`);
       const scripts = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)];

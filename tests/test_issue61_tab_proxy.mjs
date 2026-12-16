@@ -97,7 +97,7 @@ describe('#61: Gemini and audio previews', () => {
   it('asks before the Gemini client connects', () => {
     const handler = main.slice(main.indexOf("ipcMain.handle('gemini:fetch'"));
     assert.match(handler.slice(0, handler.indexOf('\n});')),
-      /geminiRefusal\(askedTab\(event, contentsId\), containerManager\);\s*if \(refusal\) return[^\n]*\n\s*return await geminiManager\.fetch\(url\);/);
+      /geminiRefusal\(askedTab\(event, contentsId\), containerManager\);\s*if \(refusal\) return[^\n]*\n\s*try \{\s*return await geminiManager\.fetch\(url\);/);
     assert.match(renderer, /invoke\('gemini:fetch', \{ url: gUrl, contentsId: webviewEl\.getWebContentsId\(\) \}\)/);
   });
 

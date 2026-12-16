@@ -250,7 +250,7 @@ const STILL = `(() => {
 
 // ---- the browser's screens ----
 
-const SETTINGS_TABS = ['appearance', 'interface', 'privacy', 'history', 'vault', 'containers', 'sync', 'archive', 'readaloud', 'applink', 'claudelink', 'studio', 'ai', 'gateway', 'workspaces', 'about'];
+const SETTINGS_TABS = ['appearance', 'interface', 'privacy', 'history', 'downloads', 'vault', 'containers', 'sync', 'archive', 'readaloud', 'applink', 'claudelink', 'studio', 'gateway', 'workspaces', 'about'];
 
 // Claude link just after a connection is added: the key and setup commands, every warning
 // box, and a refused line in the activity list
@@ -280,10 +280,43 @@ const DROP_CONNECTION = `document.getElementById('settings-modal').close();
     await ipcRenderer.invoke('local-control:clear-activity');
   })()`;
 
+// One of each way a button is drawn, on the Settings window, whether or not a page
+// happens to be showing one just now
+const BUTTON_STYLES = `openSettingsModal('about');
+  const box = document.createElement('div');
+  box.id = 'looks-buttons';
+  box.style.cssText = 'display: flex; flex-wrap: wrap; gap: 8px; padding: 8px;';
+  for (const cls of ['btn-primary', 'btn-primary big-btn', 'btn-subtle', 'btn-subtle tb-btn', 'tb-btn', 'btn-danger-quiet']) {
+    const b = document.createElement('button');
+    b.className = cls;
+    b.textContent = 'Delete ' + cls;
+    box.append(b);
+  }
+  document.querySelector('#settings-modal .settings-panel.active').prepend(box)`;
+
 const shown = (id, display = 'block') => ({
   open: `document.getElementById('${id}').style.display = '${display}'`,
   close: `document.getElementById('${id}').style.display = 'none'`
 });
+
+/**
+ * What is out of line in the two top bars: anything whose middle is more than a pixel and
+ * a half from the middle of the first tab, or of the address bar.
+ */
+function outOfLine() {
+  const middle = (el) => { const r = el.getBoundingClientRect(); return r.height ? r.top + r.height / 2 : null; };
+  const out = [];
+  const against = (line, selector) => {
+    for (const el of document.querySelectorAll(selector)) {
+      const at = middle(el);
+      if (at !== null && Math.abs(at - line) > 1.5) out.push(`${el.id || el.className} is ${Math.round((at - line) * 10) / 10}px off`);
+    }
+  };
+  const tab = [...document.querySelectorAll('#tabs-container .tab')].find(t => t.offsetHeight);
+  against(middle(tab), '#workspace-pill, #btn-new-tab, #btn-share-tab, #local-control-pill');
+  against(middle(document.getElementById('omnibar')), '.nav-controls button, #shields-widget, #btn-ecosystem, .nav-icon-btn');
+  return out;
+}
 
 /** Each screen of the window: how to open it, what to measure, how to put it away. */
 const SCREENS = [
@@ -295,6 +328,7 @@ const SCREENS = [
   { name: 'bookmarks menu', roots: '#bookmarks-dropdown', open: `document.getElementById('btn-bookmarks-toggle').click()`, close: `document.getElementById('bookmarks-dropdown').style.display = 'none'` },
   { name: 'logins menu', roots: '#vault-dropdown', open: `document.getElementById('btn-vault-toggle').click()`, close: `document.getElementById('vault-dropdown').style.display = 'none'` },
   { name: 'Shields pop-up', roots: '#shields-popover', open: `document.getElementById('shields-widget').click()`, close: `document.getElementById('shields-popover').classList.add('popover-hidden')` },
+  { name: 'button styles', roots: '#looks-buttons', open: BUTTON_STYLES, close: `document.getElementById('looks-buttons').remove(); document.getElementById('settings-modal').close()` },
   ...SETTINGS_TABS.map(tab => ({ name: `Settings: ${tab}`, roots: '#settings-modal', open: `openSettingsModal('${tab}')`, close: `document.getElementById('settings-modal').close()` })),
   ...['about-dlg', 'modal-research-clip', 'modal-add-login'].map(id => ({ name: id, roots: `#${id}`, open: `document.getElementById('${id}').showModal(); document.activeElement.blur()`, close: `document.getElementById('${id}').close()` })),
   { name: 'text dialog', roots: '#input-dlg', open: `void askForText(document.getElementById('input-dlg'), { title: 'Rename folder', label: 'Folder name', value: 'Reading' }); const field = document.getElementById('input-dlg-field'); field.setSelectionRange(0, 0); field.blur()`, close: `document.getElementById('input-dlg').close()` },
@@ -327,6 +361,8 @@ async function worker(themes, origin, { failures, empty, counted }) {
       renderBookmarks();
       createTab('${origin}/second', false);
     })()`);
+    // A container of the person's own, so the buttons on its row are there to be measured
+    await win.run(`ipcRenderer.invoke('containers:save', { name: 'Shopping', color: '#f59e0b', icon: '🛒' }).then(() => null)`);
     await wait(1500);
     // The first tab is the start page; the history page gets one of its own. One tab each, so
     // that the page being measured is the one in the picture.
@@ -358,9 +394,14 @@ async function worker(themes, origin, { failures, empty, counted }) {
           counted.total += found.count;
           failures.push(...found.short.map(s => ({ theme, surface, screen, ...s })));
         };
+        const level = await win.run(`(${outOfLine})()`);
+        failures.push(...level.map(words => ({ theme, surface, screen: 'top bars', part: 'alignment', words, ratio: 0 })));
         for (const screen of SCREENS) {
           if (screen.open) await win.run(`(() => { ${screen.open}; })()`);
           await wait(screen.name.startsWith('Settings') || screen.name === 'spotlight' ? 120 : 60);
+          // A page measured before its list has arrived has none of the list's buttons
+          if (screen.name === 'Settings: workspaces') await until('the workspaces to be listed', () => win.run(`Boolean(document.querySelector('.btn-del-workspace'))`), 15000);
+          if (screen.name === 'Settings: containers') await until('the containers to be listed', () => win.run(`Boolean(document.querySelector('.btn-delete-container'))`), 15000);
           const found = await measureAll(win, screen.roots);
           empty.set(screen.name, empty.get(screen.name) + found.count);
           note(screen.name, found);

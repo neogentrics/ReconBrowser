@@ -111,9 +111,10 @@ test('every theme in the list has colours, and the window needs no theme named i
   const css = read(`${THEME.into}/theme/theme.css`);
   for (const id of ids) assert.ok(css.includes(`:root[data-theme="${id}"] {`), id);
   const html = read('src/renderer/index.html');
-  assert.match(html, /<select id="select-theme" class="settings-select">\s*<!-- Filled from the shared theme list -->\s*<\/select>/);
+  assert.match(html, /<div id="theme-grid"[^>]*>\s*<!-- Filled from the shared theme list -->\s*<\/div>/);
+  assert.deepEqual([...html.matchAll(/data-look="([a-z]+)"/g)].map((m) => m[1]), choice.ASPECTS, 'one swatch for each look');
   const renderer = read('src/renderer/renderer.js');
-  assert.match(renderer, /selectTheme\.replaceChildren\(\.\.\.themeList\.groups\.map/);
+  assert.match(renderer, /themeGrid\.replaceChildren\(\.\.\.themeList\.groups\.flatMap/);
   // The default is the one id the code may name, apart from earlier names and the two status colours
   for (const [name, code] of [['renderer.js', renderer], ['main/index.js', read('src/main/index.js')], ['theme-menu.js', read('src/main/theme-menu.js')]]) {
     for (const id of ids.filter(i => i.includes('-') || ['obsidian', 'slate', 'sepia', 'crimson', 'scarlet', 'solar', 'evergreen'].includes(i))) {
@@ -128,7 +129,8 @@ test('the View menu lists every theme in the list’s order, a line between grou
   const picked = [];
   const items = themeMenuItems(list, (id, win) => picked.push([id, win]));
   assert.equal(items.filter(i => i.type === 'separator').length, list.groups.length - 1);
-  const themes = items.filter(i => !i.type);
+  assert.equal(items[0].label, 'Auto');
+  const themes = items.filter(i => !i.type).slice(1);
   assert.equal(themes.length, ids.length);
   assert.ok(themes.some(i => i.label === 'Cyber (Default)'));
   for (const item of themes) item.click(null, 'the window');
@@ -235,4 +237,13 @@ test('every theme’s words reach 4.7:1 on its page, its bars and their buttons'
     }
   }
   assert.deepEqual(short, []);
+});
+
+test('Auto is kept as Auto, and is Paper or Night when drawn', () => {
+  const list = require('../src/renderer/shared/theme/themes.json');
+  assert.equal(choice.findTheme(list, choice.resolve(choice.AUTO, false)).label, 'Paper');
+  assert.equal(choice.findTheme(list, choice.resolve(choice.AUTO, true)).label, 'Night');
+  assert.equal(choice.resolve('sepia', true), 'sepia');
+  assert.deepEqual(choice.toSettings(list, choice.AUTO), { theme: 'system', themeId: 'system' });
+  assert.equal(choice.fromSettings(list, { themeId: 'system' }), 'system');
 });

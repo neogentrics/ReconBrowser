@@ -677,14 +677,14 @@
               <input type="text" id="input-sub-custom-url" class="settings-input" placeholder="Add custom filter list URL (https://...)" style="flex: 1; font-size: 11.5px;" />
               <button id="btn-sub-add-custom" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 12px; white-space: nowrap;">+ Add Subscription</button>
             </div>
-            <div id="filter-subscriptions-container" style="max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px;"></div>
+            <div id="filter-subscriptions-container" style="display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px;"></div>
 
             <!-- Cosmetic Element Zapper (v1.5.0) -->
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Cosmetic Element Zapper Rules</h5>
             <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">
               Elements removed using the ⚡ Zap Element on Page tool are persistently blocked per-domain.
             </p>
-            <div id="zapper-rules-container" style="max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 14px;">
+            <div id="zapper-rules-container" style="display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 14px;">
               <div style="padding: 6px; text-align: center; font-style: italic;">No active cosmetic zapper rules.</div>
             </div>
 
@@ -732,7 +732,7 @@
               </label>
             </div>
 
-            <div id="history-groups-container" style="max-height: 380px; overflow-y: auto; padding-right: 4px;">
+            <div id="history-groups-container" style="padding-right: 4px;">
               <div style="text-align: center; color: var(--text-muted); padding: 24px; font-size: 12px;">Loading browsing history...</div>
             </div>
           </div>
@@ -787,7 +787,7 @@
             <div style="display: flex; gap: 8px; margin-bottom: 10px;">
               <input type="text" id="input-vault-search" class="settings-input" placeholder="Search saved logins by domain or username..." style="flex: 1;" />
             </div>
-            <div id="vault-logins-container" style="max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px;">
+            <div id="vault-logins-container" style="display: flex; flex-direction: column; gap: 6px; padding-right: 4px;">
               <div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 12px;">No saved credentials in vault.</div>
             </div>
           </div>
@@ -930,7 +930,7 @@
             </div>
 
             <!-- Archive items list container -->
-            <div id="archive-list-container" style="max-height: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
+            <div id="archive-list-container" style="display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
               <div style="text-align: center; color: var(--text-muted); padding: 30px; font-size: 12px;">
                 No saved offline archives yet. Click <strong>📦 Archive Active Tab</strong> or press <strong>Ctrl+S</strong> to preserve any page.
               </div>

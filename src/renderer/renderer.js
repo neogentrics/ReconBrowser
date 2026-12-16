@@ -3192,6 +3192,16 @@ function renderBookmarks() {
       </div>
     `).join('');
 
+    if (!bms.length && localStorage.getItem('recon_bookmarks_hint') !== 'dismissed') {
+      const key = navigator.platform.startsWith('Mac') ? 'Cmd+D' : 'Ctrl+D';
+      bookmarksBar.innerHTML = `<span class="bookmarks-hint">Your bookmarks show here. Press ${key} to add the page you are on.</span>`
+        + '<button type="button" class="bookmarks-hint-close" aria-label="Dismiss this hint">×</button>';
+      bookmarksBar.querySelector('.bookmarks-hint-close').addEventListener('click', () => {
+        localStorage.setItem('recon_bookmarks_hint', 'dismissed');
+        renderBookmarks();
+      });
+    }
+
     bookmarksBar.querySelectorAll('.bookmark-bar-item').forEach(el => {
       el.addEventListener('click', (e) => {
         const url = el.getAttribute('data-url');

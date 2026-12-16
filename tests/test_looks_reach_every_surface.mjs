@@ -58,3 +58,10 @@ describe('Looks: the strips under the address bar', () => {
     assert.match(css, /data-surface="neon"\] body :is\(#omnibar, \.workspace-pill, \.shields-widget/);
   });
 });
+
+describe('Settings pages scroll once', () => {
+  it('no list inside a Settings page has a short scrolling box of its own', () => {
+    const settings = html.slice(html.indexOf('id="settings-modal"'), html.indexOf('id="about-dlg"'));
+    assert.doesNotMatch(settings, /max-height:\s*\d+px;\s*overflow-y:\s*auto/);
+  });
+});

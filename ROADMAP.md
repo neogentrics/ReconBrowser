@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.11.2](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.11.2).
+The latest release is [v1.11.3](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.11.3).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes
@@ -24,6 +24,7 @@ The latest release is [v1.11.2](https://github.com/neogentrics/ReconBrowser/rele
 - Claude link: Claude and your terminal can read the tabs you share, read-only and off by default (1.11.0)
 - Crystal, a fourth look beside Solid, Metallic and Glass (1.11.1)
 - Signing in to Google works again: a tab on Google sign-in names itself and sends no client hints (1.11.2)
+- Metallic, Glass and Crystal reach the whole browser, through the shared looks (1.11.3)
 
 ## In progress
 

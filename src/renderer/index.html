@@ -517,71 +517,80 @@
 
           <!-- 2. Interface & Layout -->
           <div class="settings-panel" id="panel-interface">
-            <h4 class="panel-heading">Interface & Layout</h4>
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Home Button Destination</strong>
-                <small>Page to open when clicking the home button (⌂)</small>
+            <h4 class="panel-heading">Interface &amp; Layout</h4>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Home and new tab</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong><label for="select-home-dest">Home Button Destination</label></strong>
+                  <small>The page that opens when you press the house button (⌂) next to the address bar.</small>
+                </div>
+                <select id="select-home-dest" class="settings-select">
+                  <option value="recontowers" selected>Recon Towers (recontowers.com)</option>
+                  <option value="startpage">Recon Start Page (blank tab)</option>
+                  <option value="custom">Custom URL...</option>
+                </select>
               </div>
-              <select id="select-home-dest" class="settings-select">
-                <option value="recontowers" selected>Recon Towers (recontowers.com)</option>
-                <option value="startpage">Recon Start Page</option>
-                <option value="custom">Custom URL...</option>
-              </select>
-            </div>
-            <div id="custom-home-group" style="display: none; margin-top: 6px;">
-              <input type="text" id="input-custom-home" placeholder="https://recontowers.com" class="settings-input" />
-            </div>
+              <div id="custom-home-group" style="display: none; margin-top: 6px;">
+                <input type="text" id="input-custom-home" placeholder="https://recontowers.com" class="settings-input" aria-label="Custom home page address" />
+              </div>
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="toggle-startpage-apps">Show Apps Hub on Start Page</label></strong>
+                  <small>The cards for the Recon apps in the middle of a new tab. Off hides the cards. The Recon Apps button in the top bar stays.</small>
+                </div>
+                <input type="checkbox" id="toggle-startpage-apps" class="recon-checkbox" checked />
+              </div>
+            </section>
 
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>Show Apps Hub on Start Page</strong>
-                <small>Display the Recon Apps grid on new tabs and start page</small>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Toolbar</h5>
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="toggle-navbar-apps">Show Recon Apps in Top Bar</label></strong>
+                  <small>The "⚡ Recon Apps" button to the right of the address bar, which opens a menu of the Recon apps. Off hides that button and nothing else.</small>
+                </div>
+                <input type="checkbox" id="toggle-navbar-apps" class="recon-checkbox" checked />
               </div>
-              <input type="checkbox" id="toggle-startpage-apps" class="recon-checkbox" checked />
-            </div>
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="settings-toggle-bookmarks-bar">Show Bookmarks Bar</label></strong>
+                  <small>A row under the address bar with your bookmarks in it.</small>
+                </div>
+                <input type="checkbox" id="settings-toggle-bookmarks-bar" class="recon-checkbox" />
+              </div>
+            </section>
 
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>Show Recon Apps in Top Bar</strong>
-                <small>Display the ⚡ Recon Apps quick menu button in navigation bar</small>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Tabs</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong><label for="select-tab-sleep-timeout">Put unused tabs to sleep</label></strong>
+                  <small>A tab you haven't looked at for this long gives its memory back. It loads again when you click it.</small>
+                </div>
+                <select id="select-tab-sleep-timeout" class="settings-select">
+                  <option value="0">Never</option>
+                  <option value="900000">After 15 minutes</option>
+                  <option value="1800000" selected>After 30 minutes (Recommended)</option>
+                  <option value="3600000">After 1 hour</option>
+                </select>
               </div>
-              <input type="checkbox" id="toggle-navbar-apps" class="recon-checkbox" checked />
-            </div>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                <span id="tab-suspender-stats" style="font-size: 11.5px; color: var(--text-muted);">Active Tabs: 1 | Sleeping: 0 (~0 MB RAM saved)</span>
+                <button id="btn-hibernate-background-tabs" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">💤 Put other tabs to sleep now</button>
+              </div>
+            </section>
 
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Default Browser</strong>
-                <small id="default-browser-status-text">Checking default browser status...</small>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Default browser</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong>Default Browser</strong>
+                  <small id="default-browser-status-text">Checking default browser status...</small>
+                </div>
+                <button id="btn-set-default-browser" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">Make Default</button>
               </div>
-              <button id="btn-set-default-browser" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">Make Default</button>
-            </div>
-
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>Show Bookmarks Bar</strong>
-                <small>Display the bookmarks bar below the navigation bar</small>
-              </div>
-              <input type="checkbox" id="settings-toggle-bookmarks-bar" class="recon-checkbox" />
-            </div>
-
-            <!-- Tab Memory Suspender (v1.9.0) -->
-            <div class="setting-row" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
-              <div class="setting-label-group">
-                <strong>Tab Memory Suspender (&lt;250MB RAM)</strong>
-                <small>Automatically hibernates idle background tabs to conserve memory</small>
-              </div>
-              <select id="select-tab-sleep-timeout" class="settings-select">
-                <option value="0">Never</option>
-                <option value="900000">After 15 minutes</option>
-                <option value="1800000" selected>After 30 minutes (Recommended)</option>
-                <option value="3600000">After 1 hour</option>
-              </select>
-            </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px;">
-              <span id="tab-suspender-stats" style="font-size: 11.5px; color: var(--text-muted);">Active Tabs: 1 | Sleeping: 0 (~0 MB RAM saved)</span>
-              <button id="btn-hibernate-background-tabs" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">💤 Hibernate Background Tabs Now</button>
-            </div>
+            </section>
           </div>
 
           <!-- 3. Search & Privacy -->

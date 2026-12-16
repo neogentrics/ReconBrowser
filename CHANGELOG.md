@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Interface & Layout is grouped into Home and new tab, Toolbar, Tabs and Default browser, and each switch says what it shows or hides.
 - Themes and looks are picked from a grid of swatches in Settings, with the same names and order as RT Markdown Reader. New: Auto, which follows your computer's light or dark mode.
 
 ### Added

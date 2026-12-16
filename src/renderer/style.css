@@ -3969,3 +3969,6 @@ textarea::placeholder {
   color: var(--text-main);
 }
 .setting-explainer p { margin: 6px 0 0; }
+
+.settings-group { margin-bottom: 18px; min-width: 0; }
+.settings-group > .subpanel-heading { margin: 0 0 8px; }

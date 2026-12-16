@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Neon Glow now reaches the address bar, the workspace button and the strips under the address bar, so the window matches Settings.
 - Delete buttons in Settings (Workspaces, Containers) were unreadable on some looks.
 - Settings pages opened from a menu or Spotlight now load their lists, as they do when opened from the side list.
 

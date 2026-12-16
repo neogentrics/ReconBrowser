@@ -44,3 +44,17 @@ describe('Looks: Metallic, Glass and Crystal reach every surface', () => {
     }
   });
 });
+
+describe('Looks: the strips under the address bar', () => {
+  for (const id of ['default-browser-banner', 'bookmarks-bar']) {
+    it(`#${id} is a toolbar with no fill of its own inline`, () => {
+      const tag = html.match(new RegExp(`<div[^>]*\\bid="${id}"[^>]*>`))[0];
+      assert.match(tag, /class="[^"]*\btoolbar\b/);
+      assert.doesNotMatch(tag, /background/);
+    });
+  }
+
+  it('Neon Glow lights the address bar and the other controls on the frame', () => {
+    assert.match(css, /data-surface="neon"\] body :is\(#omnibar, \.workspace-pill, \.shields-widget/);
+  });
+});

@@ -180,3 +180,33 @@ describe('History settings', () => {
     assert.equal(manager.getSettings().enabled, true);
   });
 });
+
+describe('Clearing history by range', () => {
+  const day = 86400000;
+  const withVisits = () => {
+    fs.rmSync(path.join(userData, 'recon_history_settings.json'), { force: true });
+    const manager = new HistoryManager();
+    manager.save([3, 20, 40].map(age => ({ id: String(age), url: `https://a.example/${age}`, timestamp: Date.now() - age * day })));
+    return manager;
+  };
+
+  it('"last 4 weeks" leaves what is older than four weeks', () => {
+    const manager = withVisits();
+    manager.clear('4w');
+    assert.deepEqual(manager.getAll().map(e => e.id), ['40']);
+  });
+
+  it('a range it does not know deletes nothing', () => {
+    const manager = withVisits();
+    assert.throws(() => manager.clear('fortnight'), /Unknown history range/);
+    assert.equal(manager.getAll().length, 3);
+  });
+
+  it('knows every range the History tab and Settings offer', () => {
+    for (const file of ['history.html', 'index.html']) {
+      const source = fs.readFileSync(path.join(renderer, file), 'utf8');
+      const select = source.match(/<select id="(?:select-clear-range|history-now-range)"[\s\S]*?<\/select>/)[0];
+      for (const [, range] of select.matchAll(/value="([^"]+)"/g)) assert.doesNotThrow(() => withVisits().clear(range), `${file}: ${range}`);
+    }
+  });
+});

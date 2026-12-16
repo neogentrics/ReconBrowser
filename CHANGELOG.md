@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the History tab, clearing the "Last 4 weeks" deleted all of your history. It now deletes only the last four weeks.
 - Lists in Settings use the window's height and scroll with the page, not in a short box of their own.
 - An empty bookmarks bar says what it is for, with a hint you can dismiss.
 - The Gemini viewer says Connecting until it is connected, then shows what the connection was, including a warning if a server's certificate has changed. A server that does not answer gets a plain message, Try Again and other places to start. The home page is one that answers, and you can change it.

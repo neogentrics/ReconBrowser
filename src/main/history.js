@@ -361,25 +361,11 @@ class HistoryManager {
   }
 
   clear(range = 'all') {
-    const all = this.load();
-    const now = Date.now();
-    let filtered = [];
-
-    if (range === '1h') {
-      const cutoff = now - (60 * 60 * 1000);
-      filtered = all.filter(item => item.timestamp < cutoff);
-    } else if (range === '24h') {
-      const cutoff = now - (24 * 60 * 60 * 1000);
-      filtered = all.filter(item => item.timestamp < cutoff);
-    } else if (range === '7d') {
-      const cutoff = now - (7 * 24 * 60 * 60 * 1000);
-      filtered = all.filter(item => item.timestamp < cutoff);
-    } else {
-      // 'all'
-      filtered = [];
-    }
-
-    this.save(filtered);
+    const spans = { '1h': 60 * 60 * 1000, '24h': DAY_MS, '7d': 7 * DAY_MS, '4w': 28 * DAY_MS };
+    // A range that is not known deletes nothing. It must never come to mean all of it.
+    if (range !== 'all' && !Object.hasOwn(spans, range)) throw new Error(`Unknown history range: ${range}`);
+    const cutoff = Date.now() - spans[range];
+    this.save(range === 'all' ? [] : this.load().filter(item => item.timestamp < cutoff));
     return true;
   }
 }

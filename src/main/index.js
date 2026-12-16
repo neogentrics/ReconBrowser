@@ -386,7 +386,12 @@ function buildMenu() {
             { label: 'Solid (Matte)', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'solid') },
             { label: 'Metallic (Brushed Sheen)', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'metallic') },
             { label: 'Glass (Frosted Acrylic)', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'glass') },
-            { label: 'Crystal (Cut & Bright)', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'crystal') }
+            { label: 'Crystal (Cut & Bright)', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'crystal') },
+            { label: 'Neon Glow', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'neon') },
+            { label: 'Matte', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'matte') },
+            { label: 'Retro CRT', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'retro') },
+            { label: 'Holographic', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'holographic') },
+            { label: 'Carbon', click: (_item, win) => windows.send(win, 'menu-set-aspect', 'carbon') }
           ]
         },
         {

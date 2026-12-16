@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Themes and looks are picked from a grid of swatches in Settings, with the same names and order as RT Markdown Reader. New: Auto, which follows your computer's light or dark mode.
+
 ### Fixed
 
 - Delete buttons in Settings (Workspaces, Containers) were unreadable on some looks.

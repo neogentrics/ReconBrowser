@@ -3654,3 +3654,100 @@ textarea::placeholder {
 .btn-danger-quiet:hover {
   box-shadow: 0 0 0 1px var(--accent-red);
 }
+
+/* Appearance: colours and looks as swatches, all in view at once */
+.swatch-heading {
+  display: block;
+  font-size: 13px;
+  margin-top: 16px;
+}
+
+.swatch-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 2px 0 8px;
+}
+
+.swatch-hint[hidden] {
+  display: none;
+}
+
+.swatch-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 12px 0 6px;
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.swatch-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 8px;
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--text-main);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.swatch-choice:hover {
+  border-color: var(--accent-purple);
+}
+
+.swatch-choice[aria-pressed="true"] {
+  border-color: var(--accent-purple);
+  box-shadow: 0 0 0 2px var(--accent-purple);
+  font-weight: 600;
+}
+
+.swatch-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.theme-sw, .look-sw {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+}
+
+.theme-sw {
+  background: linear-gradient(90deg, var(--sw-desk) 0 34%, var(--sw-page) 34% 70%, var(--sw-accent) 70%);
+}
+
+.look-sw-solid { background: #5b6b8c; }
+.look-sw-metallic { background: linear-gradient(135deg, #6c7789, #d9dee8 45%, #7d899d 55%, #b9c1cf); }
+.look-sw-glass { background: linear-gradient(135deg, rgba(160, 190, 230, 0.75), rgba(230, 240, 255, 0.35)); }
+.look-sw-crystal { background: conic-gradient(from 30deg, #cfe8ff, #8fb8ee, #f2f8ff, #9fc4f2, #cfe8ff); }
+.look-sw-neon { background: #120a22; box-shadow: inset 0 0 0 2px #d946ef, 0 0 6px #d946ef; }
+.look-sw-matte { background: #7b8190; }
+.look-sw-retro { background: repeating-linear-gradient(#0d2b16 0 3px, #1d5a2e 3px 5px); }
+.look-sw-holographic { background: linear-gradient(120deg, #a5f3fc, #c4b5fd 35%, #fbcfe8 65%, #bbf7d0); }
+.look-sw-carbon { background: repeating-linear-gradient(45deg, #15171b 0 4px, #2c3037 4px 8px); }
+
+/* Interface uses the width of a wide window */
+@media (min-width: 1280px) {
+  #panel-interface.active {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+    align-content: start;
+  }
+
+  #panel-interface.active > .panel-heading {
+    grid-column: 1 / -1;
+  }
+}

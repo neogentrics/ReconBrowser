@@ -476,33 +476,25 @@
           <!-- 1. Appearance & Themes -->
           <div class="settings-panel active" id="panel-appearance">
             <h4 class="panel-heading">Appearance & Themes</h4>
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Theme Palette</strong>
-                <small>Choose your color palette scheme</small>
-              </div>
-              <select id="select-theme" class="settings-select">
-                <!-- Filled from the shared theme list -->
-              </select>
+            <strong class="swatch-heading" id="theme-grid-label">Colours</strong>
+            <small class="swatch-hint">Auto follows your computer: Paper in light mode, Night in dark mode.</small>
+            <div id="theme-grid" role="group" aria-labelledby="theme-grid-label">
+              <!-- Filled from the shared theme list -->
             </div>
 
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Theme Aspect (Finish)</strong>
-                <small>Surface lighting and material finish</small>
-                <small id="aspect-note" hidden>This theme is flat, so it takes no finish.</small>
-              </div>
-              <select id="select-aspect" class="settings-select">
-                <option value="solid" selected>Solid (Matte)</option>
-                <option value="metallic">Metallic (Brushed Sheen)</option>
-                <option value="glass">Glass (Frosted Acrylic)</option>
-                <option value="crystal">Crystal (Cut &amp; Bright)</option>
-                <option value="neon">Neon Glow</option>
-                <option value="matte">Matte</option>
-                <option value="retro">Retro CRT</option>
-                <option value="holographic">Holographic</option>
-                <option value="carbon">Carbon</option>
-              </select>
+            <strong class="swatch-heading" id="look-grid-label">Look</strong>
+            <small class="swatch-hint">What the surfaces are made of. Every look works with every colour.</small>
+            <small class="swatch-hint" id="aspect-note" hidden>This theme is flat, so it takes no look.</small>
+            <div id="look-grid" class="swatch-grid" role="group" aria-labelledby="look-grid-label">
+              <button type="button" class="swatch-choice" data-look="solid" aria-pressed="false"><span class="look-sw look-sw-solid" aria-hidden="true"></span><span class="swatch-name">Solid</span></button>
+              <button type="button" class="swatch-choice" data-look="metallic" aria-pressed="false"><span class="look-sw look-sw-metallic" aria-hidden="true"></span><span class="swatch-name">Metallic</span></button>
+              <button type="button" class="swatch-choice" data-look="glass" aria-pressed="false"><span class="look-sw look-sw-glass" aria-hidden="true"></span><span class="swatch-name">Glass</span></button>
+              <button type="button" class="swatch-choice" data-look="crystal" aria-pressed="false"><span class="look-sw look-sw-crystal" aria-hidden="true"></span><span class="swatch-name">Crystal</span></button>
+              <button type="button" class="swatch-choice" data-look="neon" aria-pressed="false"><span class="look-sw look-sw-neon" aria-hidden="true"></span><span class="swatch-name">Neon Glow</span></button>
+              <button type="button" class="swatch-choice" data-look="matte" aria-pressed="false"><span class="look-sw look-sw-matte" aria-hidden="true"></span><span class="swatch-name">Matte</span></button>
+              <button type="button" class="swatch-choice" data-look="retro" aria-pressed="false"><span class="look-sw look-sw-retro" aria-hidden="true"></span><span class="swatch-name">Retro CRT</span></button>
+              <button type="button" class="swatch-choice" data-look="holographic" aria-pressed="false"><span class="look-sw look-sw-holographic" aria-hidden="true"></span><span class="swatch-name">Holographic</span></button>
+              <button type="button" class="swatch-choice" data-look="carbon" aria-pressed="false"><span class="look-sw look-sw-carbon" aria-hidden="true"></span><span class="swatch-name">Carbon</span></button>
             </div>
           </div>
 

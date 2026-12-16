@@ -47,8 +47,8 @@ const btnCloseSettingsModal = document.getElementById('btn-close-settings-modal'
 const btnCloseSettingsModalFooter = document.getElementById('btn-close-settings-modal-footer');
 const settingsNavBtns = document.querySelectorAll('.settings-nav-btn');
 const settingsPanels = document.querySelectorAll('.settings-panel');
-const selectTheme = document.getElementById('select-theme');
-const selectAspect = document.getElementById('select-aspect');
+const themeGrid = document.getElementById('theme-grid');
+const lookGrid = document.getElementById('look-grid');
 const selectEngine = document.getElementById('select-engine');
 const selectHomeDest = document.getElementById('select-home-dest');
 const customHomeGroup = document.getElementById('custom-home-group');
@@ -1607,21 +1607,47 @@ sendPrivacyOptions();
 const themeList = window.reconThemes;
 
 /** The theme and finish to show: those asked for, else the saved ones. */
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
 function currentLook(theme = null, aspect = null) {
-  const entry = themeChoice.findTheme(themeList,
-    theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME);
+  const saved = theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME;
+  const entry = themeChoice.findTheme(themeList, themeChoice.resolve(saved, systemDark.matches));
   const finish = themeChoice.validAspect(aspect || localStorage.getItem('recon_aspect'));
-  return { entry, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
+  const choice = saved === themeChoice.AUTO ? saved : entry.id;
+  return { entry, choice, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
 }
 
-/** The picker: every theme in the list, one heading for each of its groups. */
+/** The picker: Auto first, then every theme in the list, under its group. */
 function fillThemePicker() {
-  selectTheme.replaceChildren(...themeList.groups.map(group => {
-    const heading = document.createElement('optgroup');
-    heading.label = group.label;
-    heading.append(...themeList.themes.filter(t => t.group === group.id).map(t =>
-      new Option(t.id === themeChoice.DEFAULT_THEME ? `${t.label} (default)` : t.label, t.id)));
-    return heading;
+  const choice = (id, label, swatch) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'swatch-choice';
+    button.dataset.themeId = id;
+    button.setAttribute('aria-pressed', 'false');
+    const sample = document.createElement('span');
+    sample.className = 'theme-sw';
+    sample.setAttribute('aria-hidden', 'true');
+    for (const [name, colour] of Object.entries(swatch)) sample.style.setProperty(`--sw-${name}`, colour);
+    const words = document.createElement('span');
+    words.className = 'swatch-name';
+    words.textContent = label;
+    button.append(sample, words);
+    return button;
+  };
+  themeGrid.replaceChildren(...themeList.groups.flatMap(group => {
+    const grid = document.createElement('div');
+    grid.className = 'swatch-grid';
+    const themes = themeList.themes.filter(t => t.group === group.id);
+    if (group.id === 'shared') {
+      grid.append(choice(themeChoice.AUTO, 'Auto', { desk: '#e8ebf0', page: '#171a21', accent: '#7c9cff' }));
+    }
+    grid.append(...themes.map(t => choice(t.id, t.label, t.swatch)));
+    if (group.id === 'shared') return [grid];
+    const heading = document.createElement('div');
+    heading.className = 'swatch-group-label';
+    heading.textContent = group.label;
+    return [heading, grid];
   }));
 }
 
@@ -1635,16 +1661,18 @@ function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
   page.dataset.barTone = getComputedStyle(document.getElementById('recon-navbar')).colorScheme;
 
   if (persist) {
-    localStorage.setItem('recon_theme', look.entry.id);
+    localStorage.setItem('recon_theme', look.choice);
     localStorage.setItem('recon_aspect', look.aspect);
   }
 
-  if (selectTheme) selectTheme.value = look.entry.id;
-  if (selectAspect) {
-    selectAspect.value = look.surface;
-    selectAspect.disabled = look.entry.flat;
-    document.getElementById('aspect-note').hidden = !look.entry.flat;
+  for (const button of themeGrid.querySelectorAll('[data-theme-id]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.themeId === look.choice));
   }
+  for (const button of lookGrid.querySelectorAll('[data-look]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.look === look.surface));
+    button.disabled = look.entry.flat;
+  }
+  document.getElementById('aspect-note').hidden = !look.entry.flat;
 
   // Broadcast to all active webviews
   tabs.forEach(tab => {
@@ -1702,12 +1730,19 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
 
 fillThemePicker();
 
-selectTheme.addEventListener('change', (e) => {
-  applyThemeAndAspect(e.target.value, null);
+themeGrid.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-theme-id]');
+  if (button) applyThemeAndAspect(button.dataset.themeId, null);
 });
 
-selectAspect.addEventListener('change', (e) => {
-  applyThemeAndAspect(null, e.target.value);
+lookGrid.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-look]');
+  if (button) applyThemeAndAspect(null, button.dataset.look);
+});
+
+// Auto changes with the computer, while the browser is open
+systemDark.addEventListener('change', () => {
+  if (localStorage.getItem('recon_theme') === themeChoice.AUTO) applyThemeAndAspect(null, null, { persist: false });
 });
 
 // ==========================================================================

@@ -1241,17 +1241,7 @@ function openSettingsModal(tabId = 'appearance') {
 
   switchSettingsTab(tabId);
 
-  if (tabId === 'about') {
-    loadAboutSettingsInfo();
-  } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-    loadAndRenderHistory();
-  } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
-    loadAndRenderVault();
-  } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
-    loadAndRenderContainersSettings();
-  } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
-    checkDefaultBrowserStatus();
-  }
+  loadSettingsTab(tabId);
 
   if (settingsModal && !settingsModal.open) {
     settingsModal.showModal();
@@ -1286,31 +1276,39 @@ if (btnCloseSettingsModalFooter) {
   btnCloseSettingsModalFooter.addEventListener('click', closeSettingsModal);
 }
 
+// What a Settings page needs loaded, however it was opened: the list at the side,
+// a menu, or Spotlight.
+function loadSettingsTab(tabId) {
+  if (tabId === 'about') {
+    loadAboutSettingsInfo();
+  } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
+    loadAndRenderHistory();
+  } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
+    loadAndRenderVault();
+  } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
+    loadAndRenderContainersSettings();
+  } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
+    loadSyncSettings();
+  } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
+    loadAndRenderArchives();
+  } else if (tabId === 'privacy' && typeof loadShields2Settings === 'function') {
+    loadShields2Settings();
+  } else if (tabId === 'studio' && typeof loadStudioSettings === 'function') {
+    loadStudioSettings();
+  } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
+    checkDefaultBrowserStatus();
+  } else if (tabId === 'gateway' && typeof loadGatewaySettings === 'function') {
+    loadGatewaySettings();
+  } else if (tabId === 'workspaces' && typeof loadWorkspacesSettings === 'function') {
+    loadWorkspacesSettings();
+  }
+}
+
 settingsNavBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const tabId = btn.getAttribute('data-tab');
     switchSettingsTab(tabId);
-    if (tabId === 'about') {
-      loadAboutSettingsInfo();
-    } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-      loadAndRenderHistory();
-    } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
-      loadAndRenderVault();
-    } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
-      loadSyncSettings();
-    } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
-      loadAndRenderArchives();
-    } else if (tabId === 'privacy' && typeof loadShields2Settings === 'function') {
-      loadShields2Settings();
-    } else if (tabId === 'studio' && typeof loadStudioSettings === 'function') {
-      loadStudioSettings();
-    } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
-      checkDefaultBrowserStatus();
-    } else if (tabId === 'gateway' && typeof loadGatewaySettings === 'function') {
-      loadGatewaySettings();
-    } else if (tabId === 'workspaces' && typeof loadWorkspacesSettings === 'function') {
-      loadWorkspacesSettings();
-    }
+    loadSettingsTab(tabId);
   });
 });
 
@@ -5560,7 +5558,7 @@ async function loadAndRenderContainersSettings() {
       : `<span style="font-size: 11px; color: var(--text-muted);">Direct Connection</span>`;
 
     const deleteBtn = !c.isDefault
-      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: var(--accent-red); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
+      ? `<button class="btn-danger-quiet btn-delete-container" data-id="${c.id}">Delete</button>`
       : '';
 
     row.innerHTML = `
@@ -5989,7 +5987,7 @@ async function loadWorkspacesSettings() {
             </div>
           </div>
           <div style="display: flex; gap: 6px;">
-            ${!isDefault ? `<button class="btn-subtle tb-btn btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
+            ${!isDefault ? `<button class="btn-danger-quiet btn-del-workspace" data-id="${escapeHtml(ws.id)}">Delete</button>` : ''}
           </div>
         </div>
       `;

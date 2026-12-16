@@ -15,7 +15,7 @@ const pages = read('src/main/app-pages.js');
 // looks are now the shared files, which paint by the shared names, so a surface gets a look by wearing its name.
 describe('Looks: Metallic, Glass and Crystal reach every surface', () => {
   it('loads all three shared look files in the window and serves them', () => {
-    for (const file of ['metallic', 'glass', 'crystal']) {
+    for (const file of ['metallic', 'glass', 'crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon']) {
       assert.match(html, new RegExp(`href="shared/theme/${file}\\.css"`), file);
       assert.ok(pages.includes(`/renderer/shared/theme/${file}.css`), `${file} is served to the window`);
     }

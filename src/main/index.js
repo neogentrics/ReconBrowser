@@ -955,16 +955,31 @@ ipcMain.handle('vault:is-available', () => vault.isAvailable());
 // ==========================================================================
 // Browsing History IPC Handlers (v1.4.0)
 // ==========================================================================
-let historyClearOnQuit = false;
+// Cookies and cache belong to sessions: the browser's own and each container's.
+async function clearSiteData({ cookies = false, cache = false }) {
+  if (!cookies && !cache) return;
+  const partitions = new Set(['persist:recon_default', ...containerManager.getContainers().map(c => containerManager.getPartitionKey(c.id))]);
+  const sessions = [session.defaultSession, ...[...partitions].map(p => session.fromPartition(p))];
+  await Promise.all(sessions.flatMap(ses => [
+    ...(cookies ? [ses.clearStorageData()] : []),
+    ...(cache ? [ses.clearCache()] : [])
+  ]));
+}
+ipcMain.handle('history:get-settings', () => historyManager.getSettings());
+ipcMain.handle('history:set-settings', (event, patch) => historyManager.setSettings(patch));
+ipcMain.handle('history:usage', () => historyManager.usage());
+ipcMain.handle('history:clear-data', async (event, { range, kinds = {} }) => {
+  if (kinds.history) historyManager.clear(range);
+  await clearSiteData(kinds);
+  return true;
+});
 ipcMain.handle('history:get-all', () => historyManager.getAll());
 ipcMain.handle('history:get-grouped', (event, query) => historyManager.getGroupedByDay(query));
 ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));
 ipcMain.handle('history:clear', (event, range) => historyManager.clear(range));
-ipcMain.handle('history:get-clear-on-quit', () => historyClearOnQuit);
 ipcMain.handle('history:set-clear-on-quit', (event, val) => {
-  historyClearOnQuit = Boolean(val);
-  return historyClearOnQuit;
+  return historyManager.setSettings({ exit: { history: Boolean(val) } }).exit.history;
 });
 
 // ==========================================================================
@@ -1760,6 +1775,15 @@ const startup = app.whenReady().then(async () => {
     console.warn('[Recon Migration] Startup audit warning:', err.message);
   }
   applyDohConfig();
+  // What should have gone when the browser last closed goes now, if closing did not finish it
+  try {
+    if (historyManager.clearsOnExit()) historyManager.clear('all');
+    else historyManager.prune();
+    await clearSiteData(historyManager.getSettings().exit);
+  } catch (err) {
+    console.warn('[Recon History] Could not clear on start:', err.message);
+  }
+  setInterval(() => historyManager.prune(), 60 * 60 * 1000).unref();
   await initAppLink();
   // So Recon Towers apps list this one as installed even when it isn't running
   recordInstalled({ app, shared: sharedFolder({ home: app.getPath('home') }) });
@@ -1799,11 +1823,12 @@ app.on('second-instance', (_event, argv, cwd) => {
 
 app.on('will-quit', async () => {
   localControl.shutdown(); // first and at once: its socket must not outlive the app
-  if (historyClearOnQuit) {
+  if (historyManager.clearsOnExit()) {
     try {
       historyManager.clear('all');
     } catch {}
   }
+  clearSiteData(historyManager.getSettings().exit).catch(() => {});
   if (appLinkInstance) {
     await appLinkInstance.stop();
     appLinkInstance = null;

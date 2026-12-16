@@ -14,6 +14,62 @@ const REPEAT_WINDOW_MS = 4000;
 // A page sets its title shortly after it loads. Later changes are ignored.
 const TITLE_WINDOW_MS = 30000;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// What Settings > History can change. keepDays: 0 keeps for ever, -1 until the browser closes.
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  searches: true,
+  keepDays: 0,
+  maxEntries: 5000,
+  exceptions: [],
+  exit: { history: false, cookies: false, cache: false }
+};
+const KEEP_DAYS = [0, 365, 90, 30, 7, -1];
+const MAX_ENTRIES = [1000, 5000, 20000, 50000];
+
+/** A results page of a search engine the address bar uses. */
+function isSearch(address) {
+  let url;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  if (!url.searchParams.get('q')) return false;
+  const host = url.hostname.replace(/^www\./, '');
+  if (host === 'duckduckgo.com' || host === 'search.brave.com' || host === 'startpage.com') return true;
+  return (/^google\.[a-z.]+$/.test(host) || host === 'bing.com') && url.pathname === '/search';
+}
+
+/** A site as typed into the exceptions list, as a bare host name. */
+function siteName(typed) {
+  const text = String(typed || '').trim().toLowerCase();
+  if (!text) return null;
+  try {
+    return new URL(text.includes('://') ? text : `https://${text}`).hostname.replace(/^www\./, '') || null;
+  } catch {
+    return null;
+  }
+}
+
+function cleanSettings(given = {}, base = DEFAULT_SETTINGS) {
+  const bool = (value, was) => (typeof value === 'boolean' ? value : was);
+  const exit = given.exit || {};
+  return {
+    enabled: bool(given.enabled, base.enabled),
+    searches: bool(given.searches, base.searches),
+    keepDays: KEEP_DAYS.includes(given.keepDays) ? given.keepDays : base.keepDays,
+    maxEntries: MAX_ENTRIES.includes(given.maxEntries) ? given.maxEntries : base.maxEntries,
+    exceptions: Array.isArray(given.exceptions) ? [...new Set(given.exceptions.map(siteName).filter(Boolean))] : [...base.exceptions],
+    exit: {
+      history: bool(exit.history, base.exit.history),
+      cookies: bool(exit.cookies, base.exit.cookies),
+      cache: bool(exit.cache, base.exit.cache)
+    }
+  };
+}
+
 const isInside = (file, dir) => {
   const relative = path.relative(dir, file);
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
@@ -60,9 +116,55 @@ class HistoryManager {
   constructor({ internalDirs = [] } = {}) {
     this.internalDirs = internalDirs;
     this.historyPath = path.join(app.getPath('userData'), 'recon_history.json');
+    this.settingsPath = path.join(app.getPath('userData'), 'recon_history_settings.json');
+    this.settings = cleanSettings();
+    try {
+      this.settings = cleanSettings(JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')));
+    } catch {
+      // None saved yet: everything as it was before there were settings
+    }
     this.memoryCache = null;
     this.lastAdded = null;
     this.loadFailed = false;
+  }
+
+  getSettings() {
+    return structuredClone(this.settings);
+  }
+
+  setSettings(patch = {}) {
+    const next = cleanSettings({ ...this.settings, ...patch, exit: { ...this.settings.exit, ...patch.exit } }, this.settings);
+    fs.writeFileSync(this.settingsPath, JSON.stringify(next, null, 2), 'utf8');
+    this.settings = next;
+    this.prune();
+    return this.getSettings();
+  }
+
+  /** Removes what is older than the chosen time, and what is over the chosen number. */
+  prune(now = Date.now()) {
+    const all = this.load();
+    if (this.loadFailed) return 0;
+    const { keepDays, maxEntries } = this.settings;
+    let kept = keepDays > 0 ? all.filter(item => item.timestamp >= now - keepDays * DAY_MS) : all;
+    if (kept.length > maxEntries) kept = kept.slice(0, maxEntries);
+    if (kept.length === all.length) return 0;
+    this.save(kept);
+    return all.length - kept.length;
+  }
+
+  /** Whether what is kept should go when the browser closes. */
+  clearsOnExit() {
+    return this.settings.exit.history || this.settings.keepDays === -1;
+  }
+
+  usage() {
+    let bytes = 0;
+    try {
+      bytes = fs.statSync(this.historyPath).size;
+    } catch {
+      // Nothing saved yet
+    }
+    return { entries: this.load().length, bytes };
   }
 
   load() {
@@ -108,6 +210,10 @@ class HistoryManager {
     const record = recordableAddress(address, this.internalDirs);
     if (!record) return null;
     const { url, challenge } = record;
+    if (!this.settings.enabled) return null;
+    if (!this.settings.searches && isSearch(url)) return null;
+    const site = siteName(url);
+    if (site && this.settings.exceptions.some(name => site === name || site.endsWith(`.${name}`))) return null;
 
     const cleanTitle = !title || title === address ? url : title;
     const now = Date.now();
@@ -132,9 +238,8 @@ class HistoryManager {
     };
 
     all.unshift(entry);
-    // Keep up to 5,000 entries
-    if (all.length > 5000) {
-      all.length = 5000;
+    if (all.length > this.settings.maxEntries) {
+      all.length = this.settings.maxEntries;
     }
 
     this.lastAdded = { url, time: now, challenge };
@@ -188,7 +293,7 @@ class HistoryManager {
       });
     }
     if (fresh.length === 0) return { added: 0 };
-    const combined = [...all, ...fresh].sort((a, b) => b.timestamp - a.timestamp).slice(0, 5000);
+    const combined = [...all, ...fresh].sort((a, b) => b.timestamp - a.timestamp).slice(0, this.settings.maxEntries);
     const kept = new Set(combined);
     if (!this.save(combined)) throw new Error('The history could not be saved.');
     return { added: fresh.filter(v => kept.has(v)).length };
@@ -279,4 +384,4 @@ class HistoryManager {
   }
 }
 
-module.exports = { HistoryManager, recordableAddress };
+module.exports = { HistoryManager, recordableAddress, isSearch, DEFAULT_SETTINGS };

@@ -704,36 +704,80 @@
 
           <!-- 4. Browsing History Panel -->
           <div class="settings-panel" id="panel-history">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px;">
-              <h4 class="panel-heading" style="margin: 0;">Browsing History</h4>
-              <button id="btn-open-full-history-tab" type="button" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 12px; background: var(--accent-purple); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                <span>🚀 Open Dedicated History Tab (Ctrl+H)</span>
-              </button>
-            </div>
-            
-            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-              <input type="text" id="input-history-search" class="settings-input" placeholder="Search history by title or URL..." style="flex: 1;" />
-            </div>
-
-            <div class="history-controls-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 6px; margin-bottom: 14px; flex-wrap: wrap;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="font-size: 11.5px; color: var(--text-muted);">Clear range:</span>
-                <select id="select-clear-history-range" class="settings-select" style="font-size: 11.5px; padding: 3px 8px; height: 26px;">
-                  <option value="1h">Last hour</option>
-                  <option value="24h" selected>Last 24 hours</option>
-                  <option value="7d">Last 7 days</option>
-                  <option value="all">All time</option>
-                </select>
-                <button id="btn-clear-history" class="btn-danger" style="font-size: 11.5px; padding: 4px 10px; background: #dc2626; color: white; border: none; border-radius: 4px; cursor: pointer;">Clear Browsing Data</button>
+            <h4 class="panel-heading">Browsing History</h4>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Your history</strong>
+                <small id="history-usage">Counting…</small>
               </div>
-              <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); cursor: pointer;">
-                <input type="checkbox" id="toggle-history-clear-on-quit" class="recon-checkbox" />
-                <span>Clear on browser exit</span>
-              </label>
+              <button id="btn-open-full-history-tab" type="button" class="btn-subtle tb-btn">Open History (Ctrl+H)</button>
             </div>
 
-            <div id="history-groups-container" style="padding-right: 4px;">
-              <div style="text-align: center; color: var(--text-muted); padding: 24px; font-size: 12px;">Loading browsing history...</div>
+            <h5 class="subpanel-heading">What is kept</h5>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Keep a history of the pages I visit</strong><small>Off means new pages are not written down. What is already there stays until you clear it.</small></span>
+              <input type="checkbox" id="history-enabled" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Include my searches</strong><small>Off leaves out the results pages of DuckDuckGo, Google, Bing, Brave and Startpage.</small></span>
+              <input type="checkbox" id="history-searches" class="recon-checkbox" />
+            </label>
+            <p class="setting-note">Ephemeral tabs are never kept in history. Recon Browser never saves what you type into forms.</p>
+
+            <h5 class="subpanel-heading">How long</h5>
+            <label class="setting-row">
+              <span class="setting-label-group"><strong>Keep history for</strong><small>Older pages are removed by themselves.</small></span>
+              <select id="history-keep" class="settings-select">
+                <option value="0">For ever</option>
+                <option value="365">1 year</option>
+                <option value="90">90 days</option>
+                <option value="30">30 days</option>
+                <option value="7">7 days</option>
+                <option value="-1">Until I close the browser</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span class="setting-label-group"><strong>Most pages to keep</strong><small>When there are more, the oldest go first.</small></span>
+              <select id="history-max" class="settings-select">
+                <option value="1000">1,000</option>
+                <option value="5000">5,000</option>
+                <option value="20000">20,000</option>
+                <option value="50000">50,000</option>
+              </select>
+            </label>
+
+            <h5 class="subpanel-heading">Sites to leave out</h5>
+            <label class="setting-block-label" for="history-exceptions">Nothing from these sites is written down. One site on each line, such as example.com.</label>
+            <textarea id="history-exceptions" class="settings-input history-exceptions" rows="3" spellcheck="false"></textarea>
+
+            <h5 class="subpanel-heading">When I close the browser</h5>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Clear my history</strong><small>The list of pages you visited.</small></span>
+              <input type="checkbox" id="history-exit-history" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Clear cookies and site data</strong><small>Signs you out of websites, in every container.</small></span>
+              <input type="checkbox" id="history-exit-cookies" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Clear the cache</strong><small>Copies of pictures and files that make pages load faster.</small></span>
+              <input type="checkbox" id="history-exit-cache" class="recon-checkbox" />
+            </label>
+            <p class="setting-note">If the browser closes before it finishes clearing, it clears the next time it opens.</p>
+
+            <h5 class="subpanel-heading">Clear now</h5>
+            <div class="history-clear-now">
+              <label><input type="checkbox" id="history-now-history" class="recon-checkbox" checked /> History from
+                <select id="history-now-range" class="settings-select">
+                  <option value="1h">the last hour</option>
+                  <option value="24h" selected>the last 24 hours</option>
+                  <option value="7d">the last 7 days</option>
+                  <option value="all">all time</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="history-now-cookies" class="recon-checkbox" /> Cookies and site data (all of it, whenever it was saved)</label>
+              <label><input type="checkbox" id="history-now-cache" class="recon-checkbox" /> The cache (all of it)</label>
+              <button type="button" id="history-now-clear" class="btn-danger-quiet">Clear now…</button>
             </div>
           </div>
 

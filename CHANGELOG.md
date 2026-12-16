@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Themes and looks are picked from a grid of swatches in Settings, with the same names and order as RT Markdown Reader. New: Auto, which follows your computer's light or dark mode.
 
+### Added
+
+- History settings: keep history or not, leave out searches or chosen sites, how long and how many pages to keep, and what to clear when you close the browser. The list of pages itself is in the History tab (Ctrl+H).
+
 ### Fixed
 
 - Lists in Settings use the window's height and scroll with the page, not in a short box of their own.

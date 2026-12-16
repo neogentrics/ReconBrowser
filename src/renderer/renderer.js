@@ -586,8 +586,9 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
-      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
-      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
+      ipcRenderer.invoke('history:get-settings').then(settings => {
+        replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${Boolean(settings.exit.history)};`);
+      });
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -616,9 +617,6 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_CLEAR_QUIT:')) {
       const val = msg.replace('RECON_HISTORY_CLEAR_QUIT:', '').trim() === 'true';
-      // Saved too, because every new window re-sends the stored value on load
-      localStorage.setItem('recon_history_clear_on_quit', String(val));
-      if (toggleHistoryClearOnQuit) toggleHistoryClearOnQuit.checked = val;
       ipcRenderer.invoke('history:set-clear-on-quit', val);
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
@@ -1289,8 +1287,8 @@ if (btnCloseSettingsModalFooter) {
 function loadSettingsTab(tabId) {
   if (tabId === 'about') {
     loadAboutSettingsInfo();
-  } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-    loadAndRenderHistory();
+  } else if (tabId === 'history') {
+    loadHistorySettings();
   } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
     loadAndRenderVault();
   } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
@@ -3397,134 +3395,68 @@ ipcRenderer.on('media-detected-update', () => {
 // Browsing History Tracking System (v1.4.0)
 // ==========================================================================
 const btnHistoryToggle = document.getElementById('btn-history-toggle');
-const inputHistorySearch = document.getElementById('input-history-search');
-const selectClearHistoryRange = document.getElementById('select-clear-history-range');
-const btnClearHistory = document.getElementById('btn-clear-history');
-const toggleHistoryClearOnQuit = document.getElementById('toggle-history-clear-on-quit');
-const historyGroupsContainer = document.getElementById('history-groups-container');
+// Settings > History: the settings themselves. The list of pages is the History tab.
+const historyField = (name) => document.getElementById(`history-${name}`);
 
-async function loadAndRenderHistory(query = '') {
-  if (!historyGroupsContainer) return;
+async function loadHistorySettings() {
+  const [settings, usage] = await Promise.all([ipcRenderer.invoke('history:get-settings'), ipcRenderer.invoke('history:usage')]);
+  historyField('enabled').checked = settings.enabled;
+  historyField('searches').checked = settings.searches;
+  historyField('keep').value = String(settings.keepDays);
+  historyField('max').value = String(settings.maxEntries);
+  historyField('exceptions').value = settings.exceptions.join('\n');
+  for (const kind of ['history', 'cookies', 'cache']) historyField(`exit-${kind}`).checked = settings.exit[kind];
+  const size = usage.bytes < 1024 * 1024 ? `${Math.ceil(usage.bytes / 1024)} KB` : `${(usage.bytes / 1024 / 1024).toFixed(1)} MB`;
+  historyField('usage').textContent = usage.entries
+    ? `${usage.entries.toLocaleString()} ${usage.entries === 1 ? 'page' : 'pages'}, ${size} on this computer.`
+    : 'Nothing is saved just now.';
+}
+
+async function saveHistorySettings(patch) {
   try {
-    const groups = await ipcRenderer.invoke('history:get-grouped', query);
-    if (!groups || groups.length === 0) {
-      historyGroupsContainer.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); padding: 32px 16px; font-size: 12px;">
-          ${query ? 'No history matching your search.' : 'No browsing history recorded yet.'}
-        </div>`;
-      return;
-    }
-
-    historyGroupsContainer.innerHTML = groups.map(group => {
-      const itemsHtml = group.items.map(item => {
-        const d = new Date(item.timestamp);
-        const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `
-          <div class="history-item-row" data-url="${escapeHtml(item.url)}">
-            <span class="history-time">${timeStr}</span>
-            <div class="history-item-info">
-              <span class="history-item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span>
-              <span class="history-item-url" title="${escapeHtml(item.url)}">${escapeHtml(item.url)}</span>
-            </div>
-            <button class="history-item-del" data-id="${item.id}" title="Remove from history">×</button>
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div class="history-day-card">
-          <div class="history-day-header">
-            <div class="history-day-left">
-              <span class="day-toggle-arrow">▼</span>
-              <span class="day-title">${escapeHtml(group.label)}</span>
-            </div>
-            <span class="day-count">${group.items.length} ${group.items.length === 1 ? 'page' : 'pages'}</span>
-          </div>
-          <div class="history-items-list">
-            ${itemsHtml}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    // Wire day card collapsible toggle
-    historyGroupsContainer.querySelectorAll('.history-day-header').forEach(hdr => {
-      hdr.addEventListener('click', () => {
-        const card = hdr.closest('.history-day-card');
-        if (card) card.classList.toggle('collapsed');
-      });
-    });
-
-    // Wire click to navigate and delete
-    historyGroupsContainer.querySelectorAll('.history-item-row').forEach(row => {
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.history-item-del')) {
-          e.stopPropagation();
-          const delId = e.target.closest('.history-item-del').getAttribute('data-id');
-          if (delId) deleteHistoryItem(delId);
-          return;
-        }
-        const url = row.getAttribute('data-url');
-        if (url) {
-          closeSettingsModal();
-          const activeTab = tabs.get(activeTabId);
-          if (activeTab && activeTab.webviewEl) {
-            navigate(activeTab.webviewEl, url);
-          } else {
-            createTab(url, true);
-          }
-        }
-      });
-    });
+    await ipcRenderer.invoke('history:set-settings', patch);
   } catch (err) {
-    console.error('[Recon History] Failed to load history:', err);
-    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load history</div>`;
+    showToast('That setting could not be saved');
   }
+  loadHistorySettings();
 }
 
-async function deleteHistoryItem(id) {
+historyField('enabled').addEventListener('change', (e) => saveHistorySettings({ enabled: e.target.checked }));
+historyField('searches').addEventListener('change', (e) => saveHistorySettings({ searches: e.target.checked }));
+historyField('keep').addEventListener('change', (e) => {
+  const keepDays = Number(e.target.value);
+  if (keepDays > 0 && !confirm(`History older than ${keepDays} days will be deleted now. Carry on?`)) return loadHistorySettings();
+  saveHistorySettings({ keepDays });
+});
+historyField('max').addEventListener('change', (e) => saveHistorySettings({ maxEntries: Number(e.target.value) }));
+historyField('exceptions').addEventListener('change', (e) => saveHistorySettings({ exceptions: e.target.value.split('\n') }));
+for (const kind of ['history', 'cookies', 'cache']) {
+  historyField(`exit-${kind}`).addEventListener('change', (e) => saveHistorySettings({ exit: { [kind]: e.target.checked } }));
+}
+
+historyField('now-clear').addEventListener('click', async () => {
+  const kinds = { history: historyField('now-history').checked, cookies: historyField('now-cookies').checked, cache: historyField('now-cache').checked };
+  const range = historyField('now-range');
+  const going = [
+    kinds.history && `your history from ${range.selectedOptions[0].text}`,
+    kinds.cookies && 'all cookies and site data (you will be signed out of websites)',
+    kinds.cache && 'the whole cache'
+  ].filter(Boolean);
+  if (!going.length) return showToast('Tick what to clear first');
+  if (!confirm(`This deletes:\n\n• ${going.join('\n• ')}\n\nIt cannot be undone.`)) return;
   try {
-    await ipcRenderer.invoke('history:delete', id);
-    const q = inputHistorySearch ? inputHistorySearch.value.trim() : '';
-    await loadAndRenderHistory(q);
-    showToast('Entry removed from history');
+    await ipcRenderer.invoke('history:clear-data', { range: range.value, kinds });
+    showToast('Cleared');
   } catch (err) {
-    showToast('Failed to delete history entry');
+    showToast('That could not all be cleared');
   }
-}
+  loadHistorySettings();
+});
 
-if (btnClearHistory) {
-  btnClearHistory.addEventListener('click', async () => {
-    const range = selectClearHistoryRange ? selectClearHistoryRange.value : '24h';
-    const rangeLabels = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days', 'all': 'all time' };
-    try {
-      await ipcRenderer.invoke('history:clear', range);
-      await loadAndRenderHistory();
-      showToast(`Browsing history cleared (${rangeLabels[range] || range})`);
-    } catch (err) {
-      showToast('Failed to clear history');
-    }
-  });
-}
-
-let historySearchTimer = null;
-if (inputHistorySearch) {
-  inputHistorySearch.addEventListener('input', (e) => {
-    clearTimeout(historySearchTimer);
-    historySearchTimer = setTimeout(() => {
-      loadAndRenderHistory(e.target.value.trim());
-    }, 200);
-  });
-}
-
-if (toggleHistoryClearOnQuit) {
-  const savedVal = localStorage.getItem('recon_history_clear_on_quit') === 'true';
-  toggleHistoryClearOnQuit.checked = savedVal;
-  ipcRenderer.invoke('history:set-clear-on-quit', savedVal);
-  toggleHistoryClearOnQuit.addEventListener('change', (e) => {
-    localStorage.setItem('recon_history_clear_on_quit', String(e.target.checked));
-    ipcRenderer.invoke('history:set-clear-on-quit', e.target.checked);
-  });
+// "Clear on browser exit" used to be kept by the window. It is carried over once.
+if (localStorage.getItem('recon_history_clear_on_quit') !== null) {
+  const was = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+  ipcRenderer.invoke('history:set-clear-on-quit', was).then(() => localStorage.removeItem('recon_history_clear_on_quit'));
 }
 
 if (btnHistoryToggle) {

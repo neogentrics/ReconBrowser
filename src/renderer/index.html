@@ -1255,26 +1255,29 @@
           <!-- 13. Decentralized Gateway (v1.9.0) -->
           <div class="settings-panel" id="panel-gateway">
             <h4 class="panel-heading" style="margin-bottom: 12px;">Decentralized Gateway — IPFS &amp; Gemini</h4>
-            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">
-              Access sovereign, decentralized web networks natively without third-party extensions. Built-in protocol handling for <strong>ipfs://</strong>, <strong>ipns://</strong>, and <strong>gemini://</strong>.
-            </p>
+            <div class="setting-explainer">
+              <strong>What is this?</strong>
+              <p><strong>Gemini</strong> is a second, much simpler web: pages of text and links, with no ads, scripts or tracking. Its addresses start with <code>gemini://</code>. It has nothing to do with Google's AI of the same name. To try it safely, press "Open the Gemini home page" below.</p>
+              <p><strong>IPFS</strong> is a way to fetch a file by what is in it instead of by which server it is on. Its addresses start with <code>ipfs://</code>. Unless you run IPFS yourself, the file comes through a public website called a gateway, and that gateway can see what you open. To try it safely, press "Open an example IPFS page (Wikipedia)".</p>
+              <p>You do not need either for the ordinary web.</p>
+            </div>
 
             <h5 class="subpanel-heading" style="margin-bottom: 8px;">🪐 IPFS &amp; IPNS Gateway</h5>
             <div class="setting-row" style="margin-bottom: 10px;">
               <div class="setting-label-group">
-                <strong>Local Daemon Status</strong>
-                <small>IPFS node running on 127.0.0.1:5001 / :8080</small>
+                <strong>IPFS on this computer</strong>
+                <small>Whether an IPFS app is running here (ports 5001 and 8080). Most people don't have one.</small>
               </div>
               <div style="display: flex; align-items: center; gap: 10px;">
                 <span id="ipfs-node-status" style="font-size: 12px; color: var(--text-muted);">Probing…</span>
-                <button id="btn-check-ipfs-daemon" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 10px;">Probe Daemon</button>
+                <button id="btn-check-ipfs-daemon" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 10px;">Check for IPFS on this computer</button>
               </div>
             </div>
 
             <div class="setting-row" style="margin-bottom: 10px;">
               <div class="setting-label-group">
                 <strong>Preferred IPFS Gateway</strong>
-                <small>Gateway used to resolve ipfs:// and ipns:// content</small>
+                <small>The website that fetches ipfs:// and ipns:// addresses for you</small>
               </div>
               <select id="select-ipfs-gateway" class="settings-select">
                 <option value="auto" selected>Auto (Local Daemon → ipfs.io Fallback)</option>
@@ -1287,7 +1290,7 @@
             </div>
 
             <div style="margin-bottom: 18px;">
-              <button id="btn-test-ipfs-link" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔗 Open Sample IPFS Capsule</button>
+              <button id="btn-test-ipfs-link" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔗 Open an example IPFS page (Wikipedia)</button>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🚀 Gemini Space Protocol</h5>
@@ -1296,11 +1299,11 @@
                 <strong>Gemini home page</strong>
                 <small>The page that opens first in the Gemini viewer. Clear it to go back to the usual one.</small>
               </div>
-              <input type="text" id="input-gemini-home" class="settings-input" placeholder="gemini://gemini.circumlunar.space/" style="width: 280px;" />
+              <input type="text" id="input-gemini-home" class="settings-input" placeholder="gemini://geminiprotocol.net/" style="width: 280px;" />
             </div>
 
             <div style="margin-bottom: 18px; margin-top: 10px;">
-              <button id="btn-open-gemini-home" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">🚀 Launch Gemini Space</button>
+              <button id="btn-open-gemini-home" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">🚀 Open the Gemini home page</button>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🛡️ Generation 1 Store Health &amp; Migration Audit</h5>

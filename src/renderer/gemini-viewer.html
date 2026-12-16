@@ -2,7 +2,7 @@
 <html lang="en" data-theme="cyber" data-tone="dark">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3MvHmMy+tBtxBuFNZrwM9kdR+ErXCWVt1+PYt/F+e68='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kxOqgZaIJyf511vXl6qKwnIuqhKMF7tbpaKGw4fkBuk='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon Gemini Viewer</title>
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
@@ -262,6 +262,18 @@
       height: 12px;
     }
 
+    .gemini-intro {
+      background: var(--card-bg, #111827);
+      border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 14px;
+    }
+    .gemini-intro[hidden] { display: none; }
+    .gemini-intro-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .gemini-intro p { margin: 0; }
+    .gemini-intro .gemini-capsules { margin-top: 10px; }
+
     /* Loading state */
     .gemini-loading {
       display: flex;
@@ -354,6 +366,14 @@
       </div>
     </div>
 
+    <div class="gemini-intro" id="gemini-intro" hidden>
+      <div class="gemini-intro-top">
+        <p>Gemini is a plain, text-only web with no ads or tracking. Type a <code>gemini://</code> address, or pick one below.</p>
+        <button class="action-btn" id="btn-close-intro">Got it</button>
+      </div>
+      <div class="gemini-capsules" id="gemini-intro-capsules"></div>
+    </div>
+
     <div class="capsule-card" id="capsule-body">
       <div class="gemini-loading">
         <div class="spinner"></div>
@@ -364,7 +384,7 @@
 
   <script>
     const urlParams = new URLSearchParams(window.location.search);
-    let currentGeminiUrl = urlParams.get('url') || 'gemini://gemini.circumlunar.space/';
+    let currentGeminiUrl = urlParams.get('url') || 'gemini://geminiprotocol.net/';
     let rawGemtextSource = '';
     let isRawMode = false;
     let parsedHtmlContent = '';
@@ -460,10 +480,29 @@
     }
 
     const CAPSULES = [
-      ['gemini://gemini.circumlunar.space/', 'Project Gemini (the original home page)'],
-      ['gemini://geminiprotocol.net/', 'Gemini protocol: news and software'],
+      ['gemini://geminiprotocol.net/', 'Project Gemini: the home page'],
+      ['gemini://gemini.circumlunar.space/', 'Circumlunar: the original server'],
       ['gemini://geminiprotocol.net/docs/', 'Gemini protocol: documentation']
     ];
+
+    // Shown until it is closed once
+    const INTRO_SEEN = 'recon_gemini_intro_seen';
+    const elIntro = document.getElementById('gemini-intro');
+    let introSeen = false;
+    try { introSeen = localStorage.getItem(INTRO_SEEN) === '1'; } catch (e) { /* no storage: show it */ }
+    if (!introSeen) {
+      const list = document.getElementById('gemini-intro-capsules');
+      list.innerHTML = CAPSULES.map(([url, name]) => `<a href="${url}" class="gemini-link">${escapeHtml(name)}</a>`).join('');
+      list.querySelectorAll('a').forEach(a => a.addEventListener('click', (e) => {
+        e.preventDefault();
+        console.log('RECON_GEMINI_NAV:' + a.getAttribute('href'));
+      }));
+      elIntro.hidden = false;
+      document.getElementById('btn-close-intro').addEventListener('click', () => {
+        elIntro.hidden = true;
+        try { localStorage.setItem(INTRO_SEEN, '1'); } catch (e) { /* closed for this page only */ }
+      });
+    }
 
     function renderError(msg) {
       elBody.innerHTML = `

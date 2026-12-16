@@ -3958,3 +3958,14 @@ textarea::placeholder {
 /* Too narrow for both: while you type, the text has the bar and the buttons step aside */
 #omnibar.omnibar-narrow:focus { padding-right: 10px; }
 #omnibar.omnibar-narrow:focus ~ .omnibar-action-btn { visibility: hidden; }
+
+.setting-explainer {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-main);
+}
+.setting-explainer p { margin: 6px 0 0; }

@@ -183,3 +183,21 @@ describe('Gemini viewer: what it says about the connection', () => {
     }
   });
 });
+
+describe('what Gemini and IPFS are', () => {
+  const read = (name) => fs.readFileSync(new URL(`../src/renderer/${name}`, import.meta.url), 'utf8');
+
+  it('Settings explains both, and its buttons say what they do', () => {
+    const html = read('index.html');
+    assert.match(html, /What is this\?/);
+    assert.match(html, /that gateway can see what you open/);
+    assert.match(html, />🚀 Open the Gemini home page</);
+    assert.match(html, />Check for IPFS on this computer</);
+  });
+
+  it('the viewer introduces itself until the card is closed once', () => {
+    const html = read('gemini-viewer.html');
+    assert.match(html, /id="gemini-intro" hidden/);
+    assert.match(html, /localStorage\.setItem\(INTRO_SEEN, '1'\)/);
+  });
+});

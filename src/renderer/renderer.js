@@ -189,7 +189,7 @@ function openHistoryTab() {
 }
 
 // Helper to resolve Gemini viewer URL (v1.9.0 Decentralized Gateway)
-const DEFAULT_GEMINI_HOME = 'gemini://gemini.circumlunar.space/';
+const DEFAULT_GEMINI_HOME = 'gemini://geminiprotocol.net/';
 
 /** The person's Gemini home page. The old built-in one stopped answering, so it is not kept. */
 function geminiHome() {

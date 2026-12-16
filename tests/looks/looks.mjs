@@ -299,6 +299,25 @@ const shown = (id, display = 'block') => ({
   close: `document.getElementById('${id}').style.display = 'none'`
 });
 
+/**
+ * What is out of line in the two top bars: anything whose middle is more than a pixel and
+ * a half from the middle of the first tab, or of the address bar.
+ */
+function outOfLine() {
+  const middle = (el) => { const r = el.getBoundingClientRect(); return r.height ? r.top + r.height / 2 : null; };
+  const out = [];
+  const against = (line, selector) => {
+    for (const el of document.querySelectorAll(selector)) {
+      const at = middle(el);
+      if (at !== null && Math.abs(at - line) > 1.5) out.push(`${el.id || el.className} is ${Math.round((at - line) * 10) / 10}px off`);
+    }
+  };
+  const tab = [...document.querySelectorAll('#tabs-container .tab')].find(t => t.offsetHeight);
+  against(middle(tab), '#workspace-pill, #btn-new-tab, #btn-share-tab, #local-control-pill');
+  against(middle(document.getElementById('omnibar')), '.nav-controls button, #shields-widget, #btn-ecosystem, .nav-icon-btn');
+  return out;
+}
+
 /** Each screen of the window: how to open it, what to measure, how to put it away. */
 const SCREENS = [
   // The tab strip, both bars and what is on them
@@ -375,6 +394,8 @@ async function worker(themes, origin, { failures, empty, counted }) {
           counted.total += found.count;
           failures.push(...found.short.map(s => ({ theme, surface, screen, ...s })));
         };
+        const level = await win.run(`(${outOfLine})()`);
+        failures.push(...level.map(words => ({ theme, surface, screen: 'top bars', part: 'alignment', words, ratio: 0 })));
         for (const screen of SCREENS) {
           if (screen.open) await win.run(`(() => { ${screen.open}; })()`);
           await wait(screen.name.startsWith('Settings') || screen.name === 'spotlight' ? 120 : 60);

@@ -3793,3 +3793,24 @@ textarea::placeholder {
     box-shadow: 0 0 16px color-mix(in srgb, var(--accent-purple) 70%, transparent) !important;
   }
 }
+
+/* Everything in the tab strip is level with the tabs: they are 30px and stand on the
+   strip's bottom edge, so a 24px control stands 3px above it. */
+#tab-strip > :is(.workspace-pill, .share-tab-btn, .local-control-pill) {
+  box-sizing: border-box;
+  height: 24px;
+  align-self: flex-end;
+  margin-bottom: 3px;
+}
+
+#tab-strip > #btn-new-tab {
+  align-self: flex-end;
+  margin-bottom: 2px;
+}
+
+#tab-strip > .local-control-pill button {
+  padding-block: 1px;
+}
+
+#btn-spotlight { right: 164px; }
+#omnibar { padding-right: 196px; }

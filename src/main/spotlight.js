@@ -213,7 +213,6 @@ class SpotlightManager {
     const topCommands = [
       { icon: '➕', title: 'New Tab', subtitle: 'Open a blank tab (Ctrl+T)', action: 'new-tab' },
       { icon: '🔥', title: 'New Ephemeral Tab', subtitle: 'Disposable tab burned on close (Ctrl+Shift+N)', action: 'new-ephemeral-tab' },
-      { icon: '🤖', title: 'Open Recon AI', subtitle: 'Local Ollama intelligence bridge (Ctrl+Shift+I)', action: 'open-ai' },
       { icon: '📚', title: 'Dedicated History Tab', subtitle: 'Browse complete history (Ctrl+H)', action: 'open-history' },
       { icon: '💤', title: 'Hibernate Background Tabs', subtitle: 'Free up memory immediately', action: 'hibernate-tabs' },
       { icon: '⚙️', title: 'Open Settings', subtitle: 'Preferences, themes, and shields', action: 'open-settings' }
@@ -242,7 +241,6 @@ class SpotlightManager {
       { icon: '➕', title: 'New Tab', subtitle: 'Open a blank tab', action: 'new-tab', keywords: 'tab create open add' },
       { icon: '🔥', title: 'New Ephemeral Tab', subtitle: 'Incognito disposable session burned on close', action: 'new-ephemeral-tab', keywords: 'incognito private ephemeral burn disposable' },
       { icon: '📦', title: 'New Container Tab', subtitle: 'Open tab in isolated container jar', action: 'new-container-tab', keywords: 'container persona jar isolate' },
-      { icon: '🤖', title: 'Open Recon AI', subtitle: 'Local intelligence summarizer & claim extractor', action: 'open-ai', keywords: 'ai ollama summarize claims rewrite assistant' },
       { icon: '📚', title: 'Browsing History', subtitle: 'Open full-page dedicated history manager', action: 'open-history', keywords: 'history past visits logs' },
       { icon: '🛡️', title: 'Toggle Recon Shields', subtitle: 'Enable or pause tracker and ad blocking', action: 'toggle-shields', keywords: 'shields adblock tracker privacy' },
       { icon: '🔒', title: 'Open Password Vault', subtitle: 'Hardware-encrypted safe credentials store', action: 'open-vault', keywords: 'vault passwords login credentials safe' },

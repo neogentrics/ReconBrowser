@@ -23,8 +23,6 @@ const { FilterSubscriptions } = require('./filter-subscriptions');
 const { CompanionRailManager } = require('./companion-rail');
 const { AudioGrabberManager } = require('./audio-grabber');
 const { ContainerManager } = require('./containers');
-const { OllamaManager } = require('./ollama');
-const ollamaManager = new OllamaManager();
 const { IPFSManager } = require('./ipfs');
 const { GeminiManager } = require('./gemini');
 const { MigrationManager } = require('./migration');
@@ -1425,14 +1423,6 @@ ipcMain.handle('app-link:send-clip', async (event, { appId, clipOptions }) => {
     };
   }
 });
-
-// Recon AI — Ollama IPC Handlers (v1.8.0)
-ipcMain.handle('ollama:check', () => ollamaManager.checkConnection());
-ipcMain.handle('ollama:list-models', () => ollamaManager.listModels());
-ipcMain.handle('ollama:summarize', (event, { text, model, maxWords }) => ollamaManager.summarize(text, model, maxWords));
-ipcMain.handle('ollama:extract-claims', (event, { text, model }) => ollamaManager.extractClaims(text, model));
-ipcMain.handle('ollama:ask', (event, { question, context, model }) => ollamaManager.askQuestion(question, context, model));
-ipcMain.handle('ollama:rewrite', (event, { text, instruction, model }) => ollamaManager.rewriteSelection(text, instruction, model));
 
 // Decentralized Gateway IPC Handlers (v1.9.0)
 ipcMain.handle('ipfs:resolve', async (event, { uri, preferredGateway }) => {

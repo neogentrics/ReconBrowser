@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Recon AI removed for now. The robot button, its Settings page and its drawer are gone, and the browser no longer contacts Ollama on this computer at all. The code is kept on the `recon-ai-parked` branch.
+
+## [Unreleased]
+
 ## [1.11.3] - 2026-12-15
 
 ### Added

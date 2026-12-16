@@ -25,7 +25,6 @@ const INVOKE = [
   'local-control:get', 'local-control:revoke', 'local-control:set-enabled', 'local-control:share',
   'local-control:stop-all', 'local-control:unshare',
   'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
-  'ollama:ask', 'ollama:check', 'ollama:extract-claims', 'ollama:rewrite', 'ollama:summarize',
   'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
   'reader:load-pictures',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',

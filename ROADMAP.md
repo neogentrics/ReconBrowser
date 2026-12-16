@@ -44,7 +44,7 @@ The main job of Recon Browser is keeping your logins secure and coordinated for 
 - One settings store shared by every window
 - Opening images, PDF, audio, video, JSON and CSV files in a tab
 - App Link parity with the other apps: an apps panel, app status, and handling the files an app sends back
-- An optional local AI helper (Ollama) that connects only when you ask, and optional Claude and Gemini AI sign-in
+- Optional Claude and Gemini AI sign-in
 - Audio Grabber fixes: detect, preview and save audio from a page
 - The `gemini://` viewer, renamed Capsule Reader, and off unless you turn it on
 

@@ -168,8 +168,9 @@ let ttsSpeaking = false;
 let ttsPaused = false;
 
 // Helper to resolve startpage URL
-function getStartPageURL() {
-  return pageURL('startpage.html');
+/** An ephemeral tab has its own start page. Its name ends in startpage.html, so it counts as one everywhere. */
+function getStartPageURL(ephemeral = false) {
+  return pageURL(ephemeral ? 'ephemeral-startpage.html' : 'startpage.html');
 }
 
 // Helper to resolve history page URL (v1.8.0 dedicated tab)
@@ -284,7 +285,7 @@ let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
+  const url = upToDate(initialUrl || getStartPageURL(isEphemeral || containerId === 'ephemeral'), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -333,7 +334,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
   tabEl.style.setProperty('--tab-container-color', containerObj.color);
 
   const containerBadgeHtml = `<div class="tab-container-strip" style="background-color: ${containerObj.color};"></div>`;
-  const iconDisplay = isStart ? '⚡' : (isHistory ? '🕒' : (containerObj.isEphemeral ? '🔥' : (containerObj.id !== 'default' ? containerObj.icon : '🌐')));
+  const iconDisplay = containerObj.isEphemeral ? '🔥' : (isStart ? '⚡' : (isHistory ? '🕒' : (containerObj.id !== 'default' ? containerObj.icon : '🌐')));
 
   tabEl.innerHTML = `
     ${containerBadgeHtml}
@@ -776,7 +777,7 @@ function leaveWarning(tab) {
   }
   // Nothing under the warning to return to, as in a new tab
   if (way === 'back' || !shown || shown === 'about:blank') {
-    navigate(tab.webviewEl, getStartPageURL());
+    navigate(tab.webviewEl, getStartPageURL(tab.isEphemeral));
     return;
   }
   if (tab.loadError) {
@@ -1028,7 +1029,7 @@ function onTabNavigated(id, newUrl) {
   const isStart = newUrl.includes('startpage.html');
   const faviconEl = tab.tabEl.querySelector('.tab-favicon');
   if (faviconEl) {
-    const icon = isStart ? '⚡' : (tab.isEphemeral ? '🔥' : (tab.containerObj && tab.containerObj.id !== 'default' ? tab.containerObj.icon : '🌐'));
+    const icon = isStart && !tab.isEphemeral ? '⚡' : (tab.isEphemeral ? '🔥' : (tab.containerObj && tab.containerObj.id !== 'default' ? tab.containerObj.icon : '🌐'));
     faviconEl.textContent = icon;
   }
 
@@ -1139,7 +1140,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
     } else if (input.toLowerCase() === 'recon://start' || input.toLowerCase() === 'about:start') {
-      targetUrl = getStartPageURL();
+      targetUrl = getStartPageURL(tabs.get(activeTabId)?.isEphemeral);
     } else if (input.toLowerCase().startsWith('gemini://')) {
       targetUrl = getGeminiViewerURL(input);
     } else if (input.toLowerCase().startsWith('ipfs://') || input.toLowerCase().startsWith('ipns://')) {
@@ -1208,7 +1209,7 @@ btnHome.addEventListener('click', () => {
   let targetUrl = 'https://recontowers.com';
 
   if (homeDest === 'startpage') {
-    targetUrl = getStartPageURL();
+    targetUrl = getStartPageURL(activeTab.isEphemeral);
   } else if (homeDest === 'custom') {
     targetUrl = localStorage.getItem('recon_home_custom_url') || 'https://recontowers.com';
   }
@@ -6474,3 +6475,18 @@ window.addEventListener('beforeunload', () => {
     }
   }
 });
+
+// The container badge sits inside the address bar and is as wide as its name, so
+// the text starts where the badge ends. In a narrow window only its icon shows.
+(() => {
+  const badge = document.getElementById('omnibar-container-badge');
+  const fit = () => {
+    const narrow = omnibar.offsetWidth < 620;
+    badge.classList.toggle('badge-compact', narrow);
+    omnibar.classList.toggle('omnibar-narrow', narrow);
+    if (badge.offsetWidth) omnibar.style.paddingLeft = `${badge.offsetLeft + badge.offsetWidth + 8}px`;
+  };
+  const watcher = new ResizeObserver(fit);
+  watcher.observe(badge);
+  watcher.observe(omnibar);
+})();

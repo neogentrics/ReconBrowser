@@ -13,11 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Ephemeral tabs open on their own start page, which says what is wiped when the tab closes, what is kept, and what sites and your network can still see.
 - Downloads. A button appears in the toolbar while something is downloading, with its progress, and stays until you have looked at what arrived. Ctrl+J opens it at any time, and there is a Downloads tab for the full list. Choose the folder, or be asked each time, in Settings > Downloads. Files that can run programs wait for you to say Keep before the browser will open them.
 - History settings: keep history or not, leave out searches or chosen sites, how long and how many pages to keep, and what to clear when you close the browser. The list of pages itself is in the History tab (Ctrl+H).
 
 ### Fixed
 
+- An ephemeral tab's label no longer covers the address bar text. In a narrow window the label shows as its icon, and the bar gives the whole width to what you type.
 - In the History tab, clearing the "Last 4 weeks" deleted all of your history. It now deletes only the last four weeks.
 - Lists in Settings use the window's height and scroll with the page, not in a short box of their own.
 - An empty bookmarks bar says what it is for, with a hint you can dismiss.

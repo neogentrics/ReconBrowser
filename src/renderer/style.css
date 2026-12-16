@@ -3953,3 +3953,8 @@ textarea::placeholder {
 .dl-bar { height: 4px; border-radius: 2px; background: var(--border-color); overflow: hidden; }
 .dl-bar > i { display: block; height: 100%; background: var(--accent-purple); }
 .dl-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.container-badge.badge-compact .container-badge-name { display: none; }
+/* Too narrow for both: while you type, the text has the bar and the buttons step aside */
+#omnibar.omnibar-narrow:focus { padding-right: 10px; }
+#omnibar.omnibar-narrow:focus ~ .omnibar-action-btn { visibility: hidden; }

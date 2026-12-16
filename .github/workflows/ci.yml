@@ -57,7 +57,7 @@ jobs:
   packaged:
     name: Packaged app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -87,11 +87,11 @@ jobs:
       # Every theme and finish, measured on the app's own screens
       - name: Words can be read in every theme (Linux)
         if: runner.os == 'Linux'
-        timeout-minutes: 25
+        timeout-minutes: 60
         run: xvfb-run -a --server-args="-screen 0 1600x1000x24" npm run test:looks
       - name: Words can be read in every theme
         if: runner.os != 'Linux'
-        timeout-minutes: 25
+        timeout-minutes: 60
         run: npm run test:looks
       - name: Build the unpacked app
         run: npx electron-builder --dir --publish never

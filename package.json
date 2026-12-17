@@ -55,7 +55,10 @@
       }
     ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "artifactName": "ReconBrowser-${version}-Setup.exe"
     },
     "nsis": {
@@ -74,13 +77,18 @@
     "mac": {
       "icon": "build/icon-1024.png",
       "category": "public.app-category.developer-tools",
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "artifactName": "ReconBrowser-${version}-mac-${arch}.dmg"
     },
     "linux": {
       "icon": "build/icon.png",
       "category": "Network;WebBrowser",
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "artifactName": "ReconBrowser-${version}-linux-${arch}.${ext}",
       "maintainer": "Recon Towers Dev Department <author@neogentrics.com>",
       "synopsis": "A privacy-hardened, bloat-free browser for the Recon Apps ecosystem"
@@ -88,7 +96,9 @@
   },
   "overrides": {
     "minimatch@^9.0.0": "^11.0.9",
-    "minimatch@^10.0.0": "^11.0.9"
+    "minimatch@^10.0.0": "^11.0.9",
+    "tar": "^8.1.7",
+    "node-gyp": "^13.2.0"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

@@ -259,6 +259,12 @@ class ContainerManager {
   async applyProxyForPartition(partitionKey, proxyRules) {
     const session = getElectronSession();
     if (!session || !partitionKey) return;
+    // While the private tunnel is on, its rule (the block, or its proxy) is the only one a session may have
+    const forced = this.proxyOverride ? this.proxyOverride() : null;
+    if (forced && this.applyRuleToSession) {
+      await this.applyRuleToSession(session.fromPartition(partitionKey), forced).catch(err => console.error(`[Containers] ${partitionKey}: ${err.message}`));
+      return;
+    }
     const rules = (proxyRules || '').trim();
     try {
       const ses = session.fromPartition(partitionKey);

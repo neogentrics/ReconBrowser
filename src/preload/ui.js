@@ -32,6 +32,7 @@ const INVOKE = [
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
   'sync:save-config', 'sync:select-folder', 'update:get-status',
+  'tunnel:connect', 'tunnel:disconnect', 'tunnel:forget', 'tunnel:read-file', 'tunnel:status',
   'voice:begin', 'voice:cancel', 'voice:cancel-download', 'voice:get-settings', 'voice:install', 'voice:remove',
   'voice:set-settings', 'voice:speak', 'voice:status',
   'vault:copy-password', 'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain',
@@ -59,7 +60,7 @@ const RECEIVE = [
   'menu-stop-reading', 'menu-toggle-reader', 'open-about-dialog', 'open-clip-dialog',
   'open-external-links', 'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'protection-changed',
   'shield-blocked-update',
-  'tab-reopen-container', 'tab-reopen-ephemeral', 'trigger-element-zapper', 'updater-status',
+  'tab-reopen-container', 'tab-reopen-ephemeral', 'trigger-element-zapper', 'tunnel-status', 'updater-status',
   'voice-progress', 'workspaces-changed'
 ];
 

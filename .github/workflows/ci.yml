@@ -73,6 +73,17 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      # The private tunnel helper is Go: built before the tests, which run it against a stand-in home server
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tunnel-helper/go.mod
+          cache-dependency-path: tunnel-helper/go.sum
+      - name: Build the private tunnel helper
+        run: node scripts/build-tunnel.mjs --fake
+      - name: Test the private tunnel helper (Go)
+        if: runner.os == 'Linux'
+        working-directory: tunnel-helper
+        run: go test ./...
       # Before the tests: some of them load Electron, and on a fresh machine each
       # would start its own download, which can collide while unpacking
       - name: Fetch the unpackaged Electron

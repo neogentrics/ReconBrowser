@@ -1318,6 +1318,9 @@ function loadSettingsTab(tabId) {
   }
 }
 
+// The private tunnel's badge opens its page
+document.addEventListener('recon:open-settings', (event) => openSettingsModal(event.detail));
+
 settingsNavBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const tabId = btn.getAttribute('data-tab');

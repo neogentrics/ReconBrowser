@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Private tunnel** (Settings > Private tunnel). Sends everything the browser loads through your own home server, using the configuration file a WireGuard-compatible server makes (OPNsense, pfSense, a router, a Linux box). The network you are on sees only encrypted traffic to your home. It needs no administrator rights and no driver, works from the portable copy, and fails closed: if the tunnel is not up, nothing loads, and only Disconnect goes back to the ordinary way. The key stays in memory unless you save it locked with a passphrase. See docs/private-tunnel.md.
 - Read Aloud uses the same natural voices as RT Markdown Reader. Settings > Read Aloud downloads them once (about 400 MB, after asking, and they work offline), and offers the same voices and blended voices, pace, quality, warmth, breathing and a pronunciation list. Until they are downloaded, or on a page in a language they do not speak, your computer's own voice reads and says so. The voices come from the shared recon-core code, taken in at v0.7.0.
 - Settings explains in plain words what Gemini and IPFS are, with something safe to try, and the Gemini viewer shows a short introduction until you close it.
 - Ephemeral tabs open on their own start page, which says what is wiped when the tab closes, what is kept, and what sites and your network can still see.

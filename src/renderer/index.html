@@ -98,6 +98,7 @@
     </div>
 
     <!-- Recon Shields Status Widget -->
+    <button id="btn-tunnel-badge" class="nav-icon-btn tunnel-badge" title="Private tunnel" hidden></button>
     <div class="shields-widget" id="shields-widget" title="Recon Shields Status & Site Controls">
       <span class="shield-icon" id="shield-icon">🛡️</span>
       <span class="shield-label"><strong id="shield-status">ON</strong></span>
@@ -449,6 +450,9 @@
           </button>
           <button class="settings-nav-btn" data-tab="containers">
             <span class="nav-icon">📦</span> Containers & Proxies
+          </button>
+          <button class="settings-nav-btn" data-tab="tunnel">
+            <span class="nav-icon">🔒</span> Private tunnel
           </button>
           <button class="settings-nav-btn" data-tab="sync">
             <span class="nav-icon">🔄</span> Sync & Backup
@@ -1327,6 +1331,37 @@
           </div>
 
           <!-- 13. Decentralized Gateway (v1.9.0) -->
+          <div class="settings-panel" id="panel-tunnel">
+            <h4 class="panel-heading">Private tunnel</h4>
+            <p class="setting-hint">Sends everything this browser loads through your own home server, using a WireGuard-compatible configuration. The network you are on (a library, a school, a hotel) then sees only encrypted traffic to your home, and your home server does the looking up and fetching.</p>
+            <div id="tunnel-status-line" class="tunnel-status" role="status" aria-live="polite"></div>
+            <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 8px;">
+              <label for="tunnel-config"><strong>Configuration</strong> <small>(the text of the .conf file your server made)</small></label>
+              <textarea id="tunnel-config" class="settings-input" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = …&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = …&#10;AllowedIPs = 0.0.0.0/0"></textarea>
+              <div><button id="tunnel-pick-file" class="btn-secondary tb-btn" style="font-size: 12px;">Choose a .conf file…</button></div>
+              <label id="tunnel-save-row" style="display: flex; align-items: center; gap: 8px; font-size: 12px;">
+                <input type="checkbox" id="tunnel-save" class="recon-checkbox" />
+                <span>Save it on this computer, locked with a passphrase</span>
+              </label>
+              <input type="password" id="tunnel-passphrase" class="settings-input" autocomplete="off" placeholder="Passphrase (at least 8 characters)" aria-label="Passphrase" />
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0;">
+              <button id="tunnel-connect" class="btn-primary big-btn" style="font-size: 12px; font-weight: 600;">Connect</button>
+              <button id="tunnel-disconnect" class="btn-secondary tb-btn" style="font-size: 12px;" hidden>Disconnect</button>
+              <button id="tunnel-forget" class="btn-secondary tb-btn" style="font-size: 12px;" hidden>Forget the saved tunnel</button>
+            </div>
+            <p id="tunnel-note" class="setting-hint" role="status"></p>
+            <h5 class="panel-heading" style="font-size: 12px;">What it does, and what it does not</h5>
+            <ul class="setting-hint" style="margin: 0; padding-left: 18px; line-height: 1.5;">
+              <li>If the tunnel stops, nothing loads. The browser never falls back to the ordinary connection by itself. Only Disconnect does that.</li>
+              <li>The key is kept in memory while you are connected. It is saved only if you choose to, locked with your passphrase, and never sent anywhere.</li>
+              <li>A tab&rsquo;s container proxy is paused while the tunnel is on. Camera and microphone calls (WebRTC) cannot go around it.</li>
+              <li>It hides your traffic from the network. It does not hide you from the computer itself: a key logger, a screen recorder or recent-file lists on a shared PC can still see what you do.</li>
+              <li>Use a separate WireGuard peer for this browser, limited to what you need, so you can cancel it from home.</li>
+              <li>&ldquo;WireGuard&rdquo; is a registered trademark of Jason A. Donenfeld. This works with its configuration files; it is not made by WireGuard.</li>
+            </ul>
+          </div>
+
           <div class="settings-panel" id="panel-gateway">
             <h4 class="panel-heading" style="margin-bottom: 12px;">Decentralized Gateway — IPFS &amp; Gemini</h4>
             <div class="setting-explainer">
@@ -1810,6 +1845,7 @@
   <script src="tab-order.js"></script>
   <script src="right-click.js"></script>
   <script src="local-control.js"></script>
+  <script src="tunnel.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

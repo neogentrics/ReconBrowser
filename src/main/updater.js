@@ -104,7 +104,16 @@ class Updater {
   installNow() {
     if (this.autoUpdater && this.status.state === 'ready') {
       // Silent: no installer screens, then reopen
-      setImmediate(() => this.autoUpdater.quitAndInstall(true, true));
+      if (this.restarting) return true;
+      this.restarting = true;
+      // Quit first, so anything the app does on its way out is done; the installer starts only once it has quit.
+      // quitAndInstall() on its own starts the installer straight away, and the installer closes a running app.
+      const { app } = this.deps;
+      app.prependOnceListener('quit', () => {
+        app.releaseSingleInstanceLock();
+        this.autoUpdater.quitAndInstall(true, true);
+      });
+      setImmediate(() => app.quit());
       return true;
     }
     return false;

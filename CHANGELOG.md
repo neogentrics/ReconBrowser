@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read Aloud uses the same natural voices as RT Markdown Reader. Settings > Read Aloud downloads them once (about 400 MB, after asking, and they work offline), and offers the same voices and blended voices, pace, quality, warmth, breathing and a pronunciation list. Until they are downloaded, or on a page in a language they do not speak, your computer's own voice reads and says so. The voices come from the shared recon-core code, taken in at v0.7.0.
 - Settings explains in plain words what Gemini and IPFS are, with something safe to try, and the Gemini viewer shows a short introduction until you close it.
 - Ephemeral tabs open on their own start page, which says what is wiped when the tab closes, what is kept, and what sites and your network can still see.
 - Downloads. A button appears in the toolbar while something is downloading, with its progress, and stays until you have looked at what arrived. Ctrl+J opens it at any time, and there is a Downloads tab for the full list. Choose the folder, or be asked each time, in Settings > Downloads. Files that can run programs wait for you to say Keep before the browser will open them.

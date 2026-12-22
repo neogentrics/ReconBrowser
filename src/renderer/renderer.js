@@ -2157,6 +2157,12 @@ async function startReadAloud() {
   ttsIndex = 0;
   ttsSpeaking = true;
   ttsPaused = false;
+  readHalt();
+  const plan = await ipcRenderer.invoke('voice:begin', ttsSentences).catch(() => ({ natural: false }));
+  readNatural = Boolean(plan.natural);
+  if (!readNatural && plan.voice) {
+    showToast('The natural voice can\u2019t read this page (not downloaded, or another language): reading with your computer\u2019s voice.', 5000);
+  }
 
   readAloudBar.classList.remove('speech-bar-hidden');
   btnReadAloud.classList.add('active');
@@ -2165,57 +2171,128 @@ async function startReadAloud() {
   speakCurrentSentence();
 }
 
-function speakCurrentSentence() {
-  if (ttsIndex >= ttsSentences.length) {
-    stopReadAloud();
+// What is read: the natural voice (made by the main process, one sentence at a time, two ahead) when it is chosen and
+// downloaded, otherwise the computer's own voice. readGen changes whenever a reading stops or moves, so a sound that
+// finishes late is ignored.
+let readGen = 0;
+let readNatural = false;
+const readAudio = new Map();    // sentence index -> Promise of { samples, sampleRate } or { error }
+let readPlayer = null;          // { ended, stop } of the sentence being heard
+let readContext = null;
+
+function readSpeed() { return parseFloat(selectSpeechSpeed.value) || 1.0; }
+
+function readPlay(samples, sampleRate) {
+  if (window.__reconAudio) return window.__reconAudio.play(samples, sampleRate);   // tests listen here instead
+  if (!readContext) readContext = new AudioContext();
+  if (readContext.state === 'suspended' && !ttsPaused) readContext.resume();
+  const buffer = readContext.createBuffer(1, samples.length, sampleRate);
+  buffer.copyToChannel(samples instanceof Float32Array ? samples : Float32Array.from(samples), 0);
+  const source = readContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(readContext.destination);
+  let done;
+  const ended = new Promise((resolve) => { done = resolve; });
+  source.onended = () => done();
+  source.start();
+  return { ended, stop: () => { try { source.stop(); } catch { /* not started */ } done(); } };
+}
+
+function readAsk(i, fresh = false) {
+  if (i >= ttsSentences.length || readAudio.has(i)) return readAudio.get(i);
+  const job = ipcRenderer.invoke('voice:speak', { i, fresh, speed: readSpeed() });
+  readAudio.set(i, job);
+  return job;
+}
+
+function readHalt() {
+  readGen++;
+  readAudio.clear();
+  try { readPlayer?.stop(); } catch { /* already finished */ }
+  readPlayer = null;
+  if (readNatural) ipcRenderer.invoke('voice:cancel').catch(() => {});
+  window.speechSynthesis.cancel();
+}
+
+async function speakNatural(gen, fresh) {
+  const i = ttsIndex;
+  speechStatus.textContent = `Reading ${i + 1}/${ttsSentences.length}`;
+  const res = await readAsk(i, fresh);
+  if (gen !== readGen || !ttsSpeaking) return;
+  if (res?.error === 'cancelled') { readAudio.delete(i); speakNatural(gen, fresh); return; }
+  if (!res || res.error || !res.samples) {
+    // The natural voice failed: carry on with the computer's own voice rather than stopping.
+    showToast(`The natural voice stopped${res?.error ? ` (${res.error})` : ''}. Reading on with your computer\u2019s voice.`, 5000);
+    readNatural = false;
+    speakSystem(gen);
     return;
   }
+  readAsk(i + 1);
+  readAsk(i + 2);
+  const heard = readPlay(res.samples, res.sampleRate);
+  readPlayer = heard;
+  await heard.ended;
+  readAudio.delete(i);
+  if (gen === readGen && ttsSpeaking && readPlayer === heard) {
+    ttsIndex++;
+    speakCurrentSentence();
+  }
+}
 
-  window.speechSynthesis.cancel();
+function speakSystem(gen) {
   const text = ttsSentences[ttsIndex];
   speechStatus.textContent = `Reading ${ttsIndex + 1}/${ttsSentences.length}`;
-
   const utterance = new SpeechSynthesisUtterance(text);
-  const speed = parseFloat(selectSpeechSpeed.value) || 1.0;
-  utterance.rate = speed;
-
+  utterance.rate = readSpeed();
   utterance.onend = () => {
-    if (ttsSpeaking && !ttsPaused) {
+    if (gen === readGen && ttsSpeaking && !ttsPaused) {
       ttsIndex++;
       speakCurrentSentence();
     }
   };
-
-  utterance.onerror = () => {
+  utterance.onerror = (e) => {
+    if (e.error === 'canceled' || e.error === 'interrupted') return;
     stopReadAloud();
   };
-
+  window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }
 
-function pauseReadAloud() {
-  if (window.speechSynthesis.speaking) {
-    window.speechSynthesis.pause();
-    ttsPaused = true;
-    btnSpeechPause.textContent = '▶';
-    speechStatus.textContent = 'Paused';
+function speakCurrentSentence(fresh = false) {
+  if (ttsIndex >= ttsSentences.length) {
+    stopReadAloud();
+    return;
   }
+  const gen = readGen;
+  if (readNatural) speakNatural(gen, fresh);
+  else speakSystem(gen);
+}
+
+function pauseReadAloud() {
+  if (!ttsSpeaking || ttsPaused) return;
+  ttsPaused = true;
+  if (readNatural) readContext?.suspend();
+  else window.speechSynthesis.pause();
+  btnSpeechPause.textContent = '\u25B6';
+  speechStatus.textContent = 'Paused';
 }
 
 function resumeReadAloud() {
-  if (ttsPaused) {
-    window.speechSynthesis.resume();
-    ttsPaused = false;
-    btnSpeechPause.textContent = '⏸';
-    speechStatus.textContent = `Reading ${ttsIndex + 1}/${ttsSentences.length}`;
-  }
+  if (!ttsPaused) return;
+  ttsPaused = false;
+  if (readNatural) readContext?.resume();
+  else window.speechSynthesis.resume();
+  btnSpeechPause.textContent = '\u23F8';
+  speechStatus.textContent = `Reading ${ttsIndex + 1}/${ttsSentences.length}`;
 }
 
 function stopReadAloud() {
-  window.speechSynthesis.cancel();
+  readHalt();
+  readNatural = false;
   ttsSpeaking = false;
   ttsPaused = false;
   ttsIndex = 0;
+  readContext?.resume().catch(() => {});
   readAloudBar.classList.add('speech-bar-hidden');
   btnReadAloud.classList.remove('active');
 }
@@ -2235,16 +2312,115 @@ btnSpeechPause.addEventListener('click', () => {
 btnSpeechStop.addEventListener('click', () => stopReadAloud());
 btnSpeechClose.addEventListener('click', () => stopReadAloud());
 
+// A new speed starts the sentence again at that speed.
 selectSpeechSpeed.addEventListener('change', () => {
   if (ttsSpeaking && !ttsPaused) {
-    speakCurrentSentence();
+    readHalt();
+    speakCurrentSentence(true);
   }
 });
 
 selectVoiceSpeed.addEventListener('change', (e) => {
   const val = e.target.value;
   selectSpeechSpeed.value = val;
+  ipcRenderer.invoke('voice:set-settings', { speed: Number(val) });
+  if (ttsSpeaking && !ttsPaused) {
+    readHalt();
+    speakCurrentSentence(true);
+  }
 });
+
+// ---- Read Aloud settings: the voice, the download, and how it is read
+const rv = {
+  voice: document.getElementById('rv-voice'),
+  status: document.getElementById('rv-status'),
+  progress: document.getElementById('rv-progress'),
+  download: document.getElementById('rv-download'),
+  cancel: document.getElementById('rv-cancel'),
+  remove: document.getElementById('rv-remove'),
+  pace: document.getElementById('rv-pace'),
+  quality: document.getElementById('rv-quality'),
+  warmth: document.getElementById('rv-warmth'),
+  breathing: document.getElementById('rv-breathing'),
+  say: document.getElementById('rv-say')
+};
+let voiceInfo = null;
+
+function nearestOption(select, value) {
+  const want = Number(value);
+  return [...select.options].reduce((best, o) => (Math.abs(Number(o.value) - want) < Math.abs(Number(best.value) - want) ? o : best)).value;
+}
+
+function drawVoiceSettings(info) {
+  voiceInfo = info;
+  const s = info.settings;
+  const system = new Option('This computer\u2019s voice', '');
+  const group = document.createElement('optgroup');
+  group.label = info.installed ? 'Natural voices (offline)' : 'Natural voices (download them first)';
+  for (const id of info.voices) {
+    const o = new Option(info.labels[id] || id, id);
+    o.disabled = !info.installed;
+    group.append(o);
+  }
+  rv.voice.replaceChildren(system, group);
+  rv.voice.value = info.installed && info.voices.includes(s.voice) ? s.voice : '';
+  const total = Math.round(info.total / 1e6 / 10) * 10;
+  const percent = Math.floor((100 * info.done) / (info.total || 1));
+  rv.status.textContent = info.installed ? 'Natural voices are ready.'
+    : info.downloading ? `Downloading the natural voices\u2026 ${percent}%`
+      : info.error ? `The download did not finish: ${info.error}` : `Not downloaded yet (about ${total} MB). Your computer\u2019s voice reads until then.`;
+  rv.progress.hidden = !info.downloading;
+  rv.progress.value = percent;
+  rv.download.hidden = info.installed || info.downloading;
+  rv.download.textContent = info.error ? 'Try again\u2026' : 'Download\u2026';
+  rv.cancel.hidden = !info.downloading;
+  rv.remove.hidden = !info.installed;
+  rv.pace.value = nearestOption(rv.pace, s.reading.pace);
+  rv.quality.value = s.reading.quality;
+  rv.warmth.value = nearestOption(rv.warmth, s.reading.warmth);
+  rv.breathing.value = s.reading.breathing === 'off' ? 'off' : 'reading';
+  if (document.activeElement !== rv.say) rv.say.value = s.say.map((r) => `${r.word} = ${r.say}`).join('\n');
+  selectVoiceSpeed.value = nearestOption(selectVoiceSpeed, s.speed);
+  selectSpeechSpeed.value = selectVoiceSpeed.value;
+  toggleTtsHighlight.checked = s.highlight;
+}
+
+async function refreshVoiceSettings() {
+  try { drawVoiceSettings(await ipcRenderer.invoke('voice:status')); } catch { rv.status.textContent = 'The natural voices could not be checked.'; }
+}
+
+const saveVoice = (patch) => ipcRenderer.invoke('voice:set-settings', patch).then(refreshVoiceSettings);
+rv.voice.addEventListener('change', () => saveVoice({ voice: rv.voice.value }));
+rv.pace.addEventListener('change', () => saveVoice({ reading: { pace: Number(rv.pace.value) } }));
+rv.quality.addEventListener('change', () => saveVoice({ reading: { quality: rv.quality.value } }));
+rv.warmth.addEventListener('change', () => saveVoice({ reading: { warmth: Number(rv.warmth.value) } }));
+rv.breathing.addEventListener('change', () => saveVoice({ reading: { breathing: rv.breathing.value } }));
+rv.say.addEventListener('change', () => {
+  const say = rv.say.value.split(/\r?\n/).map((line) => {
+    const at = line.indexOf('=');
+    return at > 0 ? { word: line.slice(0, at).trim(), say: line.slice(at + 1).trim() } : null;
+  }).filter((r) => r && r.word && r.say);
+  saveVoice({ say });
+});
+toggleTtsHighlight.addEventListener('change', () => ipcRenderer.invoke('voice:set-settings', { highlight: toggleTtsHighlight.checked }));
+rv.download.addEventListener('click', async () => {
+  rv.download.hidden = true;
+  const info = await ipcRenderer.invoke('voice:install');
+  // Once they are in, the first voice is chosen for the person (Clara), who can change it.
+  if (info.installed && !info.settings.voice) await ipcRenderer.invoke('voice:set-settings', { voice: info.voices[0] });
+  refreshVoiceSettings();
+});
+rv.cancel.addEventListener('click', () => ipcRenderer.invoke('voice:cancel-download').then(drawVoiceSettings));
+rv.remove.addEventListener('click', async () => {
+  const info = await ipcRenderer.invoke('voice:remove');
+  if (!info.installed) await ipcRenderer.invoke('voice:set-settings', { voice: '' });
+  refreshVoiceSettings();
+});
+ipcRenderer.on('voice-progress', (_event, status) => {
+  if (!voiceInfo || (voiceInfo.installed && !status.installed)) return;     // an old message that arrives after the download's answer
+  drawVoiceSettings({ ...voiceInfo, ...status, settings: voiceInfo?.settings, labels: voiceInfo?.labels });
+});
+refreshVoiceSettings();
 
 // ==========================================================================
 // About Modal (Modeled directly on RT Markdown Reader)

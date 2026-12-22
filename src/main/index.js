@@ -258,6 +258,15 @@ const downloads = new DownloadManager({
   shell
 });
 app.on('session-created', (ses) => downloads.attach(ses));
+const { registerVoices } = require('./voice-service');
+// Read Aloud with the natural voices. RECON_FAKE_TTS: tests download nothing and hear a tone.
+registerVoices({
+  ipcMain, dialog, BrowserWindow, shell,
+  net: require('electron').net, utilityProcess: require('electron').utilityProcess, app,
+  appRoot: path.join(__dirname, '..', '..'),
+  broadcast: (channel, ...args) => windows.broadcast(channel, ...args),
+  fake: process.env.RECON_FAKE_TTS === '1'
+});
 ipcMain.handle('downloads:list', () => downloads.list());
 ipcMain.handle('downloads:act', (_event, { action, id }) => downloads.act(String(action), String(id || '')));
 ipcMain.handle('downloads:get-settings', () => downloads.getSettings());

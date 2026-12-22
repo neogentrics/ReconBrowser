@@ -7,14 +7,15 @@
   "license": "MIT",
   "main": "src/main/index.js",
   "scripts": {
-    "start": "electron .",
+    "start": "npm run build:voice && electron .",
     "test": "node --test tests/*.mjs && python3 -m unittest discover tests",
     "test:looks": "node tests/looks/looks.mjs",
     "test:packaged": "node tests/packaged/fuses.mjs && node tests/packaged/launch.mjs",
     "check:google-signin": "node tests/manual/google-signin-check.mjs",
-    "dist:win": "electron-builder --win nsis portable --x64 --publish never",
-    "dist:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --publish never"
+    "dist:win": "npm run build:voice && electron-builder --win nsis portable --x64 --publish never",
+    "dist:mac": "npm run build:voice && electron-builder --mac dmg --arm64 --x64 --publish never",
+    "dist:linux": "npm run build:voice && electron-builder --linux AppImage deb --publish never",
+    "build:voice": "node scripts/build-voice.mjs"
   },
   "build": {
     "appId": "com.neogentrics.reconbrowser",
@@ -44,6 +45,7 @@
     "files": [
       "src/**",
       "config/**",
+      "dist/**",
       "build/**",
       "!build/icon-1024.png",
       "package.json"
@@ -106,6 +108,8 @@
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
     "electron": "^45.5.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "onnxruntime-web": "^1.31.1"
   }
 }

@@ -1030,14 +1030,34 @@
 
           <!-- 8. Read Aloud -->
           <div class="settings-panel" id="panel-readaloud">
-            <h4 class="panel-heading">Read Aloud & Speech</h4>
+            <h4 class="panel-heading">Read Aloud &amp; Speech</h4>
+            <p class="setting-hint">Reads the page to you. The natural voices run on this computer after a one-time download, and nothing you read is sent anywhere. Until they are downloaded, your computer’s own voice reads.</p>
             <div style="margin-bottom: 16px;">
               <button id="btn-drawer-start-read" class="btn-primary big-btn" style="font-size: 12px; font-weight: 600;">🔊 Start Reading Aloud Current Page (Ctrl+Shift+A)</button>
             </div>
             <div class="setting-row">
               <div class="setting-label-group">
+                <strong>Voice</strong>
+                <small id="rv-status">Checking the natural voices…</small>
+              </div>
+              <select id="rv-voice" class="settings-select" aria-label="Voice"></select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Natural voices</strong>
+                <small>About 400 MB, downloaded once. Supertonic 3 by Supertone, under the OpenRAIL-M license.</small>
+                <progress id="rv-progress" max="100" value="0" hidden style="width: 100%;"></progress>
+              </div>
+              <span>
+                <button id="rv-download" class="btn-primary big-btn" type="button">Download…</button>
+                <button id="rv-cancel" class="btn-secondary tb-btn" type="button" hidden>Stop download</button>
+                <button id="rv-remove" class="btn-secondary tb-btn" type="button" hidden>Remove…</button>
+              </span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
                 <strong>Voice Speed</strong>
-                <small>Adjust speech narration rate</small>
+                <small>How fast the page is read</small>
               </div>
               <select id="select-voice-speed" class="settings-select">
                 <option value="0.75">Relaxed (0.75x)</option>
@@ -1045,6 +1065,59 @@
                 <option value="1.25">Brisk (1.25x)</option>
                 <option value="1.5">Fast (1.5x)</option>
               </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Pace</strong>
+                <small>The natural voice’s own speed, before Voice Speed</small>
+              </div>
+              <select id="rv-pace" class="settings-select">
+                <option value="0.95">Slow</option>
+                <option value="1.05">Calm</option>
+                <option value="1.15">Natural</option>
+                <option value="1.25">Quick</option>
+                <option value="1.35">Fastest</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Quality</strong>
+                <small>Better sounds richer but needs a faster computer; it eases off by itself if yours can’t keep up</small>
+              </div>
+              <select id="rv-quality" class="settings-select">
+                <option value="faster">Faster</option>
+                <option value="balanced">Balanced</option>
+                <option value="best">Best</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Warmth</strong>
+                <small>A gentle tone filter that softens the voice</small>
+              </div>
+              <select id="rv-warmth" class="settings-select">
+                <option value="0">Off</option>
+                <option value="0.9">Light</option>
+                <option value="1.05">Medium</option>
+                <option value="1.2">Strong</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Breathing</strong>
+                <small>A breath before a reading starts and a sigh after it ends</small>
+              </div>
+              <select id="rv-breathing" class="settings-select">
+                <option value="off">Off</option>
+                <option value="reading">Start and end of a reading</option>
+              </select>
+            </div>
+            <div class="setting-row" style="align-items: flex-start;">
+              <div class="setting-label-group">
+                <strong>Pronunciation</strong>
+                <small>One per line: the word, an equals sign, how to say it. For example: Nginx = engine X</small>
+              </div>
+              <textarea id="rv-say" class="settings-select" rows="5" style="width: 260px;" aria-label="Pronunciation list" spellcheck="false"></textarea>
             </div>
             <div class="setting-toggle-row">
               <div class="setting-label-group">

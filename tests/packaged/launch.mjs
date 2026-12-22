@@ -104,6 +104,21 @@ await check('the release build starts and loads a page', async () => {
   await browser.quit(run);
 });
 
+await check('the natural voices speak from the build (a tone stands in for the model)', async () => {
+  const browser = launch(app, { userData: tempFolder('profile'), env: { RECON_FAKE_TTS: '1' } });
+  const run = await browser.window();
+  const call = async (channel, ...args) => JSON.parse(await run(`recon.invoke(${JSON.stringify(channel)}, ...${JSON.stringify(args)}).then((r) => JSON.stringify(r, (k, v) => (ArrayBuffer.isView(v) ? { samples: v.length } : v)))`));
+  assert.equal((await call('voice:status')).installed, false);
+  assert.equal((await call('voice:install')).installed, true);
+  await call('voice:set-settings', { voice: 'F1' });
+  const plan = await call('voice:begin', ['The quick brown fox jumps over the lazy dog and then runs off into the quiet woods.', 'It was the best of times, it was the worst of times.']);
+  assert.equal(plan.natural, true, JSON.stringify(plan));
+  const sound = await call('voice:speak', { i: 0, fresh: true });
+  assert.ok(!sound.error, sound.error);
+  assert.ok(sound.sampleRate > 8000 && sound.samples.samples > 1000, JSON.stringify(sound));
+  await browser.quit(run);
+});
+
 await check('the app’s pages come from their own address, and work', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();

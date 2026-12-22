@@ -32,6 +32,8 @@ const INVOKE = [
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
   'sync:save-config', 'sync:select-folder', 'update:get-status',
+  'voice:begin', 'voice:cancel', 'voice:cancel-download', 'voice:get-settings', 'voice:install', 'voice:remove',
+  'voice:set-settings', 'voice:speak', 'voice:status',
   'vault:copy-password', 'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain',
   'vault:get-password', 'vault:save',
   'workspaces:create', 'workspaces:delete', 'workspaces:get-all',
@@ -58,7 +60,7 @@ const RECEIVE = [
   'open-external-links', 'open-link-container', 'open-link-ephemeral', 'open-link-new-tab', 'protection-changed',
   'shield-blocked-update',
   'tab-reopen-container', 'tab-reopen-ephemeral', 'trigger-element-zapper', 'updater-status',
-  'workspaces-changed'
+  'voice-progress', 'workspaces-changed'
 ];
 
 const check = (list, channel) => {

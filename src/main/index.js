@@ -12,7 +12,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
-const { Updater, RELEASES_URL } = require('./updater');
+const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
 const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
@@ -556,6 +556,10 @@ function startUpdater() {
   updater = new Updater((status) => {
     windows.broadcast('updater-status', status);
     buildMenu();
+  }, {
+    owner: 'neogentrics', repo: 'ReconBrowser',
+    userAgent: 'ReconBrowser',
+    disableEnv: 'RB_DISABLE_UPDATES'
   });
   updater.start();
 }
@@ -907,7 +911,7 @@ ipcMain.on('open-external-url', (event, url) => {
 // Opened in a Recon Browser tab. Handing it to the system could come straight back
 // here (when this is the default browser) without the address.
 function openUpdatePage(win) {
-  windows.send(win, 'open-link-new-tab', { url: updater?.status?.url || RELEASES_URL });
+  windows.send(win, 'open-link-new-tab', { url: updater?.status?.url || updater?.releasesUrl || 'https://github.com/neogentrics/ReconBrowser/releases/latest' });
 }
 
 async function checkForUpdatesInteractive(win) {
@@ -945,7 +949,7 @@ async function checkForUpdatesInteractive(win) {
       ...opts,
       type: 'warning',
       message: 'Couldn’t check for updates',
-      detail: `${res.message || 'Check your internet connection and try again.'}\n\nYou can always find new versions at:\n${RELEASES_URL}`
+      detail: `${res.message || 'Check your internet connection and try again.'}\n\nYou can always find new versions at:\n${updater.releasesUrl}`
     });
   }
 }

@@ -18,6 +18,8 @@ test('core: the shared code here is exactly what core.lock says, taken in at a t
   assert.deepEqual(Object.keys(lock.pieces['read-aloud'].files), ['supertonic.js', 'voice-text.js', 'voice-tone.js', 'voice-worker.js', 'voices.js']);
   assert.deepEqual(Object.keys(lock.pieces['update-notice'].files), ['update-notice.css', 'update-notice.js']);
   assert.deepEqual(lock.pieces['update-notice'].dependencies, {});
+  assert.deepEqual(Object.keys(lock.pieces.updater.files), ['safe-logger.js', 'updater.js', 'version.js']);
+  assert.deepEqual(lock.pieces.updater.dependencies, { 'electron-updater': '^6.8.11' });
 });
 
 test('core: an edited, missing or added file is caught, and so is a package that doesn’t match', () => {

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updates work the same as in the other Recon Towers apps. The update message is the shared card at the bottom of the window (Restart to update, or Open the download page for a portable, .deb or Mac copy, and Later), Help has Restart to Update when one is ready, and the updater itself is the shared one. Restart to update quits the ordinary way first, and installing over a copy that is still running no longer fails.
 - Interface & Layout is grouped into Home and new tab, Toolbar, Tabs and Default browser, and each switch says what it shows or hides.
 - Themes and looks are picked from a grid of swatches in Settings, with the same names and order as RT Markdown Reader. New: Auto, which follows your computer's light or dark mode.
 

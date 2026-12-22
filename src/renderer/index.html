@@ -47,7 +47,9 @@
     </div>
 
     <div id="tabs-container" role="tablist"></div>
-    <button id="btn-new-tab" title="New Tab (Ctrl+T)">+</button>
+    <button id="btn-new-tab" title="New tab (Ctrl+T). Right-click or hold for more kinds of tab." aria-label="New tab">+</button>
+    <button id="btn-new-tab-menu" class="new-tab-arrow" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="new-tab-menu" title="Open an ephemeral tab or a container tab" aria-label="Choose what kind of tab to open">▾</button>
+    <div id="new-tab-menu" class="rb-page-colors popover new-tab-menu" role="menu" aria-label="New tab" style="display: none;"></div>
 
     <!-- Claude link: shown only while it is on -->
     <button id="btn-share-tab" class="share-tab-btn" type="button" hidden>Share tab</button>
@@ -540,6 +542,16 @@
 
             <section class="settings-group">
               <h5 class="subpanel-heading">Tabs</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong><label for="select-last-tab">When I close the last tab</label></strong>
+                  <small>Close the window, as other browsers do (the browser quits with its last window; on a Mac it stays open with no window), or stay and open a new Start page. Tabs you closed can still be brought back with Ctrl+Shift+T.</small>
+                </div>
+                <select id="select-last-tab" class="settings-select">
+                  <option value="close" selected>Close the window</option>
+                  <option value="start-page">Open a new Start page</option>
+                </select>
+              </div>
               <div class="setting-row">
                 <div class="setting-label-group">
                   <strong><label for="select-tab-sleep-timeout">Put unused tabs to sleep</label></strong>
@@ -1796,6 +1808,7 @@
   <script src="page-loading.js"></script>
   <script src="site-warning.js"></script>
   <script src="menus.js"></script>
+  <script src="new-tab-menu.js"></script>
   <script src="bookmark-folders.js"></script>
   <script src="folder-history.js"></script>
   <script src="bookmark-edits.js"></script>

@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Closing the last tab closes the window, as other browsers do (the browser quits with its last window; on a Mac it stays open with no window). Settings > Interface > Tabs has "When I close the last tab" to open a new Start page instead. Tabs you closed can still be brought back with Ctrl+Shift+T in the next window, as long as your History settings keep what you visit; ephemeral tabs are never kept.
 - Updates work the same as in the other Recon Towers apps. The update message is the shared card at the bottom of the window (Restart to update, or Open the download page for a portable, .deb or Mac copy, and Later), Help has Restart to Update when one is ready, and the updater itself is the shared one. Restart to update quits the ordinary way first, and installing over a copy that is still running no longer fails.
 - Interface & Layout is grouped into Home and new tab, Toolbar, Tabs and Default browser, and each switch says what it shows or hides.
 - Appearance is one picker for colours, look and typeface, the same as in the other Recon Towers apps (recon-theme 0.7.0). Each look now also sits behind the Settings screen, not only the bars. Your saved colours and looks stay as they were; the typeface starts as "The theme's own".
 
 ### Added
 
+- A small arrow beside "+" (also a right-click on "+", or holding it) opens a menu: New tab, New ephemeral tab (burns when closed), and New container tab with your containers listed by colour, plus Manage containers. Each line says what it does and shows its shortcut, and the menu works with the keyboard and a screen reader. A plain click on "+" still opens a normal tab.
 - Typefaces. Appearance offers Atkinson Hyperlegible Next, Lexend and OpenDyslexic (easier to read for some people), Inter, Literata and JetBrains Mono, and you can add a font file of your own (woff2, woff, ttf or otf). Your own fonts are kept in the browser's data folder and are never sent anywhere; you are responsible for the licence of a font you add. The typeface is used for the browser's own text and Reader View.
 - Read Aloud uses the same natural voices as RT Markdown Reader. Settings > Read Aloud downloads them once (about 400 MB, after asking, and they work offline), and offers the same voices and blended voices, pace, quality, warmth, breathing and a pronunciation list. Until they are downloaded, or on a page in a language they do not speak, your computer's own voice reads and says so. The voices come from the shared recon-core code, taken in at v0.7.0.
 - Settings explains in plain words what Gemini and IPFS are, with something safe to try, and the Gemini viewer shows a short introduction until you close it.

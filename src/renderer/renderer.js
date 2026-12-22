@@ -977,6 +977,45 @@ function switchTab(id) {
   }
 }
 
+// ---- Closing the last tab: close the window (the default), or open a new Start page ----
+const lastTabChoice = () => (localStorage.getItem('recon_last_tab') === 'start-page' ? 'start-page' : 'close');
+const CLOSED_TABS_KEY = 'recon_closed_tabs';
+
+/** Closed tabs live in memory only. When the window is about to go, they are handed to the next window, but only if the person's
+ *  History settings keep what they visit (kept at all, and not wiped when the browser closes). Ephemeral tabs are never in the list. */
+async function keepClosedTabsForNextWindow() {
+  try {
+    const settings = await ipcRenderer.invoke('history:get-settings');
+    const keeps = settings.enabled && !settings.exit?.history && settings.keepDays !== -1;
+    if (keeps && closedTabs.length) localStorage.setItem(CLOSED_TABS_KEY, JSON.stringify(closedTabs.filter(tab => !tab.isEphemeral)));
+    else localStorage.removeItem(CLOSED_TABS_KEY);
+  } catch {
+    localStorage.removeItem(CLOSED_TABS_KEY);
+  }
+}
+
+async function lastTabClosed() {
+  if (lastTabChoice() === 'start-page') {
+    createTab();
+    return;
+  }
+  await keepClosedTabsForNextWindow();
+  window.close();
+}
+
+// A window that opens takes the list the last one left, once
+try {
+  const left = JSON.parse(localStorage.getItem(CLOSED_TABS_KEY) || '[]');
+  localStorage.removeItem(CLOSED_TABS_KEY);
+  if (Array.isArray(left)) closedTabs = left.filter(tab => tab && typeof tab.url === 'string' && !tab.isEphemeral).slice(-tabOrder.MOST_CLOSED);
+} catch {}
+
+const selectLastTab = document.getElementById('select-last-tab');
+if (selectLastTab) {
+  selectLastTab.value = lastTabChoice();
+  selectLastTab.addEventListener('change', () => localStorage.setItem('recon_last_tab', selectLastTab.value === 'start-page' ? 'start-page' : 'close'));
+}
+
 /** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. */
 function closeTab(id, { remember = true } = {}) {
   if (!tabs.has(id)) return;
@@ -1007,7 +1046,8 @@ function closeTab(id, { remember = true } = {}) {
   updateSuspenderStats();
 
   if (tabs.size === 0) {
-    createTab();
+    // A person closing the last tab ends the window (their choice, below); a tab closed by the browser itself never does
+    if (remember) lastTabClosed(); else createTab();
   } else if (activeTabId === id) {
     const remaining = Array.from(tabs.keys());
     switchTab(remaining[remaining.length - 1]);
@@ -1216,6 +1256,20 @@ btnHome.addEventListener('click', () => {
 });
 
 btnNewTab.addEventListener('click', () => createTab());
+
+// The arrow beside "+": a normal tab, an ephemeral tab, or a tab in one of the person's containers
+const newTabMenu = window.newTabMenu.createNewTabMenu({
+  plus: btnNewTab,
+  arrow: document.getElementById('btn-new-tab-menu'),
+  menu: document.getElementById('new-tab-menu'),
+  containers: () => (activeContainers.length ? activeContainers : DEFAULT_CONTAINERS_CLIENT),
+  actions: {
+    newTab: () => createTab(),
+    newEphemeral: () => createTab(null, true, 'ephemeral', true),
+    newContainer: (id) => createTab(null, true, id, false),
+    manage: () => openSettingsModal('containers')
+  }
+});
 
 // ==========================================================================
 // Shields Popover & Settings Modal Controls
@@ -1531,7 +1585,13 @@ const toolbarMenus = createMenus([
   displayMenu('bookmarks', 'bookmarks-dropdown', 'btn-bookmarks-toggle'),
   displayMenu('vault', 'vault-dropdown', 'btn-vault-toggle'),
   displayMenu('containers', 'container-picker-menu', 'omnibar-container-badge'),
-  displayMenu('workspaces', 'workspace-dropdown-menu', 'workspace-pill')
+  displayMenu('workspaces', 'workspace-dropdown-menu', 'workspace-pill'),
+  {
+    name: 'newtab',
+    parts: () => [document.getElementById('new-tab-menu'), document.getElementById('btn-new-tab-menu'), btnNewTab],
+    isOpen: () => newTabMenu.isOpen(),
+    close: () => newTabMenu.close()
+  }
 ]);
 
 // Seen on the way down, before any button's own handler, so that opening one menu

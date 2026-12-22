@@ -3945,3 +3945,69 @@ textarea::placeholder {
 :root[data-font="serif"] { --font-reading: var(--font-serif); }
 :root[data-font="mono"] { --font-reading: var(--font-mono); }
 :root[data-font]:not([data-font="theme"]) :is(body, button, input, select, textarea, .reader-body) { font-family: var(--font-reading); }
+
+/* The arrow beside "+" and its menu: a normal tab, an ephemeral tab, a container tab */
+.new-tab-arrow {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  width: 18px;
+  height: 26px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#tab-strip > .new-tab-arrow {
+  align-self: flex-end;
+  margin: 0 0 2px -4px;
+}
+.new-tab-arrow:hover,
+.new-tab-arrow[aria-expanded="true"] {
+  background-color: var(--bg-hover);
+  color: var(--accent-ink);
+}
+.new-tab-menu {
+  position: fixed;
+  z-index: 1500;
+  width: 320px;
+  max-width: calc(100vw - 8px);
+  padding: 6px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+}
+.new-tab-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-main);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.new-tab-item:hover,
+.new-tab-item:focus-visible {
+  background-color: var(--bg-hover);
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.new-tab-item:hover:not(:focus-visible) { outline: none; }
+.new-tab-item-title { font-weight: 600; }
+.new-tab-item-keys,
+.new-tab-item-more { font-size: 11px; color: var(--text-muted); }
+.new-tab-item-hint { grid-column: 1 / -1; font-size: 11px; line-height: 1.4; color: var(--text-muted); }
+.new-tab-sub { margin: 2px 0 0 14px; padding-left: 8px; border-left: 2px solid var(--border-color); }
+.new-tab-sub[hidden] { display: none; }
+.new-tab-container { grid-template-columns: auto 1fr; align-items: center; }
+.new-tab-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--border-color); }

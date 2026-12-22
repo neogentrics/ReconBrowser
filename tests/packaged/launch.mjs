@@ -119,6 +119,98 @@ await check('the natural voices speak from the build (a tone stands in for the m
   await browser.quit(run);
 });
 
+await check('closing the last tab closes the window and the browser, unless told to open a Start page; a closed tab comes back in the next window', async () => {
+  const profile = tempFolder('profile');
+  let browser = launch(app, { userData: profile });
+  let run = await browser.window();
+  // The setting that keeps the window: closing the last tab opens a new Start page
+  await run(`localStorage.setItem('recon_last_tab', 'start-page'), true`);
+  await run('closeTab(activeTabId), true');
+  await until('a new Start page', async () => (await run('tabs.size')) === 1);
+  // A tab the browser closes itself (a replaced tab, say) never ends the window
+  await run(`localStorage.removeItem('recon_last_tab'), true`);
+  await run('closeTab(activeTabId, { remember: false }), true');
+  await until('a new Start page after a programmatic close', async () => (await run('tabs.size')) === 1);
+  assert.equal(await run('document.getElementById("select-last-tab").value'), 'close');
+  // The default: a page is visited, then its tab is the last one and is closed
+  await visit(run, `${origin}/last-tab?n=1`);
+  await run('closeTab(tabs.keys().next().value, { remember: false }), true');
+  await until('only the visited page is open', async () => (await run('tabs.size')) === 1);
+  await run('closeTab(activeTabId), true');
+  if (process.platform === 'darwin') {
+    await wait(2000);
+    assert.equal(browser.gone(), false, 'on a Mac the app stays open');
+    await browser.quit(run);
+  } else {
+    const ended = await Promise.race([browser.exited, wait(20000).then(() => null)]);
+    assert.ok(ended, 'the browser quit when its last window closed');
+  }
+  // Ctrl+Shift+T still brings the tab back in the next window
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  const closed = JSON.parse(await run('JSON.stringify(closedTabs)'));
+  assert.ok(closed.some(tab => tab.url.includes('/last-tab?n=1')), JSON.stringify(closed));
+  assert.equal(await run(`localStorage.getItem('recon_closed_tabs')`), null, 'handed over once');
+  await browser.quit(run);
+});
+
+await check('the arrow beside “+” opens a normal, an ephemeral or a container tab, from the mouse and the keyboard', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  const last = () => run('(() => { const t = [...tabs.values()].at(-1); return JSON.stringify({ size: tabs.size, ephemeral: !!t.isEphemeral, container: t.containerId }); })()').then(JSON.parse);
+  const shown = () => run(`getComputedStyle(document.getElementById('new-tab-menu')).display !== 'none'`);
+  const open = async () => { await run(`document.getElementById('btn-new-tab-menu').click(), true`); assert.equal(await shown(), true, 'the menu opened'); };
+
+  // A plain click on “+” is still a normal tab
+  const before = (await last()).size;
+  await run(`document.getElementById('btn-new-tab').click(), true`);
+  assert.deepEqual(await last(), { size: before + 1, ephemeral: false, container: 'default' });
+
+  // The menu lists the three kinds, each with its shortcut and a hint
+  await open();
+  assert.deepEqual(await run(`[...document.querySelectorAll('#new-tab-menu > [role="menuitem"]')].map(el => el.dataset.kind).join()`), 'normal,ephemeral,container');
+  const text = await run(`document.getElementById('new-tab-menu').innerText`);
+  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', 'Ctrl+T', 'Ctrl+Shift+N', 'Manage containers']) assert.ok(text.includes(words), words);
+  assert.equal(await run(`document.getElementById('btn-new-tab-menu').getAttribute('aria-expanded')`), 'true');
+
+  // New ephemeral tab
+  await run(`document.querySelector('#new-tab-menu [data-kind="ephemeral"]').click(), true`);
+  assert.equal(await shown(), false, 'choosing closes the menu');
+  assert.deepEqual(await last(), { size: before + 2, ephemeral: true, container: 'ephemeral' });
+
+  // New container tab: the containers open under it, each with its colour dot
+  await open();
+  await run(`document.querySelector('#new-tab-menu [data-kind="container"]').click(), true`);
+  assert.equal(await run(`document.querySelector('#new-tab-menu [data-kind="container"]').getAttribute('aria-expanded')`), 'true');
+  const names = await run(`[...document.querySelectorAll('#new-tab-menu .new-tab-container')].map(el => el.dataset.container + ':' + !!el.querySelector('.new-tab-dot')).join()`);
+  assert.ok(names.includes('work:true') && !names.includes('default'), names);
+  await run(`document.querySelector('#new-tab-menu [data-container="work"]').click(), true`);
+  assert.deepEqual(await last(), { size: before + 3, ephemeral: false, container: 'work' });
+
+  // Right-click on “+” opens it too; Escape closes it and gives the focus back to the arrow
+  await run(`document.getElementById('btn-new-tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), true`);
+  assert.equal(await shown(), true, 'right-click opens the menu');
+  assert.equal(await run(`document.activeElement.dataset.kind`), 'normal', 'the first entry has the focus');
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })), true`);
+  assert.equal(await run(`document.activeElement.dataset.kind`), 'ephemeral', 'the arrow keys move');
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
+  assert.equal(await shown(), false);
+  assert.equal(await run(`document.activeElement.id`), 'btn-new-tab-menu');
+
+  // From the keyboard: the down arrow on the arrow button opens it, and Enter picks
+  await run(`document.getElementById('btn-new-tab-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })), true`);
+  assert.equal(await shown(), true);
+  await run(`document.activeElement.click(), true`);
+  assert.deepEqual(await last(), { size: before + 4, ephemeral: false, container: 'default' });
+
+  // Holding “+” opens it, and letting go does not also open a tab
+  await run(`document.getElementById('btn-new-tab').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })), true`);
+  await until('the menu to open on a long press', () => shown());
+  await run(`document.getElementById('btn-new-tab').click(), true`);
+  assert.equal((await last()).size, before + 4, 'the click that ends a long press opens nothing');
+  await browser.quit(run);
+});
+
 await check('the app’s pages come from their own address, and work', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();

@@ -170,7 +170,7 @@ await check('the arrow beside “+” opens a normal, an ephemeral or a containe
   await open();
   assert.deepEqual(await run(`[...document.querySelectorAll('#new-tab-menu > [role="menuitem"]')].map(el => el.dataset.kind).join()`), 'normal,ephemeral,container');
   const text = await run(`document.getElementById('new-tab-menu').innerText`);
-  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', 'Ctrl+T', 'Ctrl+Shift+N', 'Manage containers']) assert.ok(text.includes(words), words);
+  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', 'Ctrl+T', 'Ctrl+Shift+N']) assert.ok(text.includes(words), words);
   assert.equal(await run(`document.getElementById('btn-new-tab-menu').getAttribute('aria-expanded')`), 'true');
 
   // New ephemeral tab
@@ -184,6 +184,7 @@ await check('the arrow beside “+” opens a normal, an ephemeral or a containe
   assert.equal(await run(`document.querySelector('#new-tab-menu [data-kind="container"]').getAttribute('aria-expanded')`), 'true');
   const names = await run(`[...document.querySelectorAll('#new-tab-menu .new-tab-container')].map(el => el.dataset.container + ':' + !!el.querySelector('.new-tab-dot')).join()`);
   assert.ok(names.includes('work:true') && !names.includes('default'), names);
+  assert.ok((await run(`document.getElementById('new-tab-menu').innerText`)).includes('Manage containers'), 'the list ends with Manage containers');
   await run(`document.querySelector('#new-tab-menu [data-container="work"]').click(), true`);
   assert.deepEqual(await last(), { size: before + 3, ephemeral: false, container: 'work' });
 

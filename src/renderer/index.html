@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="shared/theme/holographic.css">
   <link rel="stylesheet" href="shared/theme/carbon.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
+  <link rel="stylesheet" href="core/update-notice.css">
 </head>
 <body class="aspect-solid">
   <!-- Tab Strip -->
@@ -211,15 +212,6 @@
     <div style="display: flex; gap: 8px;">
       <button id="btn-banner-set-default" class="tb-btn tb-primary">Set as Default</button>
       <button id="btn-banner-dismiss-default" class="tb-btn">Not Now</button>
-    </div>
-  </div>
-
-  <!-- Update Message: filled in by showUpdate() when there is something to do -->
-  <div id="update-banner" class="update-banner" role="status" hidden>
-    <span id="update-banner-text"></span>
-    <div class="update-banner-actions">
-      <button id="btn-update-action" class="btn-subtle tb-btn"></button>
-      <button id="btn-update-dismiss" class="btn-subtle tb-btn">Later</button>
     </div>
   </div>
 
@@ -1801,6 +1793,7 @@
     </div>
   </div>
 
+  <script src="core/update-notice.js"></script>
   <script src="input-dialog.js"></script>
   <script src="theme-choice.js"></script>
   <script src="download-rows.js"></script>

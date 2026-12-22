@@ -515,6 +515,11 @@ function buildMenu() {
           click: (_item, win) => windows.send(win, 'menu-shortcuts')
         },
         { type: 'separator' },
+        // Kept here after Later on the update card, until the person restarts
+        ...(updater?.status?.state === 'ready' ? [{
+          label: `Restart to Update (${updater.status.version})`,
+          click: () => updater.installNow()
+        }] : []),
         {
           label: 'Check for Updates…',
           click: (_item, win) => {
@@ -548,7 +553,10 @@ function setupDefaultSession() {
 
 // Runs once per process. Every window shows the update message.
 function startUpdater() {
-  updater = new Updater((status) => windows.broadcast('updater-status', status));
+  updater = new Updater((status) => {
+    windows.broadcast('updater-status', status);
+    buildMenu();
+  });
   updater.start();
 }
 

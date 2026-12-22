@@ -2530,29 +2530,16 @@ ipcRenderer.on('menu-open-settings', () => {
 // ==========================================================================
 // Update Message
 // ==========================================================================
-// Only an update that can be acted on is shown. Checking, downloading, "up to
-// date" and failures are quiet here; a manual check reports those in a dialog.
-const updateBanner = document.getElementById('update-banner');
-const updateBannerText = document.getElementById('update-banner-text');
-const btnUpdateAction = document.getElementById('btn-update-action');
-let shownUpdate = null;
-let dismissedUpdate = null;
-
-function showUpdate(status) {
-  if (!updateBanner || (status?.state !== 'ready' && status?.state !== 'available')) return;
-  shownUpdate = `${status.state}:${status.version}`;
-  if (shownUpdate === dismissedUpdate) return;
-  const ready = status.state === 'ready';
-  updateBannerText.textContent = ready ? `Version ${status.version} is ready to install.` : `Version ${status.version} is available.`;
-  btnUpdateAction.textContent = ready ? 'Restart to update' : 'Download';
-  btnUpdateAction.onclick = () => ipcRenderer.send(ready ? 'install-update-now' : 'update:open-page');
-  updateBanner.hidden = false;
-}
-
-document.getElementById('btn-update-dismiss')?.addEventListener('click', () => {
-  dismissedUpdate = shownUpdate;
-  updateBanner.hidden = true;
+// The shared update card (recon-core update-notice): a card at the bottom centre, only for an update that can be
+// acted on. Checking, downloading, "up to date" and failures are quiet here; a manual check reports those in a
+// dialog. Later hides it until the next start or a newer version, and leaves a dot on the Settings button.
+const updateNotice = window.ReconUpdateNotice.createUpdateNotice({
+  document,
+  dotTarget: '#btn-settings-toggle',
+  onRestart: () => ipcRenderer.send('install-update-now'),
+  onDownload: () => ipcRenderer.send('update:open-page')
 });
+const showUpdate = (status) => updateNotice.update(status);
 ipcRenderer.on('updater-status', (event, status) => showUpdate(status));
 ipcRenderer.invoke('update:get-status').then(showUpdate).catch(() => {});
 

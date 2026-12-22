@@ -335,7 +335,7 @@ const SCREENS = [
   { name: 'Claude link: new connection', roots: '#settings-modal', open: NEW_CONNECTION, close: DROP_CONNECTION },
   { name: 'spotlight', roots: '#recon-spotlight-modal', open: `openSpotlight()`, close: `closeSpotlight()` },
   { name: 'toast', roots: '#toast', open: `toastEl.textContent = 'A short notice about something saved'; toastEl.classList.remove('toast-hidden')`, close: `document.getElementById('toast').classList.add('toast-hidden')` },
-  { name: 'update notice', roots: '#update-banner, #default-browser-banner', open: `for (const id of ['update-banner', 'default-browser-banner']) { const e = document.getElementById(id); e.hidden = false; e.style.display = 'flex'; }`, close: `for (const id of ['update-banner', 'default-browser-banner']) { const e = document.getElementById(id); e.hidden = true; e.style.display = 'none'; }` }
+  { name: 'update notice', roots: '.rt-update-notice, #default-browser-banner', open: `updateNotice.update({ state: 'ready', version: '9.9.9' }); const e = document.getElementById('default-browser-banner'); e.hidden = false; e.style.display = 'flex';`, close: `updateNotice.update({ state: 'idle', version: '' }); const e = document.getElementById('default-browser-banner'); e.hidden = true; e.style.display = 'none';` }
 ];
 
 /** One copy of the app, with a profile of its own, measuring `themes`. */

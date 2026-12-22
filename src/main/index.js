@@ -1081,6 +1081,7 @@ ipcMain.handle('history:clear-data', async (event, { range, kinds = {} }) => {
   return true;
 });
 ipcMain.handle('history:get-all', () => historyManager.getAll());
+ipcMain.handle('history:start-tiles', () => historyManager.startTiles());
 ipcMain.handle('history:get-grouped', (event, query) => historyManager.getGroupedByDay(query));
 ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));

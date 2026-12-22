@@ -272,6 +272,40 @@ class HistoryManager {
     return this.load();
   }
 
+  /**
+   * The sites the Start page shows: the ones visited last and the ones visited most. One tile for each site, which opens its home
+   * page. Nothing at all while history is off, and searches are left out. Only addresses a person could have typed (http and https).
+   */
+  startTiles({ limit = 8 } = {}) {
+    if (!this.settings.enabled) return { enabled: false, recent: [], top: [] };
+    const sites = new Map();
+    for (const visit of this.load()) {
+      let url;
+      try {
+        url = new URL(visit.url);
+      } catch {
+        continue;
+      }
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
+      if (isSearch(visit.url)) continue;
+      const host = url.hostname.replace(/^www\./, '');
+      const site = sites.get(host) || { host, visits: 0, last: 0, url: `${url.origin}/`, title: '' };
+      site.visits += 1;
+      if (visit.timestamp >= site.last) {
+        site.last = visit.timestamp;
+        site.url = `${url.origin}/`;
+        if (visit.title && !/^https?:\/\//.test(visit.title)) site.title = String(visit.title).slice(0, 80);
+      }
+      sites.set(host, site);
+    }
+    const tile = ({ host, url, title }) => ({ host, url, title: title || host });
+    const all = [...sites.values()];
+    const recent = all.sort((a, b) => b.last - a.last).slice(0, limit);
+    const shown = new Set(recent.map(site => site.host));
+    const top = all.filter(site => !shown.has(site.host)).sort((a, b) => b.visits - a.visits || b.last - a.last).slice(0, limit);
+    return { enabled: true, recent: recent.map(tile), top: top.map(tile) };
+  }
+
   /** Adds visits from a backup or another device. Nothing already here is changed. */
   merge(visits) {
     const all = this.load();

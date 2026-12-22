@@ -147,7 +147,7 @@ describe('Issue #14: what a tab may ask the window to do', () => {
   });
 
   const messages = {
-    'startpage.html': ['RECON_ACTION:TOGGLE_SHIELDS', 'RECON_ACTION:TOGGLE_DOH', 'RECON_ACTION:SHOW_TELEMETRY_INFO'],
+    'startpage.html': ['RECON_ACTION:OPEN_PRIVACY_SETTINGS'],
     'history.html': ['RECON_HISTORY_REQ:LOAD:', 'RECON_HISTORY_NAV:https://a/', 'RECON_HISTORY_DEL:1', 'RECON_HISTORY_CLEAR:all', 'RECON_HISTORY_CLEAR_QUIT:true'],
     'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:gemini://a', 'RECON_GEMINI_NAV:gemini://a'],
     'downloads.html': ['RECON_DL_ACT:load']

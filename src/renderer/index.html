@@ -93,17 +93,17 @@
         </div>
       </div>
       <input type="text" id="omnibar" placeholder="Search with DuckDuckGo or enter address (!g for Google, !b for Bing)..." />
-      <button id="btn-reader-view" class="omnibar-action-btn" title="Toggle Reader View (Ctrl+Alt+R)">📖</button>
-      <button id="btn-read-aloud" class="omnibar-action-btn" title="Read Aloud (Ctrl+Shift+A)">🔊</button>
-      <button id="btn-archive-page" class="omnibar-action-btn" title="Save to Offline Research Archive (Ctrl+S)">📦</button>
-      <button id="btn-clip-research" class="omnibar-action-btn" title="Send Research Clip to Recon Apps (Ctrl+Shift+C)">📎</button>
-      <button id="btn-audio-grabber" class="omnibar-action-btn" title="Audio Studio Grabber (Ctrl+Shift+G)">🎙️</button>
-      <button id="btn-toggle-companion-rail" class="omnibar-action-btn" title="Toggle Author Desk Companion Rail (Ctrl+Shift+D)">✍️</button>
-      <button id="btn-spotlight" class="omnibar-action-btn" title="Recon Spotlight — Quick Command &amp; Search Palette (Ctrl+K)">🔍</button>
+      <button id="btn-reader-view" class="omnibar-action-btn" title="Reader View: a clean version of this page, without the clutter (Ctrl+Alt+R)" aria-label="Reader View: a clean version of this page, without the clutter">📖</button>
+      <button id="btn-read-aloud" class="omnibar-action-btn" title="Read this page aloud (Ctrl+Shift+A)" aria-label="Read this page aloud">🔊</button>
+      <button id="btn-archive-page" class="omnibar-action-btn" title="Save this page to your offline archive (Ctrl+S)" aria-label="Save this page to your offline archive">📦</button>
+      <button id="btn-clip-research" class="omnibar-action-btn" title="Send a clip of this page to your Recon apps (Ctrl+Shift+C)" aria-label="Send a clip of this page to your Recon apps">📎</button>
+      <button id="btn-audio-grabber" class="omnibar-action-btn" title="Find and save audio on this page (Ctrl+Shift+G)" aria-label="Find and save audio on this page">🎙️</button>
+      <button id="btn-toggle-companion-rail" class="omnibar-action-btn" title="Show or hide the Author Desk notes panel (Ctrl+Shift+D)" aria-label="Show or hide the Author Desk notes panel">✍️</button>
+      <button id="btn-spotlight" class="omnibar-action-btn" title="Search your tabs, bookmarks, history and commands (Ctrl+K)" aria-label="Search your tabs, bookmarks, history and commands">🔍</button>
     </div>
 
     <!-- Recon Shields Status Widget -->
-    <div class="shields-widget" id="shields-widget" title="Recon Shields Status & Site Controls">
+    <div class="shields-widget" id="shields-widget" title="Shields: on. Click for this site's shield controls" role="button" tabindex="0">
       <span class="shield-icon" id="shield-icon">🛡️</span>
       <span class="shield-label"><strong id="shield-status">ON</strong></span>
       <span class="blocked-badge" id="blocked-count">0</span>

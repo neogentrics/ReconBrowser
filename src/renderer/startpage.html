@@ -2,7 +2,7 @@
 <html lang="en" data-theme="cyber" data-tone="dark">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-twmErF1pWjhKA2TSMLHuz4OxPhkLMNwEbSkZ7t9Ten8='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FUKQQGmXaPZUm1j5kv3Txxwf56yzG/CgJA26NWZzqTo='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon Start</title>
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
@@ -30,7 +30,7 @@
         </svg>
       </div>
       <h1>Recon Browser</h1>
-      <p class="tagline">Bloat-free. Privacy-hardened. Built for Recon Towers.</p>
+      <p class="tagline">A private browser from Recon Towers.</p>
     </div>
 
     <!-- Centered Search -->
@@ -45,30 +45,37 @@
       <div class="bang-hint"><code>!g</code> Google &nbsp;•&nbsp; <code>!b</code> Bing</div>
     </div>
 
-    <!-- Privacy & Shields Live Stats -->
-    <div class="stats-card">
-      <div class="stat-item clickable" id="btn-stat-shields" title="Click to toggle Recon Shields">
-        <span class="stat-icon">🛡️</span>
+    <!-- What is true right now about the shields and secure DNS. Each opens the privacy settings. -->
+    <div class="stats-card" role="group" aria-label="Privacy status">
+      <div class="stat-item clickable" id="btn-stat-shields" role="button" tabindex="0" title="Open the privacy settings">
+        <span class="stat-icon" aria-hidden="true">🛡️</span>
         <div class="stat-info">
-          <strong id="stat-shield-state">Active</strong>
-          <small>Recon Shields</small>
+          <strong id="stat-shield-state">Shields are on</strong>
+          <small id="stat-shield-note">Blocking trackers and ads</small>
         </div>
       </div>
-      <div class="stat-item clickable" id="btn-stat-speed" title="Zero Telemetry Overhead — click for privacy details">
-        <span class="stat-icon">⚡</span>
+      <div class="stat-item clickable" id="btn-stat-doh" role="button" tabindex="0" title="Open the privacy settings">
+        <span class="stat-icon" aria-hidden="true">🔒</span>
         <div class="stat-info">
-          <strong id="stat-speed">Ultra</strong>
-          <small>Zero Telemetry Overhead</small>
-        </div>
-      </div>
-      <div class="stat-item clickable" id="btn-stat-doh" title="Click to toggle DNS-over-HTTPS">
-        <span class="stat-icon">🔒</span>
-        <div class="stat-info">
-          <strong id="stat-doh">Encrypted</strong>
-          <small>DNS-over-HTTPS</small>
+          <strong id="stat-doh">Secure DNS is on</strong>
+          <small>DNS-over-HTTPS hides which sites you look up from your network</small>
         </div>
       </div>
     </div>
+
+    <!-- Where a person goes: the sites visited, then the bookmarks (each section appears only when it has something) -->
+    <section class="apps-section" id="recent-section" hidden>
+      <h2>Recently visited</h2>
+      <div class="apps-grid" id="recent-grid"></div>
+    </section>
+    <section class="apps-section" id="top-section" hidden>
+      <h2>Most visited</h2>
+      <div class="apps-grid" id="top-grid"></div>
+    </section>
+    <section class="apps-section" id="bookmarks-section" hidden>
+      <h2>Bookmarks</h2>
+      <div class="apps-grid" id="bookmarks-grid"></div>
+    </section>
 
     <!-- Recon Apps Ecosystem Quick Launch Grid -->
     <div class="apps-section">
@@ -100,7 +107,6 @@
     const statShieldState = document.getElementById('stat-shield-state');
     const statDohBtn = document.getElementById('btn-stat-doh');
     const statDoh = document.getElementById('stat-doh');
-    const statSpeedBtn = document.getElementById('btn-stat-speed');
     const appsSection = document.querySelector('.apps-section');
 
     function getEngine() {
@@ -133,28 +139,56 @@
       document.body.className = `aspect-${surface}`;
     };
 
-    window.applyReconShieldsState = function(active) {
-      if (active) {
-        statShieldState.textContent = 'Active';
-        statShieldState.style.color = 'var(--accent-green)';
-        statShieldBtn.classList.remove('paused');
-      } else {
-        statShieldState.textContent = 'Paused';
-        statShieldState.style.color = '#ef4444';
-        statShieldBtn.classList.add('paused');
-      }
+    // Each line says what is true now, and nothing else
+    window.applyReconShieldsState = function(active, blocked) {
+      statShieldState.textContent = active ? 'Shields are on' : 'Shields are paused';
+      statShieldState.style.color = active ? 'var(--accent-green)' : '#ef4444';
+      statShieldBtn.classList.toggle('paused', !active);
+      const note = document.getElementById('stat-shield-note');
+      if (!active) note.textContent = 'Trackers and ads are not being blocked';
+      else if (typeof blocked === 'number') note.textContent = blocked === 1 ? '1 tracker or ad blocked this session' : `${blocked} trackers and ads blocked this session`;
+      else note.textContent = 'Blocking trackers and ads';
     };
 
     window.applyReconDohState = function(enabled) {
-      if (enabled) {
-        statDoh.textContent = 'Encrypted';
-        statDoh.style.color = 'var(--accent-green)';
-        statDohBtn.classList.remove('paused');
-      } else {
-        statDoh.textContent = 'Standard';
-        statDoh.style.color = 'var(--text-muted)';
-        statDohBtn.classList.add('paused');
-      }
+      statDoh.textContent = enabled ? 'Secure DNS is on' : 'Secure DNS is off';
+      statDoh.style.color = enabled ? 'var(--accent-green)' : 'var(--text-muted)';
+      statDohBtn.classList.toggle('paused', !enabled);
+    };
+
+    // Tiles are built from plain data with textContent, and only for http and https addresses
+    function tile(site) {
+      const link = document.createElement('a');
+      link.className = 'app-card site-tile';
+      link.href = site.url;
+      const letter = document.createElement('span');
+      letter.className = 'app-icon';
+      letter.setAttribute('aria-hidden', 'true');
+      letter.textContent = (site.host || site.title || '?').charAt(0).toUpperCase();
+      const title = document.createElement('span');
+      title.className = 'app-title';
+      title.textContent = site.title || site.host;
+      const host = document.createElement('span');
+      host.className = 'app-desc';
+      host.textContent = site.host || '';
+      link.append(letter, title, host);
+      return link;
+    }
+    function fillTiles(sectionId, gridId, sites) {
+      const list = (Array.isArray(sites) ? sites : []).filter(site => site && typeof site.url === 'string' && /^https?:\/\//.test(site.url)).slice(0, 8);
+      document.getElementById(gridId).replaceChildren(...list.map(tile));
+      document.getElementById(sectionId).hidden = list.length === 0;
+    }
+
+    // Handed in by the browser window: a tab's storage is not the window's
+    window.applyReconStartData = function(data) {
+      if (!data || typeof data !== 'object') return;
+      if (data.shields) window.applyReconShieldsState(Boolean(data.shields.on), Number.isFinite(data.shields.blocked) ? data.shields.blocked : undefined);
+      if (data.doh) window.applyReconDohState(Boolean(data.doh.on));
+      // With history off there are no visited sites to show, and none are
+      fillTiles('recent-section', 'recent-grid', data.history?.enabled ? data.history.recent : []);
+      fillTiles('top-section', 'top-grid', data.history?.enabled ? data.history.top : []);
+      fillTiles('bookmarks-section', 'bookmarks-grid', data.bookmarks);
     };
 
     window.applyReconAppsVisibility = function(visible) {
@@ -163,17 +197,13 @@
       }
     };
 
-    statShieldBtn.addEventListener('click', () => {
-      console.log('RECON_ACTION:TOGGLE_SHIELDS');
-    });
-
-    statDohBtn.addEventListener('click', () => {
-      console.log('RECON_ACTION:TOGGLE_DOH');
-    });
-
-    statSpeedBtn.addEventListener('click', () => {
-      console.log('RECON_ACTION:SHOW_TELEMETRY_INFO');
-    });
+    // Both lines lead to the settings where they are changed
+    for (const button of [statShieldBtn, statDohBtn]) {
+      button.addEventListener('click', () => console.log('RECON_ACTION:OPEN_PRIVACY_SETTINGS'));
+      button.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); console.log('RECON_ACTION:OPEN_PRIVACY_SETTINGS'); }
+      });
+    }
 
     // Initialize from localStorage
     applyReconEngine(getEngine());

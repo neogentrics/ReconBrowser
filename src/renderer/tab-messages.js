@@ -3,7 +3,7 @@
 // it is the one showing in the tab. Loaded as a plain script before renderer.js.
 (function (root) {
   const PAGE_MESSAGES = {
-    'startpage.html': ['RECON_ACTION:TOGGLE_SHIELDS', 'RECON_ACTION:TOGGLE_DOH', 'RECON_ACTION:SHOW_TELEMETRY_INFO'],
+    'startpage.html': ['RECON_ACTION:OPEN_PRIVACY_SETTINGS'],
     'history.html': ['RECON_HISTORY_REQ:LOAD:', 'RECON_HISTORY_NAV:', 'RECON_HISTORY_DEL:', 'RECON_HISTORY_CLEAR:', 'RECON_HISTORY_CLEAR_QUIT:'],
     'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:', 'RECON_GEMINI_NAV:'],
     'downloads.html': ['RECON_DL_ACT:']

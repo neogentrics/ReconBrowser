@@ -541,38 +541,7 @@ function wireWebviewEvents(tabData, webviewEl) {
     if (!msg.startsWith('RECON_')) return;
     if (!isAllowedTabMessage(msg, webviewAddress(webviewEl), window.location.href, tabData)) return;
     if (isZapMessage(msg)) tabData.zapperArmed = false; // one zap each time it is started
-    if (msg === 'RECON_ACTION:TOGGLE_SHIELDS') {
-      if (tabData && tabData.shieldsPaused) {
-        tabData.shieldsPaused = false;
-        popoverToggleSite.checked = true;
-        let domain = 'startpage';
-        if (tabData.url && !tabData.url.includes('startpage.html')) {
-          domain = siteOf(tabData.url);
-        }
-        ipcRenderer.send('set-site-shields', { host: domain, enabled: true });
-        updateShieldsPopoverDisplay();
-        syncThemeToWebview(tabData);
-        showToast('Recon Shields: Resumed for this site');
-      } else {
-        shieldsGlobalActive = !shieldsGlobalActive;
-        toggleAdblock.checked = shieldsGlobalActive;
-        popoverOptAdblock.checked = shieldsGlobalActive;
-        localStorage.setItem('recon_shields_active', String(shieldsGlobalActive));
-        localStorage.setItem('recon_opt_adblock', String(shieldsGlobalActive));
-        ipcRenderer.send('toggle-shields', shieldsGlobalActive);
-        updateShieldsPopoverDisplay();
-        tabs.forEach(tab => syncThemeToWebview(tab));
-        showToast(shieldsGlobalActive ? 'Recon Shields: Active' : 'Recon Shields: Paused');
-      }
-    } else if (msg === 'RECON_ACTION:TOGGLE_DOH') {
-      const current = localStorage.getItem('recon_doh_enabled') !== 'false';
-      const next = !current;
-      localStorage.setItem('recon_doh_enabled', String(next));
-      if (toggleDoh) toggleDoh.checked = next;
-      ipcRenderer.send('toggle-doh', next);
-      tabs.forEach(tab => syncThemeToWebview(tab));
-      showToast(dohMessage(next));
-    } else if (msg === 'RECON_ACTION:SHOW_TELEMETRY_INFO') {
+    if (msg === 'RECON_ACTION:OPEN_PRIVACY_SETTINGS') {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
       const selector = msg.replace('RECON_ZAP:', '').trim();
@@ -1274,6 +1243,9 @@ const newTabMenu = window.newTabMenu.createNewTabMenu({
 // ==========================================================================
 // Shields Popover & Settings Modal Controls
 // ==========================================================================
+shieldsWidget.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shieldsWidget.click(); }
+});
 shieldsWidget.addEventListener('click', (e) => {
   e.stopPropagation();
   closeSettingsModal();
@@ -1626,6 +1598,7 @@ function updateShieldsPopoverDisplay() {
   document.getElementById('site-protection-state').textContent = !isPaused ? 'Active protection enabled' : 'Shields paused for this site';
   document.getElementById('site-protection-state').style.color = !isPaused ? 'var(--accent-green)' : 'var(--accent-red)';
 
+  const sayShields = (words) => { shieldsWidget.title = words; shieldsWidget.setAttribute('aria-label', words); };
   if (isPaused) {
     shieldStatus.textContent = shieldsGlobalActive ? 'PAUSED' : 'OFF';
     shieldStatus.style.color = 'var(--accent-red)';
@@ -1634,12 +1607,14 @@ function updateShieldsPopoverDisplay() {
     blockedCountEl.textContent = '0';
     popoverStatCount.textContent = '0';
     blockedCountEl.classList.remove('has-blocked');
+    sayShields(shieldsGlobalActive ? 'Shields: paused for this site. Click for this site\'s shield controls' : 'Shields: off. Click for this site\'s shield controls');
   } else {
     shieldStatus.textContent = 'ON';
     shieldStatus.style.color = 'var(--accent-green)';
     shieldsWidget.classList.remove('shields-paused');
     popoverProtectionsList.classList.remove('protections-disabled');
     const count = activeTab.blockedCount || 0;
+    sayShields(`Shields: on, ${count} blocked on this page. Click for this site's shield controls`);
     popoverStatCount.textContent = count;
     blockedCountEl.textContent = count;
     if (count > 0) {
@@ -1828,6 +1803,22 @@ function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
   });
 }
 
+/** What the Start page shows besides the search box: the sites visited and the bookmarks (as tiles), and the state of the shields and
+ *  secure DNS, each only as it is right now. Handed in as plain data; the page builds its own elements from it. */
+async function pushStartPageData(webviewEl, shieldsActive, dohActive) {
+  if (!internalPageName(webviewAddress(webviewEl), window.location.href)?.startsWith('startpage')) return;
+  let sites = { enabled: false, recent: [], top: [] };
+  try {
+    sites = await ipcRenderer.invoke('history:start-tiles');
+  } catch {}
+  const bookmarkTiles = loadBookmarks().filter(b => b && typeof b.url === 'string' && /^https?:\/\//.test(b.url)).slice(0, 8)
+    .map(b => ({ title: String(b.title || b.url).slice(0, 80), url: b.url, host: siteOf(b.url) || '' }));
+  const data = { shields: { on: shieldsActive, blocked: totalBlockedCount }, doh: { on: dohActive }, history: sites, bookmarks: bookmarkTiles };
+  try {
+    await webviewEl.executeJavaScript(`if (typeof window.applyReconStartData === 'function') window.applyReconStartData(${JSON.stringify(data)});`);
+  } catch {}
+}
+
 function syncThemeToWebview(target, theme = null, aspect = null) {
   let webviewEl = target;
   let tab = null;
@@ -1854,6 +1845,8 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   const isPaused = !shieldsGlobalActive || (tab && tab.shieldsPaused);
   const shieldsActive = !isPaused;
   const dohActive = localStorage.getItem('recon_doh_enabled') !== 'false';
+
+  pushStartPageData(webviewEl, shieldsActive, dohActive);
 
   try {
     webviewEl.executeJavaScript(`

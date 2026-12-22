@@ -19,7 +19,7 @@ const INVOKE = [
   'containers:wipe-ephemeral',
   'default-browser:set', 'default-browser:status', 'fonts:list', 'fonts:read', 'fonts:remove', 'fonts:write', 'downloads:act', 'downloads:choose-folder', 'downloads:get-settings', 'downloads:list', 'downloads:set-settings', 'gemini:fetch', 'get-app-info',
   'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
-  'history:clear', 'history:clear-data', 'history:delete', 'history:get-all', 'history:get-grouped',
+  'history:clear', 'history:clear-data', 'history:delete', 'history:get-all', 'history:get-grouped', 'history:start-tiles',
   'history:get-settings', 'history:set-settings', 'history:usage',
   'history:set-clear-on-quit', 'ipfs:check-local', 'ipfs:resolve', 'launch-or-open-app',
   'local-control:activity', 'local-control:add-connection', 'local-control:clear-activity',

@@ -36,15 +36,17 @@ function make(system, { autoUpdater, respond, packaged = true } = {}) {
   const seen = [];
   const timers = [];
   const fetched = [];
+  const app = Object.assign(new EventEmitter(), { isPackaged: packaged, getVersion: () => '1.10.0', quits: 0, releaseSingleInstanceLock() {} });
+  app.quit = () => { app.quits++; };
   const updater = new Updater((s) => seen.push(s), {
-    app: { isPackaged: packaged, getVersion: () => '1.10.0' },
+    app,
     net: { fetch: async (url, options) => { fetched.push({ url, options }); return respond(); } },
     loadAutoUpdater: () => { if (!autoUpdater) throw new Error('not installed'); return autoUpdater; },
     ...system,
     setTimeout: (fn, ms) => timers.push({ ms, fn }),
     setInterval: (fn, ms) => timers.push({ ms, fn })
   });
-  return { updater, seen, timers, fetched };
+  return { updater, seen, timers, fetched, app };
 }
 
 test('electron-updater is a runtime dependency, so packaged builds contain it', () => {
@@ -97,7 +99,7 @@ test('current: says so to the caller and sends nothing', async () => {
 
 test('ready: downloading, then ready, and installNow restarts into the update silently', async () => {
   const au = fakeAutoUpdater('1.11.0');
-  const { updater, seen } = make(APPIMAGE, { autoUpdater: au });
+  const { updater, seen, app } = make(APPIMAGE, { autoUpdater: au });
   updater.start();
   assert.deepEqual(await updater.check({ silent: true }), { state: 'downloading', version: '1.11.0' });
   assert.equal(updater.installNow(), false, 'nothing to install until the download finishes');
@@ -107,6 +109,9 @@ test('ready: downloading, then ready, and installNow restarts into the update si
   assert.equal(updater.status.state, 'ready', 'a later check does not take "ready" back');
   assert.equal(updater.installNow(), true);
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(app.quits, 1);
+  assert.deepEqual(au.installed, [], 'the installer waits until the app has quit');
+  app.emit('quit');
   assert.deepEqual(au.installed, [[true, true]]);
 });
 

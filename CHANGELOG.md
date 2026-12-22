@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- About: Check for Updates shows its answer on the page (up to date, available with a download link, ready to restart, or a plain error) and when it last checked. The description no longer claims things that are not true. It lists the open-source licences, opens the full Electron and Chromium notices, and Copy Version Details includes the system and the shared theme version.
+- Password Vault: the page no longer calls the encryption hardware-backed. It says what is true for your system (Windows account, Mac Keychain, or the Linux password store, with a warning when Linux has none), and exporting to CSV warns first that the file is not encrypted.
 - An ephemeral tab's label no longer covers the address bar text. In a narrow window the label shows as its icon, and the bar gives the whole width to what you type.
 - In the History tab, clearing the "Last 4 weeks" deleted all of your history. It now deletes only the last four weeks.
 - Lists in Settings use the window's height and scroll with the page, not in a short box of their own.

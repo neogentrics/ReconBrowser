@@ -9,10 +9,13 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
+const { LICENCES, lockTag, bundledNoticeFiles } = require('./licences');
+const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
@@ -891,6 +894,7 @@ ipcMain.on('reset-blocked-count', () => {
 });
 
 ipcMain.handle('get-app-info', () => {
+  const root = path.join(__dirname, '..', '..');
   return {
     name: 'Recon Browser',
     version: app.getVersion() || '1.2.0',
@@ -898,8 +902,26 @@ ipcMain.handle('get-app-info', () => {
     chrome: process.versions.chrome,
     node: process.versions.node,
     os: `${process.platform} ${process.arch}`,
+    osName: `${os.type()} ${os.release()} (${process.arch})`,
+    theme: lockTag(root, 'theme.lock'),
+    core: lockTag(root, 'core.lock'),
+    licences: LICENCES,
     year: new Date().getFullYear()
   };
+});
+
+// About > Check for Updates: the answer is shown on the page, with when it was asked
+ipcMain.handle('update:check', async () => {
+  if (!updater) return { state: 'error', message: 'Updates are not being checked in this copy.', checkedAt: Date.now() };
+  const status = await updater.check({ silent: false });
+  return { ...status, current: app.getVersion(), url: status.url || updater.status?.url || updater.releasesUrl, checkedAt: Date.now() };
+});
+
+ipcMain.handle('about:open-notices', async () => {
+  const files = bundledNoticeFiles();
+  if (!files.length) return { error: 'The full notices come with the installed program. They are not in this development copy.' };
+  for (const file of files) await shell.openPath(file);
+  return { opened: files.length };
 });
 
 ipcMain.on('open-external-url', (event, url) => {
@@ -1006,6 +1028,11 @@ ipcMain.handle('vault:save', (event, cred) => withoutPasswords([vault.addOrUpdat
 ipcMain.handle('vault:delete', (event, id) => vault.delete(id));
 ipcMain.handle('vault:generate-password', (event, options) => vault.generatePassword(options));
 ipcMain.handle('vault:is-available', () => vault.isAvailable());
+ipcMain.handle('vault:protection', () => vaultProtection({
+  platform: process.platform,
+  available: vault.isAvailable(),
+  backend: process.platform === 'linux' && typeof safeStorage.getSelectedStorageBackend === 'function' ? safeStorage.getSelectedStorageBackend() : ''
+}));
 
 // ==========================================================================
 // Browsing History IPC Handlers (v1.4.0)
@@ -1191,6 +1218,17 @@ ipcMain.handle('sync:export-vault-csv', async (event) => {
   try {
     const all = vault.getAll();
     const today = new Date().toISOString().slice(0, 10);
+    // The file is plain text: say so before anything is written
+    const sure = await dialog.showMessageBox(dialogParent(event), {
+      type: 'warning',
+      title: 'Export Passwords to CSV',
+      message: 'Export your passwords to a file?',
+      detail: 'A CSV file is not encrypted. Anyone who can open the file can read every password in it. Save it somewhere private, and delete it when you are done.',
+      buttons: ['Export', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1
+    });
+    if (sure.response !== 0) return { canceled: true };
     const res = await dialog.showSaveDialog(dialogParent(event), {
       title: 'Export Passwords to CSV',
       defaultPath: `recon_passwords_${today}.csv`,

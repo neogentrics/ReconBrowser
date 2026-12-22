@@ -827,12 +827,12 @@
               <button id="btn-vault-add-login" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">+ Add Login</button>
             </div>
 
-            <!-- Hardware Encryption Banner -->
-            <div class="vault-security-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
-              <span style="font-size: 20px;">🔒</span>
+            <!-- How the vault file is protected: said per system by src/main/vault-protection.js -->
+            <div class="vault-security-banner" id="vault-protection" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
+              <span style="font-size: 20px;" id="vault-protection-icon" aria-hidden="true">🔒</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--text-main); display: block;">Hardware-Backed OS Encryption (safeStorage)</strong>
-                <span style="color: var(--text-muted);">Logins are encrypted locally on disk (recon_vault.enc) with Windows DPAPI / Keychain. Zero cloud syncing, zero telemetry.</span>
+                <strong id="vault-protection-title" style="color: var(--text-main); display: block;">Checking how the vault is protected…</strong>
+                <span id="vault-protection-text" style="color: var(--text-muted);"></span>
               </div>
             </div>
 
@@ -1436,10 +1436,11 @@
               </div>
             </div>
             <p class="about-desc" style="font-size: 12px; opacity: 0.85; margin: 8px 0 14px; line-height: 1.4;">
-              A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.
+              A privacy-focused browser from Recon Towers. Built-in shields block trackers and ads, the browser keeps no analytics about you, and it searches with DuckDuckGo unless you choose another search engine.
             </p>
             <div style="margin-bottom: 16px;">
               <button id="btn-settings-check-updates" class="btn-primary big-btn" style="font-size: 12px;">Check for Updates...</button>
+              <div id="settings-about-update" class="about-update" role="status" aria-live="polite" style="margin-top: 8px; font-size: 12px; line-height: 1.5;"></div>
             </div>
             <div class="about-links" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; margin-bottom: 14px;">
               <div class="about-link-row">
@@ -1464,11 +1465,17 @@
               </div>
             </div>
             <div class="about-tech" id="settings-about-tech">
-              Electron · Chromium · Node · Windows 10 (x64)
+              Electron · Chromium · Node
             </div>
             <div class="about-actions" style="margin-top: 14px; display: flex; gap: 8px;">
               <button id="settings-about-copy" class="btn-secondary tb-btn" style="font-size: 12px;">Copy Version Details</button>
             </div>
+            <details class="about-licences" style="margin-top: 16px; font-size: 12px;">
+              <summary style="cursor: pointer; font-weight: 600;">Open-source licences</summary>
+              <p class="setting-hint" style="margin: 8px 0;">Recon Browser is built on open-source software. Each licence asks that its notice travels with the program, and here they are.</p>
+              <ul id="settings-about-licences" style="margin: 0 0 8px; padding-left: 18px; line-height: 1.6;"></ul>
+              <button id="settings-about-notices" class="btn-secondary tb-btn" style="font-size: 12px;">Open the full Electron and Chromium notices</button>
+            </details>
           </div>
         </div>
       </div>
@@ -1492,7 +1499,7 @@
       </div>
 
       <p class="about-desc">
-        A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.
+        A privacy-focused browser from Recon Towers. Built-in shields block trackers and ads, the browser keeps no analytics about you, and it searches with DuckDuckGo unless you choose another search engine.
       </p>
 
       <div class="about-links">

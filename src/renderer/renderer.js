@@ -1288,6 +1288,19 @@ if (btnCloseSettingsModalFooter) {
   btnCloseSettingsModalFooter.addEventListener('click', closeSettingsModal);
 }
 
+// What the Password Vault page says about how the file is protected, for this system
+async function drawVaultProtection() {
+  const title = document.getElementById('vault-protection-title');
+  if (!title) return;
+  try {
+    const p = await ipcRenderer.invoke('vault:protection');
+    title.textContent = p.title;
+    document.getElementById('vault-protection-text').textContent = p.text;
+    document.getElementById('vault-protection-icon').textContent = p.level === 'ok' ? '🔒' : '⚠️';
+    document.getElementById('vault-protection').dataset.level = p.level;
+  } catch { title.textContent = 'Could not check how the vault is protected.'; }
+}
+
 // What a Settings page needs loaded, however it was opened: the list at the side,
 // a menu, or Spotlight.
 function loadSettingsTab(tabId) {
@@ -1299,6 +1312,7 @@ function loadSettingsTab(tabId) {
     loadDownloadSettings();
   } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
     loadAndRenderVault();
+    drawVaultProtection();
   } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
     loadAndRenderContainersSettings();
   } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
@@ -1407,16 +1421,71 @@ async function loadAboutSettingsInfo() {
     const standaloneVerEl = document.getElementById('about-version');
     const standaloneTechEl = document.getElementById('about-tech');
     if (verEl) verEl.textContent = `Version ${info.version}`;
-    if (techEl) techEl.textContent = `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node} · ${info.os}`;
+    if (techEl) techEl.textContent = `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node} · ${info.osName || info.os}${info.theme ? ` · Theme ${info.theme}` : ''}`;
+    const licenceList = document.getElementById('settings-about-licences');
+    if (licenceList && Array.isArray(info.licences) && !licenceList.childElementCount) {
+      for (const item of info.licences) {
+        const li = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = '#';
+        link.className = 'ext-link';
+        link.textContent = item.name;
+        link.addEventListener('click', (e) => { e.preventDefault(); ipcRenderer.send('open-external-url', item.url); });
+        li.append(link, ` — ${item.licence}`);
+        licenceList.append(li);
+      }
+    }
     if (standaloneVerEl) standaloneVerEl.textContent = `Version ${info.version}`;
     if (standaloneTechEl) standaloneTechEl.textContent = `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node} · ${info.os}`;
   } catch (err) {}
 }
 loadAboutSettingsInfo();
 
+// The answer to Check for Updates is written on the page, with when it was asked
+function showUpdateAnswer(result) {
+  const box = document.getElementById('settings-about-update');
+  if (!box) return;
+  box.textContent = '';
+  const line = (text) => { const d = document.createElement('div'); d.textContent = text; box.append(d); return d; };
+  const button = (label, onClick) => {
+    const b = document.createElement('button');
+    b.className = 'btn-secondary tb-btn';
+    b.style.cssText = 'font-size: 12px; margin: 4px 6px 0 0;';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    box.append(b);
+  };
+  const at = new Date(result.checkedAt || Date.now()).toLocaleTimeString();
+  if (result.state === 'current') line(`You are up to date (${result.version || result.current}).`);
+  else if (result.state === 'available') {
+    line(`Version ${result.version} is available. This copy cannot update itself, so download it from the release page.`);
+    button('Open the download page', () => ipcRenderer.send('update:open-page'));
+    button('Release notes', () => document.getElementById('settings-about-notes')?.click());
+  } else if (result.state === 'downloading') line(`Version ${result.version} is downloading. You will be asked to restart when it is ready.`);
+  else if (result.state === 'ready') {
+    line(`Version ${result.version} is ready to install.`);
+    button('Restart to update', () => ipcRenderer.send('install-update-now'));
+  } else line(`The check did not work: ${result.message || 'the update server did not answer'}. Check your internet connection and try again.`);
+  const when = line(`Last checked at ${at}.`);
+  when.style.opacity = '0.7';
+}
+
 if (btnSettingsCheckUpdates) {
-  btnSettingsCheckUpdates.addEventListener('click', () => {
-    ipcRenderer.send('check-updates-manual');
+  btnSettingsCheckUpdates.addEventListener('click', async () => {
+    btnSettingsCheckUpdates.disabled = true;
+    const box = document.getElementById('settings-about-update');
+    if (box) box.textContent = 'Checking…';
+    try { showUpdateAnswer(await ipcRenderer.invoke('update:check')); }
+    catch { showUpdateAnswer({ state: 'error', message: 'something went wrong' }); }
+    btnSettingsCheckUpdates.disabled = false;
+  });
+}
+
+const settingsAboutNotices = document.getElementById('settings-about-notices');
+if (settingsAboutNotices) {
+  settingsAboutNotices.addEventListener('click', async () => {
+    const answer = await ipcRenderer.invoke('about:open-notices');
+    if (answer.error) showToast(answer.error);
   });
 }
 
@@ -1426,7 +1495,9 @@ if (settingsAboutCopy) {
     const details = [
       `Recon Browser ${info.version}`,
       `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node}`,
-      `${info.os}`
+      `System: ${info.osName || info.os}`,
+      `Shared theme: ${info.theme || 'unknown'}`,
+      `Shared code: ${info.core || 'unknown'}`
     ].join('\n');
     ipcRenderer.send('copy-to-clipboard', details);
     showToast('Version details copied to clipboard');

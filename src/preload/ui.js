@@ -30,12 +30,13 @@ const INVOKE = [
   'reader:load-pictures',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
+  'about:open-notices', 'update:check',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
   'sync:save-config', 'sync:select-folder', 'update:get-status',
   'voice:begin', 'voice:cancel', 'voice:cancel-download', 'voice:get-settings', 'voice:install', 'voice:remove',
   'voice:set-settings', 'voice:speak', 'voice:status',
   'vault:copy-password', 'vault:delete', 'vault:generate-password', 'vault:get-all', 'vault:get-for-domain',
-  'vault:get-password', 'vault:save',
+  'vault:get-password', 'vault:protection', 'vault:save',
   'workspaces:create', 'workspaces:delete', 'workspaces:get-all',
   'zapper:add-rule', 'zapper:get-rules', 'zapper:remove-rule'
 ];

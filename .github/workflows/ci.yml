@@ -93,6 +93,9 @@ jobs:
         if: runner.os != 'Linux'
         timeout-minutes: 60
         run: npm run test:looks
+      # The bundled natural-voice engine is built, not stored: the packaged app needs it
+      - name: Build the voice engine
+        run: npm run build:voice
       - name: Build the unpacked app
         run: npx electron-builder --dir --publish never
       - name: Fuses

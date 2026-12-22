@@ -119,6 +119,62 @@ await check('the natural voices speak from the build (a tone stands in for the m
   await browser.quit(run);
 });
 
+await check('the private tunnel carries a page, blocks when it stops, and lets go when told', async () => {
+  const osName = { win32: 'win', darwin: 'mac', linux: 'linux' }[process.platform];
+  const fakeHome = path.join(root, 'tunnel-helper', 'bin', `${osName}-${process.arch === 'arm64' ? 'arm64' : 'x64'}`, process.platform === 'win32' ? 'fakehome.exe' : 'fakehome');
+  if (!fs.existsSync(fakeHome)) return 'skipped: fakehome is not built (node scripts/build-tunnel.mjs --fake)';
+  // A stand-in home server, and a site on this computer's own network address that nothing may reach around the tunnel
+  const home = spawn(fakeHome, [], { stdio: ['pipe', 'pipe', 'inherit'] });
+  running.add({ kill: () => { home.stdin.end(); home.kill(); } });
+  const { conf } = await new Promise(resolve => {
+    let text = '';
+    home.stdout.on('data', d => { text += d; if (text.includes('\n')) resolve(JSON.parse(text.split('\n')[0])); });
+  });
+  const lan = Object.values((await import('node:os')).networkInterfaces()).flat().find(i => i && i.family === 'IPv4' && !i.internal);
+  if (!lan) return 'skipped: this computer has no network address other than its own';
+  const canaryHits = [];
+  const canary = http.createServer((req, res) => { canaryHits.push(req.url); res.end('<title>canary</title>canary'); });
+  await new Promise(resolve => canary.listen(0, lan.address, resolve));
+  const canaryUrl = `http://${lan.address}:${canary.address().port}/`;
+
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  const call = async (channel, ...args) => JSON.parse(await run(`recon.invoke(${JSON.stringify(channel)}, ...${JSON.stringify(args)}).then((r) => JSON.stringify(r))`));
+  const inTab = (code) => run(`tabs.get(activeTabId).webviewEl.executeJavaScript(${JSON.stringify(code)})`).catch(() => null);
+  const status = async () => (await call('tunnel:status')).state;
+  assert.equal((await call('tunnel:status')).available, true, 'the helper is not in the build');
+
+  // 1. Off: the ordinary way works
+  await run(`createTab(${JSON.stringify(canaryUrl)}), true`);
+  await until('the site on this computer to answer when the tunnel is off', () => canaryHits.length > 0);
+  canaryHits.length = 0;
+
+  // 2. Connect: nothing may load until the server has answered, then the home address works
+  await call('tunnel:connect', { config: conf });
+  await until('the tunnel to connect', async () => (await status()) === 'connected');
+  await run(`createTab('http://10.77.0.1/'), true`);
+  await until('a page that only exists at home', async () => /hello from home/.test(await inTab('document.body.innerText') || ''));
+  // 3. The site on this computer is not reached around the tunnel
+  await run(`createTab(${JSON.stringify(canaryUrl)}), true`);
+  await wait(4000);
+  assert.deepEqual(canaryHits, [], 'a request went around the tunnel');
+
+  // 4. The helper dies: blocked, not open
+  if (process.platform === 'win32') spawnSync('taskkill', ['/IM', 'recon-tunnel.exe', '/F']);
+  else spawnSync('pkill', ['-f', 'resources/tunnel/recon-tunnel']);
+  await until('the browser to notice', async () => (await status()) === 'error');
+  await run(`createTab(${JSON.stringify(canaryUrl + '?after-stop')}), true`);
+  await wait(4000);
+  assert.deepEqual(canaryHits, [], 'a request went out after the tunnel stopped');
+
+  // 5. Disconnect: the ordinary way again
+  await call('tunnel:disconnect');
+  await run(`createTab(${JSON.stringify(canaryUrl + '?after-disconnect')}), true`);
+  await until('the site on this computer to answer after Disconnect', () => canaryHits.some(u => u.includes('after-disconnect')));
+  canary.close();
+  await browser.quit(run);
+});
+
 await check('the app’s pages come from their own address, and work', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();

@@ -315,7 +315,9 @@ describe('Claude link setup lines and packaging', () => {
 
   it('ship the tool outside app.asar, and it needs nothing but Node', () => {
     const { build } = JSON.parse(read('package.json'));
-    assert.deepEqual(build.extraResources, [{ from: 'src/cli', to: 'cli' }]);
+    assert.deepEqual(build.extraResources[0], { from: 'src/cli', to: 'cli' });
+    // The private tunnel's helper program is the only other thing shipped beside the app
+    assert.deepEqual(build.extraResources.slice(1).map(r => r.to), ['tunnel']);
     assert.equal(JSON.parse(read('src/cli/package.json')).type, 'commonjs');
     for (const file of fs.readdirSync(path.join(root, 'src/cli')).filter(f => f.endsWith('.js'))) {
       for (const [, wanted] of read(`src/cli/${file}`).matchAll(/require\('([^']+)'\)/g)) {

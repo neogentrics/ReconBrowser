@@ -153,7 +153,8 @@ ipcMain.on('privacy:page-config', (event) => {
 function applyWebRtcPolicy(contents, url = contents.getURL()) {
   if (contents.isDestroyed()) return;
   // In the Claude container WebRTC may not go around the proxy, whatever the Shields switch says
-  if (localControl.isClaudeSession(contents.session)) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  // The same while the private tunnel is on (or connecting): nothing may reach the network around it
+  if (localControl.isClaudeSession(contents.session) || tunnel.isActive()) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   else contents.setWebRTCIPHandlingPolicy(privacy.webrtcPolicy(url));
 }
 const refreshWebRtcPolicy = () => electronWebContents.getAllWebContents().forEach(c => applyWebRtcPolicy(c));
@@ -259,6 +260,7 @@ const downloads = new DownloadManager({
 });
 app.on('session-created', (ses) => downloads.attach(ses));
 const { registerVoices } = require('./voice-service');
+const { registerTunnel } = require('./tunnel/wiring');
 // Read Aloud with the natural voices. RECON_FAKE_TTS: tests download nothing and hear a tone.
 registerVoices({
   ipcMain, dialog, BrowserWindow, shell,
@@ -266,6 +268,12 @@ registerVoices({
   appRoot: path.join(__dirname, '..', '..'),
   broadcast: (channel, ...args) => windows.broadcast(channel, ...args),
   fake: process.env.RECON_FAKE_TTS === '1'
+});
+// The private tunnel: see src/main/tunnel/manager.js for what it promises
+const tunnel = registerTunnel({
+  app, ipcMain, dialog, session, electronWebContents, windows, containerManager,
+  refreshWebRtc: () => refreshWebRtcPolicy(),
+  getParentWindow: (contents) => BrowserWindow.fromWebContents(contents) || undefined
 });
 ipcMain.handle('downloads:list', () => downloads.list());
 ipcMain.handle('downloads:act', (_event, { action, id }) => downloads.act(String(action), String(id || '')));
@@ -1300,8 +1308,11 @@ ipcMain.handle('containers:save', async (event, data) => {
 ipcMain.handle('containers:delete', (event, id) => containerManager.deleteContainer(id));
 ipcMain.handle('containers:clear-data', (event, id) => containerManager.clearContainerData(id));
 ipcMain.handle('containers:wipe-ephemeral', (event, key) => containerManager.wipeEphemeralPartition(key));
-ipcMain.handle('containers:get-partition-key', (event, { containerId, isEphemeral, ephemeralId }) => {
-  return containerManager.getPartitionKey(containerId, isEphemeral, ephemeralId);
+ipcMain.handle('containers:get-partition-key', async (event, { containerId, isEphemeral, ephemeralId }) => {
+  const key = containerManager.getPartitionKey(containerId, isEphemeral, ephemeralId);
+  // A tab made while the private tunnel is on must have the tunnel's rule before its first request
+  if (tunnel.isActive() && key) await containerManager.applyRuleToSession(session.fromPartition(key), tunnel.currentRule());
+  return key;
 });
 
 // ==========================================================================
@@ -1502,6 +1513,8 @@ ipcMain.handle('ipfs:get-gateways', () => {
 });
 ipcMain.handle('gemini:fetch', async (event, { url, contentsId }) => {
   await containerManager.proxiesApplied();
+  // Gemini makes its own direct connection, which would go around the private tunnel
+  if (tunnel.isActive()) return { status: 53, error: 'Gemini pages cannot be opened while the private tunnel is on: they connect directly, outside it.', url };
   const refusal = geminiRefusal(askedTab(event, contentsId), containerManager);
   if (refusal) return { status: 53, error: refusal, url };
   try {

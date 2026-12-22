@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { Updater, RELEASES_URL, canSelfUpdate, FIRST_CHECK_MS, CHECK_EVERY_MS } = require('../src/main/updater.js');
+const { Updater, RELEASES_URL, canSelfUpdate, FIRST_CHECK_MS, CHECK_EVERY_MS, safeLogger } = require('../src/main/updater.js');
 
 const NSIS = { platform: 'win32', env: {} };
 const APPIMAGE = { platform: 'linux', env: { APPIMAGE: '/x/ReconBrowser.AppImage' } };
@@ -170,12 +170,27 @@ test('silent: a scheduled check that finds nothing, or fails, sends nothing', as
 test('the window shows only an update that can be acted on, with the suite wording', () => {
   const renderer = fs.readFileSync(path.join(root, 'src/renderer/renderer.js'), 'utf8');
   const main = fs.readFileSync(path.join(root, 'src/main/index.js'), 'utf8');
-  assert.match(renderer, /is ready to install\./);
-  assert.match(renderer, /'Restart to update'/);
+  // The card and its words are the shared ones (recon-core update-notice); the window only feeds it the updater's state.
+  const { DEFAULT_TEXT } = require('../src/main/core/update-notice/update-notice.js');
+  assert.equal(DEFAULT_TEXT.ready, 'Version {version} is ready to install.');
+  assert.equal(DEFAULT_TEXT.restart, 'Restart to update');
+  assert.equal(DEFAULT_TEXT.later, 'Later');
+  assert.match(renderer, /createUpdateNotice\(/);
   assert.doesNotMatch(renderer, /Checking GitHub for updates/);
   assert.match(main, /You’re up to date/);
   assert.match(main, /Couldn’t check for updates/);
   const help = main.slice(main.indexOf("label: 'Help',"), main.indexOf('const menu = Menu.buildFromTemplate(template)'));
   const order = ["'Help Center'", "'Check for Updates…'", '`About Recon Browser ${app.getVersion()}`'].map(l => help.indexOf(l));
   assert.ok(order.every((at, i) => at > -1 && (i === 0 || at > order[i - 1])), `Help menu order: ${order}`);
+});
+
+test('electron-updater gets a logger that survives a closed console', () => {
+  const au = fakeAutoUpdater('1.10.0');
+  const { updater } = make(NSIS, { autoUpdater: au });
+  updater.start();
+  for (const level of ['info', 'warn', 'error', 'debug']) assert.equal(typeof au.logger[level], 'function', level);
+  const closed = { info() { throw new Error('write EPIPE'); }, warn() { throw new Error('write EPIPE'); }, error() { throw new Error('write EPIPE'); } };
+  const log = safeLogger(closed);
+  for (const level of ['info', 'warn', 'error', 'debug']) assert.doesNotThrow(() => log[level]('anything'), level);
+  assert.doesNotThrow(() => au.logger.error('anything'));
 });

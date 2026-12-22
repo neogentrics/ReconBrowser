@@ -14,6 +14,16 @@ const RELEASES_URL = `https://github.com/${OWNER}/${REPO}/releases/latest`;
 const FIRST_CHECK_MS = 8000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * A logger for electron-updater that writes to the console and never throws. The library's own logger throws when the
+ * console is a closed pipe (an app started from a desktop icon), and that would stop an update. The same as the one
+ * in recon-core/updater, which replaces this when this app takes in that module.
+ */
+function safeLogger(sink = console) {
+  const make = (level) => (...args) => { try { sink[level]?.(...args); } catch { /* the output is gone: nothing to tell */ } };
+  return { info: make('info'), warn: make('warn'), error: make('error'), debug: make('debug') };
+}
+
 function canSelfUpdate({ platform = process.platform, env = process.env } = {}) {
   if (platform === 'win32') return !env.PORTABLE_EXECUTABLE_DIR;
   if (platform === 'linux') return !!env.APPIMAGE;
@@ -44,6 +54,7 @@ class Updater {
     if (canSelfUpdate(this.deps)) {
       try {
         this.autoUpdater = this.deps.loadAutoUpdater();
+        this.autoUpdater.logger = safeLogger();
         this.autoUpdater.autoDownload = true;
         this.autoUpdater.autoInstallOnAppQuit = true;
         this.autoUpdater.on('update-available', (i) => {
@@ -120,4 +131,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater, RELEASES_URL, canSelfUpdate, FIRST_CHECK_MS, CHECK_EVERY_MS };
+module.exports = { Updater, RELEASES_URL, canSelfUpdate, FIRST_CHECK_MS, CHECK_EVERY_MS, safeLogger };

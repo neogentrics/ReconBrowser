@@ -49,7 +49,7 @@ describe('Issue #14: the browser window has no Node', () => {
   it('lists every channel the window uses', () => {
     const { bridge, calls } = loadBridge();
     const used = (kind) => [...renderer.matchAll(new RegExp(`ipcRenderer\\.${kind}\\(\\s*'([^']+)'`, 'g'))].map(m => m[1]);
-    const extra = { send: ['install-update-now', 'update:open-page'] }; // chosen by a ternary
+    const extra = {};
     for (const kind of ['invoke', 'send', 'on']) {
       const channels = [...used(kind), ...(extra[kind] || [])];
       assert.ok(channels.length > 0);
@@ -60,7 +60,7 @@ describe('Issue #14: the browser window has no Node', () => {
     assert.ok(calls.length > 100);
     // A channel written some other way would slip past this test
     const unchecked = [...renderer.matchAll(/ipcRenderer\.(?:invoke|send|on)\(\s*(?!')([^,)]*)/g)].map(m => m[1]);
-    assert.deepEqual(unchecked, ["ready ? 'install-update-now' : 'update:open-page'"]);
+    assert.deepEqual(unchecked, []);
   });
 
   it('refuses other channels, keeps the IPC event back, and serves only the app window', () => {

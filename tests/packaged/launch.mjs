@@ -197,7 +197,16 @@ await check('bookmarks and settings saved by an earlier version come across, onc
     assert.deepEqual(await stored(run), earlier);
     assert.equal(await run('document.documentElement.dataset.theme'), 'sepia', 'the theme was not applied');
     // The shared theme list is in the build: the picker is drawn from it
-    assert.deepEqual(await run(`[document.querySelectorAll('#theme-grid [data-theme-id]:not([data-theme-id="system"])').length, window.reconThemes.themes.length]`), [26, 26]);
+    // (the picker is loaded a moment after the window, so give it time)
+    let drawn = [];
+    for (let tries = 0; tries < 20; tries++) {
+      drawn = await run(`[document.querySelectorAll('#theme-picker [data-sec="colours"] .rt-colour').length, window.reconThemes.themes.length, document.querySelectorAll('#theme-picker [data-sec="looks"] .rt-look').length, document.querySelectorAll('#theme-picker [data-sec="fonts"] .rt-font').length]`);
+      if (drawn[0]) break;
+      await wait(250);
+    }
+    assert.deepEqual(drawn.slice(0, 2), [26, 26]);
+    assert.equal(drawn[2], 9, 'every look is offered');
+    assert.ok(drawn[3] >= 9, 'the typefaces are offered');
     // As the bookmarks list reads them
     assert.deepEqual(await run('loadBookmarks()'), bookmarks);
     assert.deepEqual(await run('loadFolders()'), ['Work', 'Empty folder']);

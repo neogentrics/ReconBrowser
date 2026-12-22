@@ -59,6 +59,8 @@ const { moveWindowStorage, electronStorage } = require('./storage-move');
 const { themeMenuItems } = require('./theme-menu');
 // The shared theme list. The Themes menu and the window's picker are built from it.
 const THEMES = require('../renderer/shared/theme/themes.json');
+const LOOKS = require('../renderer/shared/theme/looks.json');
+const FONTS = require('../renderer/shared/theme/fonts.json');
 
 // The browser's own pages have their own address type. This must come before 'ready'.
 protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
@@ -145,6 +147,29 @@ const isBrowserUi = (contents) => windows.all().some(w => w.webContents === cont
 ipcMain.on('themes:list', (event) => {
   event.returnValue = THEMES;
 });
+
+ipcMain.on('themes:lists', (event) => {
+  event.returnValue = { looks: LOOKS, fonts: FONTS };
+});
+
+// Fonts a person adds (recon-theme 0.7.0): plain files in <data folder>/fonts. The folder side checks every name and file again,
+// and only the browser's own window may ask.
+let fontFolder = null;
+const addedFonts = async () => {
+  if (!fontFolder) {
+    const { createFolderStorage } = await import(pathToFileURL(path.join(__dirname, '../renderer/shared/theme/fonts-folder.mjs')).href);
+    fontFolder = createFolderStorage(path.join(app.getPath('userData'), 'fonts'));
+  }
+  return fontFolder;
+};
+const fontsFor = (event, use) => {
+  if (!isBrowserUi(event.sender)) throw new Error('Fonts can only be changed from the browser window.');
+  return addedFonts().then(use);
+};
+ipcMain.handle('fonts:list', (event) => fontsFor(event, (fonts) => fonts.list()));
+ipcMain.handle('fonts:read', (event, id) => fontsFor(event, (fonts) => fonts.read(id)));
+ipcMain.handle('fonts:write', (event, meta, bytes) => fontsFor(event, (fonts) => fonts.write(meta, new Uint8Array(bytes))));
+ipcMain.handle('fonts:remove', (event, id) => fontsFor(event, (fonts) => fonts.remove(id)));
 
 ipcMain.on('privacy:page-config', (event) => {
   const frame = event.senderFrame;

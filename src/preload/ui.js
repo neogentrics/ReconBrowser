@@ -17,7 +17,7 @@ const INVOKE = [
   'companion:get-notes', 'companion:save-note',
   'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save',
   'containers:wipe-ephemeral',
-  'default-browser:set', 'default-browser:status', 'downloads:act', 'downloads:choose-folder', 'downloads:get-settings', 'downloads:list', 'downloads:set-settings', 'gemini:fetch', 'get-app-info',
+  'default-browser:set', 'default-browser:status', 'fonts:list', 'fonts:read', 'fonts:remove', 'fonts:write', 'downloads:act', 'downloads:choose-folder', 'downloads:get-settings', 'downloads:list', 'downloads:set-settings', 'gemini:fetch', 'get-app-info',
   'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
   'history:clear', 'history:clear-data', 'history:delete', 'history:get-all', 'history:get-grouped',
   'history:get-settings', 'history:set-settings', 'history:usage',
@@ -73,6 +73,12 @@ const check = (list, channel) => {
 if (window.location.protocol === 'recon-app:' && window.location.host === 'app' && window.location.pathname === '/renderer/index.html') {
   // The shared theme list. Asked for at once: the window draws its theme before anything else.
   contextBridge.exposeInMainWorld('reconThemes', ipcRenderer.sendSync('themes:list'));
+  contextBridge.exposeInMainWorld('reconThemeLists', ipcRenderer.sendSync('themes:lists'));
+  // The fonts a person adds: plain files in the app's data folder, never sent anywhere
+  contextBridge.exposeInMainWorld('reconFonts', {
+    list: () => ipcRenderer.invoke('fonts:list'), read: (id) => ipcRenderer.invoke('fonts:read', id),
+    write: (meta, bytes) => ipcRenderer.invoke('fonts:write', meta, bytes), remove: (id) => ipcRenderer.invoke('fonts:remove', id)
+  });
   contextBridge.exposeInMainWorld('recon', {
     invoke: (channel, ...args) => ipcRenderer.invoke(check(INVOKE, channel), ...args),
     send: (channel, ...args) => ipcRenderer.send(check(SEND, channel), ...args),

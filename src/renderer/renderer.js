@@ -47,8 +47,6 @@ const btnCloseSettingsModal = document.getElementById('btn-close-settings-modal'
 const btnCloseSettingsModalFooter = document.getElementById('btn-close-settings-modal-footer');
 const settingsNavBtns = document.querySelectorAll('.settings-nav-btn');
 const settingsPanels = document.querySelectorAll('.settings-panel');
-const themeGrid = document.getElementById('theme-grid');
-const lookGrid = document.getElementById('look-grid');
 const selectEngine = document.getElementById('select-engine');
 const selectHomeDest = document.getElementById('select-home-dest');
 const customHomeGroup = document.getElementById('custom-home-group');
@@ -1702,38 +1700,49 @@ function currentLook(theme = null, aspect = null) {
   return { entry, choice, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
 }
 
-/** The picker: Auto first, then every theme in the list, under its group. */
-function fillThemePicker() {
-  const choice = (id, label, swatch) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'swatch-choice';
-    button.dataset.themeId = id;
-    button.setAttribute('aria-pressed', 'false');
-    const sample = document.createElement('span');
-    sample.className = 'theme-sw';
-    sample.setAttribute('aria-hidden', 'true');
-    for (const [name, colour] of Object.entries(swatch)) sample.style.setProperty(`--sw-${name}`, colour);
-    const words = document.createElement('span');
-    words.className = 'swatch-name';
-    words.textContent = label;
-    button.append(sample, words);
-    return button;
-  };
-  themeGrid.replaceChildren(...themeList.groups.flatMap(group => {
-    const grid = document.createElement('div');
-    grid.className = 'swatch-grid';
-    const themes = themeList.themes.filter(t => t.group === group.id);
-    if (group.id === 'shared') {
-      grid.append(choice(themeChoice.AUTO, 'Auto', { desk: '#e8ebf0', page: '#171a21', accent: '#7c9cff' }));
-    }
-    grid.append(...themes.map(t => choice(t.id, t.label, t.swatch)));
-    if (group.id === 'shared') return [grid];
-    const heading = document.createElement('div');
-    heading.className = 'swatch-group-label';
-    heading.textContent = group.label;
-    return [heading, grid];
-  }));
+// ---- The appearance picker (recon-theme v0.7.0): colours, look and typeface, each chosen on its own ----
+const appearance = { picker: null, userFonts: null };
+const savedCrystal = () => localStorage.getItem('recon_crystal') === 'true';
+const savedFont = () => localStorage.getItem('recon_font') || 'theme';
+
+/** What the picker shows: the colours (or Auto), the look that is really drawn, Crystal's blue version, the typeface. */
+function savedChoice(look = currentLook()) {
+  return { theme: look.choice, look: look.surface, crystal: savedCrystal(), font: savedFont() };
+}
+
+/** Crystal's blue version (only under Crystal) and the typeface, put on the page. A font a person added waits until it is loaded. */
+function applyCrystalAndTypeface(surface) {
+  const page = document.documentElement;
+  if (surface === 'crystal' && savedCrystal()) page.dataset.crystal = 'sapphire'; else delete page.dataset.crystal;
+  const font = savedFont();
+  if (font.startsWith('user:')) {
+    if (!appearance.userFonts?.use(font.slice(5))) delete page.dataset.font;
+  } else {
+    appearance.userFonts?.use(null);
+    if (font === 'theme') delete page.dataset.font; else page.dataset.font = font;
+  }
+}
+
+function mountAppearancePicker() {
+  const lists = window.reconThemeLists;
+  Promise.all([import('./shared/theme/picker.js'), import('./shared/theme/fonts-user.js')]).then(async ([pickerModule, fontsModule]) => {
+    appearance.userFonts = fontsModule.createUserFonts({ storage: window.reconFonts });
+    appearance.picker = pickerModule.mountPicker(document.getElementById('theme-picker'), {
+      themes: themeList, looks: lists.looks, fonts: lists.fonts, userFonts: appearance.userFonts,
+      auto: { id: themeChoice.AUTO, label: 'Auto' },
+      text: { fontsHint: 'The typeface for the browser and for Reader View. The first ones come with your computer; the others come with the app.' },
+      choice: savedChoice(),
+      onChange: (c) => {
+        localStorage.setItem('recon_crystal', String(!!c.crystal));
+        localStorage.setItem('recon_font', c.font);
+        applyThemeAndAspect(c.theme, c.look);
+      }
+    });
+    // The fonts a person added are loaded before they are shown, then the saved choice goes on the page again
+    await appearance.userFonts.loadAll().catch(() => {});
+    applyCrystalAndTypeface(currentLook().surface);
+    await appearance.picker.refreshFonts();
+  }).catch((err) => console.warn('The appearance picker did not load:', err));
 }
 
 function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
@@ -1750,14 +1759,8 @@ function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
     localStorage.setItem('recon_aspect', look.aspect);
   }
 
-  for (const button of themeGrid.querySelectorAll('[data-theme-id]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.themeId === look.choice));
-  }
-  for (const button of lookGrid.querySelectorAll('[data-look]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.look === look.surface));
-    button.disabled = look.entry.flat;
-  }
-  document.getElementById('aspect-note').hidden = !look.entry.flat;
+  applyCrystalAndTypeface(look.surface);
+  appearance.picker?.update(savedChoice(look));
 
   // Broadcast to all active webviews
   tabs.forEach(tab => {
@@ -1813,17 +1816,7 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   } catch (err) {}
 }
 
-fillThemePicker();
-
-themeGrid.addEventListener('click', (e) => {
-  const button = e.target.closest('[data-theme-id]');
-  if (button) applyThemeAndAspect(button.dataset.themeId, null);
-});
-
-lookGrid.addEventListener('click', (e) => {
-  const button = e.target.closest('[data-look]');
-  if (button) applyThemeAndAspect(null, button.dataset.look);
-});
+mountAppearancePicker();
 
 // Auto changes with the computer, while the browser is open
 systemDark.addEventListener('change', () => {
@@ -4411,6 +4404,8 @@ async function executeFolderSyncNow() {
       settings: {
         ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
+        crystal: localStorage.getItem('recon_crystal'),
+        font: localStorage.getItem('recon_font'),
         engine: localStorage.getItem('recon_default_engine')
       }
     };
@@ -4444,6 +4439,8 @@ function applySyncedData(data = {}, mode = 'restore') {
   saveFolderState(result.state);
   const settings = data.settings || {};
   const theme = themeChoice.fromSettings(themeList, settings);
+  if (settings.crystal === 'true' || settings.crystal === 'false') localStorage.setItem('recon_crystal', settings.crystal);
+  if (typeof settings.font === 'string' && settings.font && !settings.font.startsWith('user:')) localStorage.setItem('recon_font', settings.font);
   if (theme || settings.aspect) applyThemeAndAspect(theme, settings.aspect);
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
@@ -4566,6 +4563,8 @@ async function createSystemBackup() {
       settings: {
         ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
+        crystal: localStorage.getItem('recon_crystal'),
+        font: localStorage.getItem('recon_font'),
         engine: localStorage.getItem('recon_default_engine')
       }
     };
@@ -6649,6 +6648,8 @@ const showOnly = { persist: false };
 const sharedSettingAppliers = {
   recon_theme: () => applyThemeAndAspect(null, null, showOnly),
   recon_aspect: () => applyThemeAndAspect(null, null, showOnly),
+  recon_crystal: () => applyThemeAndAspect(null, null, showOnly),
+  recon_font: () => applyThemeAndAspect(null, null, showOnly),
   recon_default_engine: (value) => setEngine(value || 'duckduckgo', showOnly),
   recon_shields_active: (value) => {
     // The main process already has the new value; only this window's UI is stale

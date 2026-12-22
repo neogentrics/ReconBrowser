@@ -3939,3 +3939,9 @@ textarea::placeholder {
 
 .settings-group { margin-bottom: 18px; min-width: 0; }
 .settings-group > .subpanel-heading { margin: 0 0 8px; }
+
+/* The typeface chosen in Appearance (recon-theme 0.7.0): the browser's own text and Reader View. "The theme's own" sets nothing. */
+:root[data-font="sans"] { --font-reading: var(--font-sans); }
+:root[data-font="serif"] { --font-reading: var(--font-serif); }
+:root[data-font="mono"] { --font-reading: var(--font-mono); }
+:root[data-font]:not([data-font="theme"]) :is(body, button, input, select, textarea, .reader-body) { font-family: var(--font-reading); }

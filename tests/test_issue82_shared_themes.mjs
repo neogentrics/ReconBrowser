@@ -28,7 +28,15 @@ test('the shared files here are exactly what theme.lock says, taken in at a tag'
   assert.equal(lock.source, 'neogentrics/recon-theme');
   assert.match(lock.tag, /^v\d+\.\d+\.\d+$/);
   assert.match(lock.commit, /^[0-9a-f]{40}$/);
-  assert.deepEqual(Object.keys(lock.pieces.theme.files), ['brand.js', 'buttons.css', 'carbon.css', 'crystal-colors.json', 'crystal.css', 'crystal.json', 'glass.css', 'holographic.css', 'matte.css', 'metallic.css', 'neon.css', 'retro.css', 'theme.css', 'themes.json']);
+  const taken = Object.keys(lock.pieces.theme.files);
+  for (const name of ['backdrop.css', 'brand.js', 'buttons.css', 'fonts.css', 'fonts.json', 'fonts-folder.mjs', 'fonts-user.js', 'looks.json', 'picker.css', 'picker.js', 'theme.css', 'themes.json']) {
+    assert.ok(taken.includes(name), `${name} is taken in`);
+  }
+  // Every family of typeface comes with its stylesheet, its font files and its licence
+  for (const family of JSON.parse(read(`${THEME.into}/theme/fonts.json`)).families) {
+    for (const file of ['font.css', 'LICENSE.txt']) assert.ok(taken.includes(`fonts/${family.id}/${file}`), `${family.id}/${file}`);
+    assert.ok(taken.some((name) => name.startsWith(`fonts/${family.id}/`) && name.endsWith('.woff2')), `${family.id} has its font files`);
+  }
   assert.match(read('.gitattributes'), /^src\/renderer\/shared\/\*\* -text$/m, 'no system may change their line endings');
 });
 
@@ -56,8 +64,18 @@ test('theme-sync copies a tag and writes theme.lock, and refuses a branch or a m
   const app = path.join(dir, 'app');
   const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...args], { stdio: 'pipe' });
   fs.mkdirSync(path.join(repo, 'theme'), { recursive: true });
-  fs.writeFileSync(path.join(repo, 'modules.json'), JSON.stringify({ theme: { files: ['theme.css'] } }));
+  // The theme folder is several groups in one: the theme itself, the shared font files and each family's own folder
+  const groups = { theme: { files: ['theme.css'] }, fonts: { files: ['fonts.css'] } };
+  for (const family of THEME.merge.theme.filter((g) => g.startsWith('font-'))) groups[family] = { files: [`fonts/${family.slice(5)}/font.css`] };
+  fs.writeFileSync(path.join(repo, 'modules.json'), JSON.stringify(groups));
   fs.writeFileSync(path.join(repo, 'theme', 'theme.css'), ':root {}\n');
+  fs.writeFileSync(path.join(repo, 'theme', 'fonts.css'), '/* fonts */\n');
+  for (const group of Object.values(groups)) {
+    for (const file of group.files.filter((f) => f.includes('/'))) {
+      fs.mkdirSync(path.dirname(path.join(repo, 'theme', file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, 'theme', file), '/* family */\n');
+    }
+  }
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', 'first');
@@ -82,7 +100,9 @@ test('the browser has no theme blocks of its own left', () => {
   for (const file of files) assert.doesNotMatch(read(`src/renderer/${file}`), /body\.theme-|class="theme-|`theme-\$\{/, file);
   for (const page of ['index.html', 'startpage.html', 'history.html', 'gemini-viewer.html']) {
     const loaded = [...read(`src/renderer/${page}`).matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);
-    assert.deepEqual(loaded.slice(0, 2), ['shared/theme/theme.css', 'theme-map.css'], `${page} loads the themes, then the browser’s names for them`);
+    // The window also loads the typefaces (fonts.css) straight after the theme
+    const expected = page === 'index.html' ? ['shared/theme/theme.css', 'shared/theme/fonts.css', 'theme-map.css'] : ['shared/theme/theme.css', 'theme-map.css'];
+    assert.deepEqual(loaded.slice(0, expected.length), expected, `${page} loads the themes, then the browser’s names for them`);
     assert.match(read(`src/renderer/${page}`), /<html lang="en" data-theme="cyber" data-tone="dark"/, page);
   }
   assert.match(read('src/renderer/index.html'), /data-app="recon-browser"/);
@@ -111,10 +131,12 @@ test('every theme in the list has colours, and the window needs no theme named i
   const css = read(`${THEME.into}/theme/theme.css`);
   for (const id of ids) assert.ok(css.includes(`:root[data-theme="${id}"] {`), id);
   const html = read('src/renderer/index.html');
-  assert.match(html, /<div id="theme-grid"[^>]*>\s*<!-- Filled from the shared theme list -->\s*<\/div>/);
-  assert.deepEqual([...html.matchAll(/data-look="([a-z]+)"/g)].map((m) => m[1]), choice.ASPECTS, 'one swatch for each look');
+  // The shared picker draws the colours, the looks and the typefaces from the lists: nothing is written out by hand
+  assert.match(html, /<div id="theme-picker"><\/div>/);
+  assert.doesNotMatch(html, /data-look="|id="theme-grid"|id="look-grid"/);
+  assert.deepEqual(JSON.parse(read(`${THEME.into}/theme/looks.json`)).looks.map((l) => l.id), choice.ASPECTS, 'the looks the browser knows are the looks in the list');
   const renderer = read('src/renderer/renderer.js');
-  assert.match(renderer, /themeGrid\.replaceChildren\(\.\.\.themeList\.groups\.flatMap/);
+  assert.match(renderer, /mountPicker\(document\.getElementById\('theme-picker'\)/);
   // The default is the one id the code may name, apart from earlier names and the two status colours
   for (const [name, code] of [['renderer.js', renderer], ['main/index.js', read('src/main/index.js')], ['theme-menu.js', read('src/main/theme-menu.js')]]) {
     for (const id of ids.filter(i => i.includes('-') || ['obsidian', 'slate', 'sepia', 'crimson', 'scarlet', 'solar', 'evergreen'].includes(i))) {

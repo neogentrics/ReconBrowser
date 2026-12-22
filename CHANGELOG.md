@@ -11,10 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updates work the same as in the other Recon Towers apps. The update message is the shared card at the bottom of the window (Restart to update, or Open the download page for a portable, .deb or Mac copy, and Later), Help has Restart to Update when one is ready, and the updater itself is the shared one. Restart to update quits the ordinary way first, and installing over a copy that is still running no longer fails.
 - Interface & Layout is grouped into Home and new tab, Toolbar, Tabs and Default browser, and each switch says what it shows or hides.
-- Themes and looks are picked from a grid of swatches in Settings, with the same names and order as RT Markdown Reader. New: Auto, which follows your computer's light or dark mode.
+- Appearance is one picker for colours, look and typeface, the same as in the other Recon Towers apps (recon-theme 0.7.0). Each look now also sits behind the Settings screen, not only the bars. Your saved colours and looks stay as they were; the typeface starts as "The theme's own".
 
 ### Added
 
+- Typefaces. Appearance offers Atkinson Hyperlegible Next, Lexend and OpenDyslexic (easier to read for some people), Inter, Literata and JetBrains Mono, and you can add a font file of your own (woff2, woff, ttf or otf). Your own fonts are kept in the browser's data folder and are never sent anywhere; you are responsible for the licence of a font you add. The typeface is used for the browser's own text and Reader View.
 - Read Aloud uses the same natural voices as RT Markdown Reader. Settings > Read Aloud downloads them once (about 400 MB, after asking, and they work offline), and offers the same voices and blended voices, pace, quality, warmth, breathing and a pronunciation list. Until they are downloaded, or on a page in a language they do not speak, your computer's own voice reads and says so. The voices come from the shared recon-core code, taken in at v0.7.0.
 - Settings explains in plain words what Gemini and IPFS are, with something safe to try, and the Gemini viewer shows a short introduction until you close it.
 - Ephemeral tabs open on their own start page, which says what is wiped when the tab closes, what is kept, and what sites and your network can still see.

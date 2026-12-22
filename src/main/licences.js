@@ -17,6 +17,7 @@ const LICENCES = [
   { name: 'electron-updater', licence: 'MIT', url: 'https://github.com/electron-userland/electron-builder/blob/master/LICENSE' },
   { name: 'ONNX Runtime Web (natural voices)', licence: 'MIT', url: 'https://github.com/microsoft/onnxruntime/blob/main/LICENSE' },
   { name: 'Supertonic voice model (downloaded when you ask)', licence: 'OpenRAIL-M', url: 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' },
+  { name: 'Typefaces that come with the app (Atkinson Hyperlegible Next, Lexend, OpenDyslexic, Inter, Literata, JetBrains Mono)', licence: 'SIL Open Font Licence 1.1', url: 'https://openfontlicense.org/' },
   { name: 'Shared Recon Towers code and themes (recon-core, recon-theme)', licence: 'The licence of this project (see LICENSE)', url: 'https://github.com/neogentrics/ReconBrowser/blob/main/LICENSE' }
 ];
 

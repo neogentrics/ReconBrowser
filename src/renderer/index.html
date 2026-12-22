@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Recon Browser</title>
   <link rel="stylesheet" href="shared/theme/theme.css">
+  <link rel="stylesheet" href="shared/theme/fonts.css">
   <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="style.css">
   <!-- The three shared looks (Metallic, Glass, Crystal), then last of all the buttons, which give them their colour (recon-theme 0.5.0) -->
@@ -18,6 +19,8 @@
   <link rel="stylesheet" href="shared/theme/retro.css">
   <link rel="stylesheet" href="shared/theme/holographic.css">
   <link rel="stylesheet" href="shared/theme/carbon.css">
+  <link rel="stylesheet" href="shared/theme/backdrop.css">
+  <link rel="stylesheet" href="shared/theme/picker.css">
   <link rel="stylesheet" href="core/update-notice.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
@@ -417,7 +420,7 @@
 
   <!-- Centered Settings Modal (Tabbed Pop-up Window) -->
   <dialog id="settings-modal" class="settings-modal shortcuts">
-    <div class="settings-modal-wrapper">
+    <div class="settings-modal-wrapper screen">
       <div class="settings-modal-header">
         <div class="settings-modal-title">
           <span class="settings-icon">⚙</span>
@@ -485,26 +488,8 @@
           <!-- 1. Appearance & Themes -->
           <div class="settings-panel active" id="panel-appearance">
             <h4 class="panel-heading">Appearance & Themes</h4>
-            <strong class="swatch-heading" id="theme-grid-label">Colours</strong>
-            <small class="swatch-hint">Auto follows your computer: Paper in light mode, Night in dark mode.</small>
-            <div id="theme-grid" role="group" aria-labelledby="theme-grid-label">
-              <!-- Filled from the shared theme list -->
-            </div>
-
-            <strong class="swatch-heading" id="look-grid-label">Look</strong>
-            <small class="swatch-hint">What the surfaces are made of. Every look works with every colour.</small>
-            <small class="swatch-hint" id="aspect-note" hidden>This theme is flat, so it takes no look.</small>
-            <div id="look-grid" class="swatch-grid" role="group" aria-labelledby="look-grid-label">
-              <button type="button" class="swatch-choice" data-look="solid" aria-pressed="false"><span class="look-sw look-sw-solid" aria-hidden="true"></span><span class="swatch-name">Solid</span></button>
-              <button type="button" class="swatch-choice" data-look="metallic" aria-pressed="false"><span class="look-sw look-sw-metallic" aria-hidden="true"></span><span class="swatch-name">Metallic</span></button>
-              <button type="button" class="swatch-choice" data-look="glass" aria-pressed="false"><span class="look-sw look-sw-glass" aria-hidden="true"></span><span class="swatch-name">Glass</span></button>
-              <button type="button" class="swatch-choice" data-look="crystal" aria-pressed="false"><span class="look-sw look-sw-crystal" aria-hidden="true"></span><span class="swatch-name">Crystal</span></button>
-              <button type="button" class="swatch-choice" data-look="neon" aria-pressed="false"><span class="look-sw look-sw-neon" aria-hidden="true"></span><span class="swatch-name">Neon Glow</span></button>
-              <button type="button" class="swatch-choice" data-look="matte" aria-pressed="false"><span class="look-sw look-sw-matte" aria-hidden="true"></span><span class="swatch-name">Matte</span></button>
-              <button type="button" class="swatch-choice" data-look="retro" aria-pressed="false"><span class="look-sw look-sw-retro" aria-hidden="true"></span><span class="swatch-name">Retro CRT</span></button>
-              <button type="button" class="swatch-choice" data-look="holographic" aria-pressed="false"><span class="look-sw look-sw-holographic" aria-hidden="true"></span><span class="swatch-name">Holographic</span></button>
-              <button type="button" class="swatch-choice" data-look="carbon" aria-pressed="false"><span class="look-sw look-sw-carbon" aria-hidden="true"></span><span class="swatch-name">Carbon</span></button>
-            </div>
+            <!-- The shared picker (recon-theme): colours, look and typeface, each chosen on its own -->
+            <div id="theme-picker"></div>
           </div>
 
           <!-- 2. Interface & Layout -->

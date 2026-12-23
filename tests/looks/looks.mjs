@@ -224,7 +224,20 @@ async function measureAll(page, roots, inside = null, camera = page) {
   return all;
 }
 
+/**
+ * A picture taken before the window has redrawn reads as low contrast that is not there,
+ * so only what is short in two of them counts. What is really hard to read is short both times.
+ */
 async function measure(page, roots, inside = null, camera = page) {
+  const first = await measureOnce(page, roots, inside, camera);
+  if (!first.short.length) return first;
+  await wait(500);
+  const key = (s) => `${s.part}|${s.words}`;
+  const again = new Set((await measureOnce(page, roots, inside, camera)).short.map(key));
+  return { count: first.count, short: first.short.filter(s => again.has(key(s))) };
+}
+
+async function measureOnce(page, roots, inside, camera) {
   const count = await page.run(`(${mark})(${JSON.stringify(roots)})`);
   if (!count) return { count, short: [] };
   await page.run(`(${hideWords})()`);

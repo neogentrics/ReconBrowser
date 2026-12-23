@@ -458,6 +458,27 @@ await check('Claude link: off in a new profile; once on, the shipped adapter wor
   return note;
 });
 
+await check('a new-tab link opens a tab, and a sized window stays a window named by its site', async () => {
+  const userData = tempFolder('profile');
+  const browser = launch(app, { userData });
+  const run = await browser.window();
+  await run(`createTab('${origin}/opener'), true`);
+  await until('the page with the link', async () => (await browser.targets()).find(t => t.type === 'webview' && t.url.endsWith('/opener')));
+  const before = await run('tabs.size');
+  const opener = await run('activeTabId');
+  const inPage = (code) => run(`tabs.get(${opener}).webviewEl.executeJavaScript(${JSON.stringify(code + '; true')}, true)`);
+  const windowsOfPages = async () => (await browser.targets()).filter(t => t.type === 'page' && t.url.startsWith(origin));
+  await until('the page to be loaded', () => inPage('document.readyState'));
+  await inPage(`const a = document.createElement('a'); a.href = '/linked'; a.target = '_blank'; document.body.append(a); a.click()`);
+  await until('the link to open a tab', async () => (await run('tabs.size')) === before + 1);
+  await until('the tab to load', async () => (await browser.targets()).some(t => t.type === 'webview' && t.url.endsWith('/linked')));
+  assert.equal((await windowsOfPages()).length, 0, 'the link also opened a bare window');
+  await inPage(`window.open('/sized', '', 'width=420,height=500')`);
+  await until('the sized window', async () => (await windowsOfPages()).some(t => t.url.endsWith('/sized')));
+  assert.equal(await run('tabs.size'), before + 1, 'a sized window became a tab');
+  await browser.quit(run);
+});
+
 await check('only the app file is loaded: a folder of code is ignored, though it runs with that fuse off', async () => {
   const runsLooseFolder = async (which) => {
     const marker = path.join(fs.mkdtempSync(path.join(scratch, 'marker-')), 'loose-code-ran');

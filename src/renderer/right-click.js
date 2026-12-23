@@ -219,12 +219,13 @@ async function showBookmarkMenu(bookmark, at) {
 }
 
 /** Resolves true only when the confirm button is chosen. Cancel has the keyboard first. */
-function askToConfirm(dialog, { title, message, confirmLabel }) {
+function askToConfirm(dialog, { title, message, confirmLabel, cancelLabel = 'Cancel' }) {
   if (dialog.open) return Promise.resolve(false);
   const part = (name) => dialog.querySelector(`[data-confirm-dialog="${name}"]`);
   part('title').textContent = title;
   part('message').textContent = message;
   part('confirm').textContent = confirmLabel;
+  part('cancel').textContent = cancelLabel;
   dialog.returnValue = '';
   return new Promise((resolve) => {
     const onConfirm = () => dialog.close('ok');

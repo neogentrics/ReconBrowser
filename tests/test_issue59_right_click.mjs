@@ -315,7 +315,9 @@ describe('#59: closing a tab remembers it', () => {
     const context = vm.createContext({
       tabs, activeTabId: 2, closedTabs: [], tabOrder, tabsContainer: { querySelectorAll: () => [el] },
       ipcRenderer: { invoke: async () => {} }, currentTabAddress: (t) => t.url, updateSuspenderStats() {}, createTab() {}, switchTab() {},
-      localControl: { tabClosed() {} } // Claude link (PR #53) is told when a tab closes
+      localControl: { tabClosed() {} }, // Claude link (PR #53) is told when a tab closes
+      hasUnsentText: () => false, // nothing typed into these pages
+      pageIdOf: () => undefined
     });
     vm.runInContext(source, context);
     context.closeTab(1, options);

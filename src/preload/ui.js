@@ -43,6 +43,7 @@ const INVOKE = [
 ];
 
 const SEND = [
+  'close:answer', 'close:window', 'close:form', 'typed:forget',
   'check-updates-manual', 'copy-to-clipboard', 'install-update-now', 'open-external-url',
   'session:update', 'set-privacy-options', 'set-site-shields', 'toggle-doh', 'toggle-shields', 'update:open-page',
   'local-control:active-tab', 'local-control:claude-tab', 'local-control:tab-asleep',
@@ -50,6 +51,7 @@ const SEND = [
 ];
 
 const RECEIVE = [
+  'ask-before-closing',
   'container-removed', 'containers-changed', 'open-in-assigned-container',
   'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
@@ -86,6 +88,8 @@ if (window.location.protocol === 'recon-app:' && window.location.host === 'app' 
     send: (channel, ...args) => ipcRenderer.send(check(SEND, channel), ...args),
     // The tabs to reopen: asked for before the first tab, and saved as the window goes
     takeSession: () => ipcRenderer.sendSync('session:take'),
+    // Asked as a tab is closed, so answered before it returns
+    hasTypedText: (contentsId) => ipcRenderer.sendSync('typed:has', contentsId),
     saveSessionNow: (tabs) => ipcRenderer.sendSync('session:save-now', tabs),
     // Answered before it returns, for a window that is closing: nothing else waits like this
     saveNoteNow: (note) => ipcRenderer.sendSync('companion:save-note-sync', note),

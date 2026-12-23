@@ -47,7 +47,17 @@ const site = http.createServer((req, res) => {
   seen.push({ path: url.pathname, query: url.search, cookie: req.headers.cookie || '' });
   const set = url.searchParams.get('set');
   if (set) res.setHeader('Set-Cookie', `${set}=value-of-${set}; Max-Age=86400; Path=/`);
+  // A download that never finishes
+  if (url.pathname === '/slow') {
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="slow.bin"', 'Content-Length': '1000000' });
+    res.write('x'.repeat(4096));
+    return;
+  }
   res.setHeader('Content-Type', 'text/html');
+  if (url.pathname === '/form') {
+    res.end('<title>Form</title><textarea id="t"></textarea><form onsubmit="event.preventDefault()"><input id="i"><button>Send</button></form><input type="search" id="s">');
+    return;
+  }
   res.end('<title>Packaged test</title><p>ok</p>');
 });
 await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
@@ -808,7 +818,246 @@ await check('every window comes back after quitting, and a window closed by itse
   assert.ok(own.includes(marked) ? startPage(left) : left.includes(marked), JSON.stringify({ own, left }));
 });
 
+/** Sends DevTools commands to one page, one after another. */
+async function devtools(socketUrl, commands) {
+  const socket = new WebSocket(socketUrl);
+  await new Promise(resolve => { socket.onopen = resolve; });
+  for (const [index, command] of commands.entries()) {
+    await new Promise(resolve => {
+      socket.onmessage = ({ data }) => { if (JSON.parse(data).id === index + 1) resolve(); };
+      socket.send(JSON.stringify({ id: index + 1, ...command }));
+    });
+  }
+  socket.close();
+}
+const evaluateIn = (expression) => ({ method: 'Runtime.evaluate', params: { expression } });
+/** In the web page at `at`: runs `script`, or types `text` into the field as a person does. */
+async function inPage(browser, at, { field, text, script }) {
+  const page = await until(`the page ${at}`, async () => (await browser.targets()).find(t => t.type === 'webview' && t.url.includes(at)));
+  await until('the field', async () => (await browser.targets()).some(t => t.id === page.id && t.title === 'Form'));
+  // Keys go to a page only while the window has it in front
+  if (!script) await (await browser.window())('tabs.get(activeTabId).webviewEl.focus(), true');
+  await devtools(page.webSocketDebuggerUrl, script ? [evaluateIn(script)]
+    : [evaluateIn(`document.querySelector('${field}').focus()`), { method: 'Input.insertText', params: { text } }]);
+}
+const pressEscape = async (browser) => devtools((await browser.windows())[0].webSocketDebuggerUrl, ['keyDown', 'keyUp']
+  .map(type => ({ method: 'Input.dispatchKeyEvent', params: { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 } })));
+const question = (run) => run(`(() => { const d = document.getElementById('confirm-dlg'); return d.open ? d.querySelector('[data-confirm-dialog="title"]').textContent : ''; })()`);
+const asks = (run, title) => until(`the question “${title}”`, async () => (await question(run)) === title);
+// A dialog says it has closed a frame later, and nobody answers twice within one
+const answer = async (run, which) => {
+  await run(`document.querySelector('#confirm-dlg [data-confirm-dialog="${which}"]').click(), true`).catch(() => {});
+  await wait(300);
+};
+// A dialog's close event comes with the next frame. One opened again before that frame
+// takes the old event for its own, so wait for two frames, not for a length of time.
+const settled = (run) => run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
+// The way the title bar closes it: window.close() in the page would skip the question
+const closeWindow = (run) => run('setTimeout(() => window.recon.send("close:window"), 50), true');
+
+await check('unsent text in a web page: the tab, the window and quitting ask first, and it is never saved', async () => {
+  const profile = tempFolder('profile');
+  const marker = 'UnsentMarker7319';
+  const browser = launch(app, { userData: profile });
+  const run = await browser.window();
+  const unsent = () => run('window.recon.hasTypedText(tabs.get(activeTabId).webviewEl.getWebContentsId())');
+  const openForm = async (tag) => { await run(`createTab('${origin}/form?${tag}'), true`); await until('the form tab', () => run(`tabs.get(activeTabId).title === 'Form'`)); };
+  await openForm('one');
+  const first = await run('activeTabId');
+  await inPage(browser, 'form?one', { field: '#t', text: marker });
+  await until('the typed text to be noticed', unsent);
+
+  await run(`createTab(), sleepTab(${first}), true`);
+  assert.equal(await run(`tabs.get(${first}).isSleeping`), false, 'a tab with unsent text is not put to sleep');
+
+  await run(`switchTab(${first}), closeTab(${first}), true`);
+  await asks(run, 'Close this tab?');
+  await answer(run, 'cancel');
+  assert.equal(await run(`tabs.has(${first})`), true, 'kept');
+
+  await closeWindow(run);
+  await asks(run, 'Close with text not sent?');
+  await answer(run, 'cancel');
+  await wait(1000);
+  assert.equal(browser.gone(), false, 'the window stayed');
+
+  if (process.platform !== 'win32') {
+    browser.child.kill('SIGTERM'); // as Quit does
+    await asks(run, 'Close with text not sent?');
+    await answer(run, 'cancel');
+    await wait(1000);
+    assert.equal(browser.gone(), false, 'quitting was held');
+  }
+
+  await run(`closeTab(${first}), true`);
+  await asks(run, 'Close this tab?');
+  await answer(run, 'confirm');
+  await until('the tab to close', async () => !(await run(`tabs.has(${first})`)));
+
+  // Sent, emptied, or only a search: nothing to ask about
+  await openForm('two');
+  await inPage(browser, 'form?two', { field: '#s', text: 'a search' });
+  await wait(500);
+  assert.equal(await unsent(), false, 'a search box');
+  await inPage(browser, 'form?two', { field: '#i', text: 'sent text' });
+  await until('text to be noticed', unsent);
+  await inPage(browser, 'form?two', { script: `document.querySelector('button').click()` });
+  await until('the sent form to count as sent', async () => !(await unsent()));
+  await inPage(browser, 'form?two', { field: '#t', text: 'emptied by the page' });
+  await until('text to be noticed again', unsent);
+  await inPage(browser, 'form?two', { script: `document.getElementById('t').value = ''` });
+  await until('an emptied box to count for nothing', async () => !(await unsent()));
+  const second = await run('activeTabId');
+  await run(`closeTab(${second}), true`);
+  assert.equal(await run(`tabs.has(${second})`), false, 'closed without a question');
+
+  await openForm('three');
+  await inPage(browser, 'form?three', { field: '#t', text: marker });
+  await until('the typed text to be noticed', unsent);
+  await wait(1500);
+  await closeWindow(run);
+  await asks(run, 'Close with text not sent?');
+  await answer(run, 'confirm');
+  if (process.platform === 'darwin') await until('the window to close', async () => (await browser.windows()).length === 0);
+  else assert.ok(await Promise.race([browser.exited, wait(20000).then(() => null)]), 'closed anyway');
+  browser.kill();
+  await browser.exited;
+
+  const holding = fs.readdirSync(profile, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+    .map(entry => path.join(entry.parentPath, entry.name)).filter((file) => {
+      try {
+        const bytes = fs.readFileSync(file);
+        return bytes.includes(marker) || bytes.includes(Buffer.from(marker, 'utf16le'));
+      } catch {
+        return false;
+      }
+    });
+  assert.deepEqual(holding, [], 'the typed text is in no file');
+});
+
+await check('quitting with a download running asks before stopping it', async () => {
+  const downloading = async () => {
+    const browser = launch(app, { userData: tempFolder('profile') });
+    const run = await browser.window();
+    const folder = tempFolder('downloads');
+    await run(`window.recon.invoke('downloads:set-settings', { ask: false, folder: ${JSON.stringify(folder)} })`);
+    await run(`createTab('${origin}/slow'), true`);
+    await until('the download to start', () => run(`window.recon.invoke('downloads:list').then(list => list.some(d => d.state === 'progressing'))`));
+    // On a Mac closing the window leaves the browser and its downloads running
+    const leave = async () => {
+      if (process.platform === 'darwin') browser.child.kill('SIGTERM');
+      else await closeWindow(run);
+      await asks(run, 'Stop the downloads?');
+    };
+    return { browser, run, leave };
+  };
+  let { browser, run, leave } = await downloading();
+  await leave();
+  await answer(run, 'cancel');
+  await wait(1000);
+  assert.equal(browser.gone(), false, 'still running');
+  // A second SIGTERM would end a Mac's process outright, without asking anything
+  if (process.platform === 'darwin') {
+    browser.kill();
+    await browser.exited;
+    ({ browser, run, leave } = await downloading());
+  }
+  await leave();
+  await answer(run, 'confirm');
+  assert.ok(await Promise.race([browser.exited, wait(20000).then(() => null)]), 'stopped and closed');
+});
+
+await check('Esc and Cancel ask before a form throws away what was typed', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  const open = (id) => run(`document.getElementById('${id}').open`);
+  const type = (id, text) => run(`(() => { const f = document.getElementById('${id}'); f.value = '${text}'; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const click = (selector) => run(`document.querySelector('${selector}').click(), true`);
+  const DISCARD = 'Throw away what you changed?';
+  const askName = () => run(`askForText(document.getElementById('input-dlg'), { title: 'Name', label: 'Name' }), true`);
+
+  await askName();
+  await pressEscape(browser);
+  await until('an untouched dialog to close on Esc', async () => !(await open('input-dlg')));
+  await settled(run);
+  await askName();
+  await type('input-dlg-field', 'half a name');
+  await pressEscape(browser);
+  await asks(run, DISCARD);
+  assert.equal(await open('input-dlg'), true);
+  await pressEscape(browser); // keep editing
+  await until('the question to go', async () => !(await open('confirm-dlg')));
+  await settled(run);
+  assert.equal(await open('input-dlg'), true, 'still there');
+  await click('[data-input-dialog="cancel"]');
+  await asks(run, DISCARD);
+  await answer(run, 'confirm');
+  await until('the dialog to close', async () => !(await open('input-dlg')));
+
+  await run('openAddLoginModal(), true');
+  await wait(300);
+  await type('vault-form-domain', 'example.org');
+  await click('#btn-vault-modal-cancel');
+  await asks(run, DISCARD);
+  await answer(run, 'cancel');
+  assert.equal(await open('modal-add-login'), true);
+  await wait(700);
+  await closeWindow(run);
+  await asks(run, DISCARD);
+  await answer(run, 'cancel');
+  await wait(1000);
+  assert.equal(browser.gone(), false, 'the window stayed for the form');
+  await pressEscape(browser);
+  await asks(run, DISCARD);
+  await answer(run, 'confirm');
+  await until('the login form to close', async () => !(await open('modal-add-login')));
+
+  const card = () => run(`!document.getElementById('container-form-card').hidden`);
+  await run(`openSettingsModal('containers'), true`);
+  await click('#btn-show-add-container');
+  await wait(200);
+  await click('#btn-cancel-container-form');
+  assert.equal(await card(), false, 'untouched: closed without a question');
+  await click('#btn-show-add-container');
+  await wait(200);
+  await type('input-container-name', 'Half');
+  await click('#btn-cancel-container-form');
+  await asks(run, DISCARD);
+  await answer(run, 'cancel');
+  assert.equal(await card(), true);
+  await click('#btn-cancel-container-form');
+  await asks(run, DISCARD);
+  await answer(run, 'confirm');
+  await until('the container form to close', async () => !(await card()));
+  await wait(700);
+  await browser.quit(run);
+});
+
+await check('a sync switch is saved as it is switched', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  await run(`openSettingsModal('sync'), true`);
+  await wait(500);
+  await run(`document.getElementById('sync-opt-history').click(), true`);
+  await until('the switch to be saved', () => run(`window.recon.invoke('sync:get-config').then(c => c.syncHistory === true)`));
+  await browser.quit(run);
+});
+
+await check('a note survives the browser being ended with no warning, as at a Linux sign-out', async () => {
+  const profile = tempFolder('profile');
+  const browser = launch(app, { userData: profile });
+  const run = await browser.window();
+  await run('toggleCompanionRail(true), true');
+  await until('the first note', async () => (await run('companionNoteContent.value')) !== '');
+  await run(`(() => { companionNoteContent.value = 'typed just before the end'; companionNoteContent.dispatchEvent(new Event('input')); return true; })()`);
+  await wait(1500);
+  browser.kill();
+  await browser.exited;
+  assert.match(fs.readFileSync(path.join(profile, 'companion_notes.json'), 'utf8'), /typed just before the end/);
+});
+
 site.close();
+site.closeAllConnections();
 fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 const failed = results.filter(([state]) => state === 'FAIL').length;
 console.log(`\n${results.length - failed} passed, ${failed} failed`);

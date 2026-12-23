@@ -144,7 +144,7 @@ const localControl = claudeLink.createLocalControlUI({
   activeTabId: () => activeTabId,
   openClaudeTab: () => createTab(null, true, claudeLink.CONTAINER.id),
   // Closed because the link was turned off: not one to reopen
-  closeTab: (id) => closeTab(id, { remember: false }),
+  closeTab: (id) => closeTab(id, { remember: false, sure: true }),
   showRefused: (tab, failure) => setLoadError(tab, failure),
   toast: (message, duration) => showToast(message, duration)
 });
@@ -824,6 +824,7 @@ function sleepTab(id) {
   if (id === activeTabId) return;
   const tab = tabs.get(id);
   if (!tab || tab.isSleeping) return;
+  if (hasUnsentText(tab)) return; // putting it to sleep would throw the text away
 
   try {
     if (tab.webviewEl && typeof tab.webviewEl.isCurrentlyAudible === 'function' && tab.webviewEl.isCurrentlyAudible()) {
@@ -1076,7 +1077,8 @@ async function lastTabClosed() {
     return;
   }
   await keepClosedTabsForNextWindow();
-  window.close();
+  // Not window.close(): that skips the main process, which asks first if something would be lost
+  ipcRenderer.send('close:window');
 }
 
 // A window that opens takes the list the last one left, once
@@ -1092,10 +1094,100 @@ if (selectLastTab) {
   selectLastTab.addEventListener('change', () => localStorage.setItem('recon_last_tab', selectLastTab.value === 'start-page' ? 'start-page' : 'close'));
 }
 
+// ---- Text typed into a page and not sent: closing asks first. It is never saved. ----
+/** Undefined for a tab with no page yet, or none any more. */
+function pageIdOf(tab) {
+  try {
+    return tab.webviewEl?.getWebContentsId();
+  } catch {
+    return undefined;
+  }
+}
+const hasUnsentText = (tab) => !tab.isSleeping && pageIdOf(tab) !== undefined && ipcRenderer.hasTypedText(pageIdOf(tab));
+const confirmDialog = () => document.getElementById('confirm-dlg');
+
+let closeQuestions = Promise.resolve(); // one question at a time when several tabs are closed
+function askThenCloseTab(id, options) {
+  closeQuestions = closeQuestions.then(async () => {
+    if (!tabs.has(id)) return;
+    switchTab(id); // so that the page in question is the one seen
+    const yes = await askToConfirm(confirmDialog(), {
+      title: 'Close this tab?',
+      message: 'This page has text you typed that has not been sent. Closing the tab loses it: it is not saved anywhere.',
+      confirmLabel: 'Close anyway',
+      cancelLabel: 'Keep the tab'
+    });
+    if (yes) closeTab(id, { ...options, sure: true });
+  });
+}
+
+/** The window, or the whole browser, is being closed and something would be lost. */
+ipcRenderer.on('ask-before-closing', async (_event, reasons) => {
+  const questions = [];
+  if (reasons.typed) {
+    const waiting = [...tabs.entries()].find(([, tab]) => hasUnsentText(tab) && (tab.workspaceId || 'default') === currentActiveWorkspaceId);
+    if (waiting) switchTab(waiting[0]);
+    questions.push({
+      title: 'Close with text not sent?',
+      message: `${reasons.typed === 1 ? 'A page has' : `${reasons.typed} pages have`} text you typed that has not been sent. Closing loses it: it is not saved anywhere.`,
+      confirmLabel: 'Close anyway',
+      cancelLabel: 'Keep open'
+    });
+  }
+  if (reasons.form) {
+    questions.push({
+      title: 'Throw away what you changed?',
+      message: 'A form is open with changes that have not been saved.',
+      confirmLabel: 'Throw away',
+      cancelLabel: 'Keep editing'
+    });
+  }
+  if (reasons.downloads) {
+    questions.push({
+      title: 'Stop the downloads?',
+      message: `${reasons.downloads === 1 ? '1 download is' : `${reasons.downloads} downloads are`} still running. Closing the browser stops ${reasons.downloads === 1 ? 'it' : 'them'}.`,
+      confirmLabel: 'Stop and close',
+      cancelLabel: 'Keep the browser open'
+    });
+  }
+  // Any other question still up is answered "no" first, so this one can be asked
+  // Waiting for its close event, which would otherwise be taken as the answer to this one
+  if (confirmDialog().open) {
+    await new Promise(resolve => {
+      confirmDialog().addEventListener('close', resolve, { once: true });
+      confirmDialog().close();
+    });
+  }
+  let yes = true;
+  for (const question of questions) yes = yes && await askToConfirm(confirmDialog(), question);
+  // The last tab was what closed the window: kept open, it needs one again
+  if (!yes && tabs.size === 0) createTab();
+  ipcRenderer.send('close:answer', yes);
+});
+
+// The window's own forms: Esc and Cancel ask before throwing away what was typed
+const forms = window.formGuard.createFormGuard({
+  doc: document,
+  win: window,
+  ask: () => askToConfirm(confirmDialog(), {
+    title: 'Throw away what you changed?',
+    message: 'What you typed or changed here has not been saved.',
+    confirmLabel: 'Throw away',
+    cancelLabel: 'Keep editing'
+  }),
+  changed: (dirty) => ipcRenderer.send('close:form', dirty)
+});
+
 /** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. */
-function closeTab(id, { remember = true } = {}) {
+function closeTab(id, { remember = true, sure = false } = {}) {
   if (!tabs.has(id)) return;
   const tab = tabs.get(id);
+  // `sure`: asked already, or a close nobody could answer for
+  if (!sure && hasUnsentText(tab)) {
+    askThenCloseTab(id, { remember });
+    return;
+  }
+  if (pageIdOf(tab) !== undefined) ipcRenderer.send('typed:forget', pageIdOf(tab));
 
   if (remember) {
     closedTabs = tabOrder.rememberClosed(closedTabs, {
@@ -4201,6 +4293,7 @@ function openAddLoginModal(editItem = null) {
     ipcRenderer.invoke('vault:get-password', editItem.id).then(password => {
       if (modalAddLogin.open && vaultFormId?.value === editItem.id && vaultFormPassword && !vaultFormPassword.value) {
         vaultFormPassword.value = password || '';
+        forms.rebase(modalAddLogin); // filled in by the browser, not a change
       }
     });
   }
@@ -4554,6 +4647,10 @@ if (btnSyncTogglePassphrase && inputSyncPassphrase) {
 
 if (btnSyncSaveConfig) {
   btnSyncSaveConfig.addEventListener('click', saveSyncSettings);
+}
+// Saved as they are switched, as elsewhere in Settings: closing it loses nothing
+for (const toggle of [toggleSyncEnabled, syncOptBookmarks, syncOptVault, syncOptSettings, syncOptHistory]) {
+  toggle?.addEventListener('change', saveSyncSettings);
 }
 
 if (btnSyncExecuteNow) {
@@ -6138,7 +6235,15 @@ const containersSettings = window.containersPage.createContainersPage({
   invoke: ipcRenderer.invoke,
   toast: (message) => showToast(message),
   confirm: (message) => confirm(message),
-  loaded: useContainers
+  loaded: useContainers,
+  // Editing another container would replace what was typed in the form
+  mayReplace: async () => !forms.dirty(document.getElementById('container-form-card')) || askToConfirm(confirmDialog(), {
+    title: 'Throw away what you changed?',
+    message: 'The container form has changes that have not been saved.',
+    confirmLabel: 'Throw away',
+    cancelLabel: 'Keep editing'
+  }),
+  shown: () => forms.rebase(document.getElementById('container-form-card'))
 });
 
 const reloadContainers = () => ipcRenderer.invoke('containers:get-all').then(useContainers).catch(() => {});
@@ -6148,7 +6253,7 @@ ipcRenderer.on('containers-changed', reloadContainers);
 ipcRenderer.on('container-removed', (event, { id }) => {
   const gone = [...tabs.values()].filter(tab => tab.containerId === id && !tab.isEphemeral);
   if (gone.length && gone.length === tabs.size) createTab();
-  for (const tab of gone) closeTab(tab.id, { remember: false });
+  for (const tab of gone) closeTab(tab.id, { remember: false, sure: true });
   closedTabs = closedTabs.filter(tab => tab.containerId !== id);
 });
 

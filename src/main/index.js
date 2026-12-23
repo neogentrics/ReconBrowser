@@ -20,6 +20,7 @@ const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
 const { SessionStore } = require('./session');
+const { CloseGuard } = require('./close-guard');
 const { DownloadManager } = require('./downloads');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
@@ -134,6 +135,7 @@ try {
 // Tracking-parameter, WebRTC and anti-fingerprinting protections
 const privacy = createPrivacy({ isShieldsEnabled: () => shieldsEnabled, pausedHosts });
 const fingerprintPreload = path.join(__dirname, '../preload/fingerprint.js');
+const typedTextPreload = path.join(__dirname, '../preload/typed-text.js');
 const protectedSessions = new WeakSet();
 
 function protectSession(ses) {
@@ -145,6 +147,7 @@ function protectSession(ses) {
     const forWindow = ses === session.defaultSession;
     ses.protocol.handle(SCHEME, pageHandler({ forWindow, clips: forWindow ? audioGrabberManager : null }));
     ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
+    ses.registerPreloadScript({ type: 'frame', filePath: typedTextPreload });
   }
 }
 
@@ -217,6 +220,8 @@ app.on('web-contents-created', (_event, contents) => {
   guardAppPages(contents);
   const { id } = contents;
   contents.once('destroyed', () => localControl.forget(id));
+  contents.once('destroyed', () => closeGuard.forget(id));
+  contents.on('did-navigate', () => closeGuard.forget(id));
   applyWebRtcPolicy(contents, '');
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) applyWebRtcPolicy(contents, details.url);
@@ -657,13 +662,98 @@ const placeOf = (win) => (win ? { bounds: win.getNormalBounds(), maximized: win.
 function keepTabsOf(win) {
   const key = win.webContents.id;
   sessionStore.claim(key);
-  win.on('close', () => sessionStore.place(key, placeOf(win)));
-  win.on('closed', () => sessionStore.closed(key, { last: windows.count === 0 }));
+  win.on('close', (event) => {
+    // On a Mac the browser stays running with no window, and its downloads with it
+    const leaving = sessionStore.quitting || (process.platform !== 'darwin' && windows.count === 1);
+    const reasons = closeReasons(win, leaving);
+    if (reasons) {
+      event.preventDefault();
+      holdOpen(win, reasons, sessionStore.quitting);
+      return;
+    }
+    sessionStore.place(key, placeOf(win));
+  });
+  // Windows asks before it signs out or shuts down, and can be told to wait
+  win.on('query-session-end', (event) => {
+    const reasons = closeReasons(win, true);
+    if (!reasons) return;
+    event.preventDefault();
+    holdOpen(win, reasons, false);
+  });
+  win.on('closed', () => {
+    closeGuard.closed(key);
+    sessionStore.closed(key, { last: windows.count === 0 });
+  });
   // A window that stays open after all means the browser is not quitting
   win.webContents.on('will-prevent-unload', () => { sessionStore.quitting = false; });
 }
 
-app.on('before-quit', () => { sessionStore.quitting = true; });
+// ---- Closing asks first when something typed, or a download, would be lost ----
+const closeGuard = new CloseGuard({ downloads: () => downloads.running() });
+const held = new Map(); // window id -> what it is being asked about
+
+const tabsOf = (win) => electronWebContents.getAllWebContents()
+  .filter(c => !c.isDestroyed() && c.hostWebContents === win.webContents).map(c => c.id);
+const closeReasons = (win, leaving) => (win.webContents.isCrashed() ? null
+  : closeGuard.reasons(win.webContents.id, { tabs: tabsOf(win), leaving }));
+
+function holdOpen(win, reasons, quitting) {
+  sessionStore.quitting = false;
+  updater?.cancelRestart();
+  held.set(win.webContents.id, { reasons, quitting });
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  win.webContents.send('ask-before-closing', reasons);
+}
+
+app.on('before-quit', (event) => {
+  const win = windows.all().find(w => closeReasons(w, true));
+  if (win) {
+    event.preventDefault();
+    holdOpen(win, closeReasons(win, true), true);
+    return;
+  }
+  sessionStore.quitting = true;
+});
+
+ipcMain.on('close:answer', (event, anyway) => {
+  if (!isBrowserUi(event.sender)) return;
+  const asked = held.get(event.sender.id);
+  held.delete(event.sender.id);
+  if (!asked) return;
+  if (!anyway) {
+    closeGuard.keep();
+    return;
+  }
+  closeGuard.allow(event.sender.id, asked.reasons);
+  if (asked.quitting) app.quit();
+  else BrowserWindow.fromWebContents(event.sender)?.close();
+});
+ipcMain.on('close:window', (event) => {
+  if (isBrowserUi(event.sender)) BrowserWindow.fromWebContents(event.sender)?.close();
+});
+ipcMain.on('close:form', (event, changed) => {
+  if (isBrowserUi(event.sender)) closeGuard.setForm(event.sender.id, changed === true);
+});
+// From the pages themselves: only yes or no, and only about their own tab
+ipcMain.on('typed:state', (event, waiting) => {
+  const { sender, senderFrame: frame } = event;
+  // What Claude typed into its own tabs is not the person's
+  if (!frame || sender.getType() !== 'webview' || localControl.isClaudeSession(sender.session)) return;
+  closeGuard.note(sender.id, `${frame.processId}:${frame.routingId}`, waiting === true, () => {
+    try {
+      return !frame.isDestroyed();
+    } catch {
+      return false;
+    }
+  });
+});
+ipcMain.on('typed:has', (event, contentsId) => {
+  event.returnValue = isBrowserUi(event.sender) && closeGuard.hasTyped(contentsId);
+});
+ipcMain.on('typed:forget', (event, contentsId) => {
+  if (isBrowserUi(event.sender)) closeGuard.forget(contentsId);
+});
 
 function keepTabs(event, tabs) {
   if (!isBrowserUi(event.sender)) return;

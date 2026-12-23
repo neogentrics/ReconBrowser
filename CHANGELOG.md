@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Closing asks first when something would be lost. Text you typed into a web page and have not sent: the tab, the window or quitting asks, and offers “Close anyway”. The text is never saved. A tab holding it is not put to sleep. Quitting with downloads running asks before stopping them.
+- In the browser’s own forms (saved logins, bookmarks, folder names, research clips, containers), Esc and Cancel ask before throwing away what you typed.
+- The switches under Settings > Sync save as you switch them.
 - Your windows and tabs come back the next time you start the browser, pinned, muted and in their containers and workspaces. A tab loads when you first look at it. Settings > Interface > Tabs has “Reopen my tabs when the browser starts”, on to begin with; it keeps the addresses and titles of open tabs on this computer. Private tabs and Claude tabs are never kept, nor is anything History is set to leave out, and nothing is kept while History is off or cleared when the browser closes.
 
 ### Fixed
 
+- The updater uses a newer version of the semver library, which closes a security advisory.
 - Author Desk notes save themselves. Text that had not been saved with the button was lost by hiding the panel, choosing another note or closing the window. If a note cannot be saved, the window stays open and says so.
 
 ## [1.12.0] - 2026-12-23

@@ -197,13 +197,15 @@ body {
 }
 
 /* Sleeping Tab Styling (v1.9.0 Tab Memory Suspender) */
+/* Only the icon is faded: a faded title cannot be read on some looks. The dashed edge and the badge mark it too. */
 .tab.tab-sleeping {
-  opacity: 0.68;
   filter: grayscale(35%);
   border-style: dashed;
 }
+.tab.tab-sleeping .tab-favicon {
+  opacity: 0.6;
+}
 .tab.tab-sleeping:hover {
-  opacity: 0.95;
   filter: none;
 }
 .tab-sleep-badge {

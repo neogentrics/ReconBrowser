@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Start page gives RT Markdown Reader and RT Story Tracker their full names.
 - With the system’s password store locked (Linux with automatic login), the window could stay black for over a minute. The store is now only asked when something is saved in it.
 - Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.
 - A link that asks for a new tab (such as “See more results” on a Bing search) now opens a tab. It opened a bare window with no address bar, Back or Shields button. A sign-in window with its own size is still a window, and its title now starts with the site it shows.

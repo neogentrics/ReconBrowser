@@ -16,7 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - With many tabs, the mouse wheel now scrolls the tab strip, and the tab you switch to is brought into view.
 - A tab can be dragged to the empty space after the last tab, or past the edge of the strip, which scrolls.
-- Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.
 
 ## [Unreleased]
 
@@ -44,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.
 - A link that asks for a new tab (such as “See more results” on a Bing search) now opens a tab. It opened a bare window with no address bar, Back or Shields button. A sign-in window with its own size is still a window, and its title now starts with the site it shows.
 - With such a window in front, ⌘W / Ctrl+W closes it and Reload reloads it. Both acted on the tab behind it.
 - A container with a proxy no longer lets WebRTC go around it when Shields are off, which could show sites this computer's own address.

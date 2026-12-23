@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Containers page is rewritten in plain words, and says what containers keep apart and what they share. A proxy is now set with type, host and port, with a button that tests it. Four starter containers are offered when there are none.
+- A container can keep sites: going to one of them from another tab opens it in that container. Private and Claude tabs are never moved.
+- Deleting a container closes its open tabs first.
 - The Start page is a way to get somewhere. Under the search box it shows the sites you visited last and most, and your bookmarks, as tiles (the visited sites are left out when History is off, and searches are never shown). The three cards with marketing wording are replaced by a plain status: whether the shields are on and how many trackers they blocked this session, and whether secure DNS is on. Each opens the privacy settings.
 - The icons at the right end of the address bar, the shield counter and the Share tab button say in words what they do.
 - Closing the last tab closes the window, as other browsers do (the browser quits with its last window; on a Mac it stays open with no window). Settings > Interface > Tabs has "When I close the last tab" to open a new Start page instead. Tabs you closed can still be brought back with Ctrl+Shift+T in the next window, as long as your History settings keep what you visit; ephemeral tabs are never kept.
@@ -28,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A container with a proxy no longer lets WebRTC go around it when Shields are off, which could show sites this computer's own address.
+- Clearing cookies or cache (from History, or on quitting) failed with an error and cleared nothing.
 - About: Check for Updates shows its answer on the page (up to date, available with a download link, ready to restart, or a plain error) and when it last checked. The description no longer claims things that are not true. It lists the open-source licences, opens the full Electron and Chromium notices, and Copy Version Details includes the system and the shared theme version.
 - Password Vault: the page no longer calls the encryption hardware-backed. It says what is true for your system (Windows account, Mac Keychain, or the Linux password store, with a warning when Linux has none), and exporting to CSV warns first that the file is not encrypted.
 - An ephemeral tab's label no longer covers the address bar text. In a narrow window the label shows as its icon, and the bar gives the whole width to what you type.

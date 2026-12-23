@@ -89,7 +89,7 @@
         <div id="container-picker-list" class="container-picker-items"></div>
         <div class="container-picker-footer">
           <button id="btn-picker-new-ephemeral" class="picker-action-btn">🔥 New Ephemeral Tab (Ctrl+Shift+N)</button>
-          <button id="btn-picker-manage" class="picker-action-btn">⚙️ Containers &amp; Proxies...</button>
+          <button id="btn-picker-manage" class="picker-action-btn">⚙️ Manage containers…</button>
         </div>
       </div>
       <input type="text" id="omnibar" placeholder="Search with DuckDuckGo or enter address (!g for Google, !b for Bing)..." />
@@ -1255,72 +1255,84 @@
 
           <!-- 10. Containers & Persona Jars (v1.7.0) -->
           <div class="settings-panel" id="panel-containers">
-            <h4 class="panel-heading" style="margin-bottom: 12px;">Recon Containers &amp; Persona Jars</h4>
+            <h4 class="panel-heading" style="margin-bottom: 8px;">Containers</h4>
+            <p class="containers-lead">A container keeps one set of sites apart from the rest, for example Work and Personal. Each has its own cookies, sign-ins, site storage and cache, so you can be signed in to the same site twice.</p>
+            <p class="containers-note">History, bookmarks, saved passwords and downloads are shared by all containers. Without a proxy, a site sees the same IP address from each of them, so it can still tell that it is you.</p>
 
-            <!-- Banner -->
-            <div class="sync-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(124, 58, 237, 0.1); border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
-              <span style="font-size: 22px;">📦</span>
-              <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-ink); display: block;">Partition-Isolated Cookie Jars &amp; Tor/SOCKS5 Proxy Routing</strong>
-                <span style="color: var(--text-muted);">Isolate work, research, banking, personal, and darknet tasks into distinct cryptographic jars with zero cross-leakage.</span>
+            <section class="containers-card" aria-labelledby="containers-list-title">
+              <div class="containers-card-head">
+                <h5 class="subpanel-heading" id="containers-list-title">Your containers</h5>
+                <button type="button" id="btn-show-add-container" class="btn-primary big-btn">+ New container</button>
               </div>
-            </div>
+              <div id="containers-empty" class="containers-empty" hidden>
+                <p>You have no containers of your own yet. These four are a common start, and you can rename or delete any of them.</p>
+                <button type="button" id="btn-add-starters" class="btn-primary big-btn">Add Personal, Work, Shopping and Banking</button>
+              </div>
+              <div id="containers-settings-list" class="containers-list"></div>
+            </section>
 
-            <!-- Active Containers List -->
-            <div class="sync-config-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <h5 class="subpanel-heading" style="margin: 0;">Configured Containers</h5>
-                <button id="btn-show-add-container" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 10px;">+ New Container</button>
-              </div>
-              <div id="containers-settings-list" style="display: flex; flex-direction: column; gap: 8px;">
-                <!-- Populated dynamically via JS -->
-              </div>
-            </div>
-
-            <!-- Add / Edit Container Form (Collapsible) -->
-            <div id="container-form-card" class="sync-config-card" style="display: none; background: var(--card-bg); border: 1px solid var(--accent-purple); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
-              <h5 id="container-form-title" class="subpanel-heading" style="margin: 0 0 10px; color: var(--accent-ink);">Create New Container</h5>
+            <section id="container-form-card" class="containers-card containers-form" aria-labelledby="container-form-title" hidden>
+              <h5 id="container-form-title" class="subpanel-heading">New container</h5>
               <input type="hidden" id="input-container-id" value="" />
-              <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                <div style="flex: 2;">
-                  <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Container Name</label>
-                  <input type="text" id="input-container-name" class="settings-input" placeholder="e.g. Tor Research, Banking..." />
-                </div>
-                <div style="flex: 1;">
-                  <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Icon</label>
-                  <input type="text" id="input-container-icon" class="settings-input" placeholder="🔬" maxlength="4" style="text-align: center;" />
-                </div>
-                <div style="flex: 1;">
-                  <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Color</label>
-                  <input type="color" id="input-container-color" class="settings-input" value="#7c3aed" style="padding: 2px; height: 32px; cursor: pointer;" />
-                </div>
+              <div class="containers-form-row">
+                <label class="containers-field containers-grow">Name
+                  <input type="text" id="input-container-name" class="settings-input" maxlength="40" placeholder="For example Work" />
+                </label>
+                <label class="containers-field">Icon
+                  <input type="text" id="input-container-icon" class="settings-input containers-icon-input" maxlength="8" placeholder="📦" />
+                </label>
+                <label class="containers-field">Colour of its tabs
+                  <input type="color" id="input-container-color" class="settings-input containers-color-input" value="#7c3aed" />
+                </label>
               </div>
-              <div style="margin-bottom: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                  <label style="font-size: 11px; color: var(--text-muted);">Proxy Rules (Optional: SOCKS5 / HTTP / HTTPS)</label>
-                  <button id="btn-preset-tor-proxy" type="button" style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--accent-cyan); font-size: 10.5px; padding: 2px 8px; border-radius: 4px; cursor: pointer;">🧅 Use Tor SOCKS5 (127.0.0.1:9050)</button>
-                </div>
-                <input type="text" id="input-container-proxy" class="settings-input" placeholder="e.g. socks5://127.0.0.1:9050 or http://127.0.0.1:8080" />
-              </div>
-              <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                <button id="btn-cancel-container-form" class="btn-secondary tb-btn" style="font-size: 11px; padding: 4px 12px;">Cancel</button>
-                <button id="btn-save-container" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 14px;">Save Container</button>
-              </div>
-            </div>
+              <label class="containers-field">Sites that always open here (one per line)
+                <textarea id="input-container-sites" class="settings-input" rows="3" spellcheck="false" placeholder="mail.example.com"></textarea>
+              </label>
+              <p class="containers-note">When you go to one of these sites from a tab outside this container, it opens in a tab here. A site that only redirects you there stays where you are.</p>
 
-            <!-- Ephemeral Disposable Sessions -->
-            <div class="sync-config-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px;">
-              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                <span style="font-size: 18px;">🔥</span>
-                <h5 class="subpanel-heading" style="margin: 0;">Ephemeral Disposable Tabs</h5>
+              <div class="containers-form-row">
+                <label class="containers-field">Proxy
+                  <select id="input-proxy-type" class="settings-input">
+                    <option value="none">No proxy</option>
+                    <option value="socks5">SOCKS5</option>
+                    <option value="http">HTTP</option>
+                    <option value="https">HTTPS</option>
+                    <option value="other">Written by hand</option>
+                  </select>
+                </label>
+                <div id="proxy-server-fields" class="containers-form-row containers-grow">
+                  <label class="containers-field containers-grow">Host
+                    <input type="text" id="input-proxy-host" class="settings-input" spellcheck="false" placeholder="127.0.0.1" />
+                  </label>
+                  <label class="containers-field">Port
+                    <input type="number" id="input-proxy-port" class="settings-input containers-port-input" min="1" max="65535" placeholder="9050" />
+                  </label>
+                </div>
+                <div id="proxy-other-fields" class="containers-grow" hidden>
+                  <label class="containers-field">Proxy rules
+                    <input type="text" id="input-proxy-rules" class="settings-input" spellcheck="false" />
+                  </label>
+                </div>
               </div>
-              <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 10px; line-height: 1.45;">
-                Ephemeral tabs run entirely in volatile memory (<code style="font-family: monospace; color: var(--text-main);">recon_ephemeral_*</code>). Cookies, local storage, indexedDB, and cache are isolated from all persistent jars and automatically incinerated with a cryptographic wipe when the tab is closed.
-              </p>
-              <div style="display: flex; gap: 10px;">
-                <button id="btn-quick-new-ephemeral" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px; background: #dc2626; border-color: #ef4444; color: #ffffff;">🔥 Open Ephemeral Tab (Ctrl+Shift+N)</button>
+              <div class="containers-form-row containers-proxy-actions">
+                <button type="button" id="btn-test-proxy" class="btn-secondary tb-btn" hidden>Test the proxy</button>
+                <button type="button" id="btn-preset-tor-proxy" class="btn-secondary tb-btn">Fill in Tor on this computer</button>
+                <span id="proxy-test-result" role="status" aria-live="polite"></span>
               </div>
-            </div>
+              <p class="containers-note">With a proxy, this container's pages and their DNS lookups go through it, and if the proxy cannot be reached they do not load. Testing it loads duckduckgo.com through it. Proxies that ask for a name and password are not supported.</p>
+              <p class="containers-note">Tor is not part of this browser: install and start it yourself (the Tor service listens on port 9050, Tor Browser on 9150). Sending a container through Tor this way does not hide you as well as Tor Browser does.</p>
+
+              <div class="containers-form-buttons">
+                <button type="button" id="btn-cancel-container-form" class="btn-secondary tb-btn">Cancel</button>
+                <button type="button" id="btn-save-container" class="btn-primary big-btn">Save container</button>
+              </div>
+            </section>
+
+            <section class="containers-card" aria-labelledby="containers-ephemeral-title">
+              <h5 class="subpanel-heading" id="containers-ephemeral-title">🔥 Ephemeral tabs</h5>
+              <p class="containers-note">An ephemeral tab has its own space, held in memory. Closing it wipes its cookies, sign-ins, site storage and cache, and it adds nothing to History. Files you download stay. Its first page lists what it hides and what it does not.</p>
+              <button type="button" id="btn-quick-new-ephemeral" class="btn-secondary tb-btn">Open an ephemeral tab (Ctrl+Shift+N)</button>
+            </section>
           </div>
 
           <!-- 13. Decentralized Gateway (v1.9.0) -->
@@ -1809,6 +1821,8 @@
   <script src="site-warning.js"></script>
   <script src="menus.js"></script>
   <script src="new-tab-menu.js"></script>
+  <script src="container-rules.js"></script>
+  <script src="containers-page.js"></script>
   <script src="bookmark-folders.js"></script>
   <script src="folder-history.js"></script>
   <script src="bookmark-edits.js"></script>

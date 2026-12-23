@@ -43,7 +43,8 @@ describe('Issue #17: interrupted loads', () => {
     assert.doesNotMatch(renderer, /\.loadURL\(/);
     // The two bookmark click handlers share openBookmark(), which uses it too
     assert.ok((renderer.match(/\bnavigate\(/g) || []).length >= 7);
-    assert.match(renderer, /async function openBookmark\(url\) \{[\s\S]{0,200}navigate\(activeTab\.webviewEl, target\)/);
+    assert.match(renderer, /async function openBookmark\(url\) \{[\s\S]{0,200}goInTab\(activeTab, target\)/);
+    assert.match(renderer, /function goInTab\(tab, url\) \{[\s\S]{0,200}return navigate\(tab\.webviewEl, url\)/);
     assert.doesNotMatch(read('right-click.js'), /\.loadURL\(/);
     const html = read('index.html');
     assert.ok(html.indexOf('src="page-loading.js"') < html.indexOf('src="renderer.js"'));

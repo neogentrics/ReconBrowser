@@ -212,6 +212,67 @@ await check('the arrow beside “+” opens a normal, an ephemeral or a containe
   await browser.quit(run);
 });
 
+await check('containers: a kept site moves into its container, a proxy is really used, and deleting closes its tabs', async () => {
+  // Stands in for a proxy: it notes what it was asked to reach, and leads nowhere
+  const asked = [];
+  const proxy = http.createServer((req, res) => res.end());
+  proxy.on('connect', (req, socket) => { asked.push(req.url); socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); });
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  const value = (id) => run(`document.getElementById('${id}').textContent`);
+  const set = (id, text) => run(`(() => { const el = document.getElementById('${id}'); el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+  const rows = () => run(`[...document.querySelectorAll('#containers-settings-list .container-setting-name')].map(el => el.textContent).join()`);
+  const where = () => run(`JSON.stringify([...tabs.values()].map(t => t.containerId))`).then(JSON.parse);
+
+  await run(`openSettingsModal('containers'), true`);
+  await until('the list of containers', async () => (await rows()).includes('Work'));
+  await click('#btn-show-add-container');
+  await set('input-container-name', 'Kept <b>site</b>');
+  await set('input-container-sites', '127.0.0.1');
+  await click('#btn-save-container');
+  await until('the new container', async () => (await rows()).includes('Kept <b>site</b>'));
+
+  // The proxy button: the request really goes to the proxy typed in, and a failure is said plainly
+  await click('#btn-show-add-container');
+  await set('input-proxy-type', 'http');
+  await set('input-proxy-host', '127.0.0.1');
+  await set('input-proxy-port', String(proxy.address().port));
+  await click('#btn-test-proxy');
+  await until('the test to answer', async () => (await value('proxy-test-result')).includes('did not connect'));
+  assert.ok(asked.includes('duckduckgo.com:443'), JSON.stringify(asked));
+  await click('#btn-cancel-container-form');
+  await run(`closeSettingsModal(), true`);
+
+  // A link or a script taking a default tab to the kept site opens it in the container instead
+  const elsewhere = origin.replace('127.0.0.1', 'localhost');
+  await run(`createTab(${JSON.stringify(`${elsewhere}/from`)}), true`);
+  await until('the page to start from', () => seen.some(r => r.path === '/from'));
+  await wait(1000);
+  await run(`[...tabs.values()].at(-1).webviewEl.executeJavaScript(${JSON.stringify(`location.href = '${origin}/kept?by=link'`)}), true`);
+  await until('a tab in the kept site’s container', async () => (await where()).some(id => id.startsWith('custom_')));
+  await until('the page to load there', () => seen.some(r => r.query === '?by=link'));
+  assert.equal(seen.filter(r => r.query === '?by=link').length, 1, 'loaded once, in the container');
+
+  // A private tab stays private
+  await run(`createTab(null, true, 'ephemeral', true), true`);
+  await wait(500);
+  await run(`goInTab([...tabs.values()].at(-1), ${JSON.stringify(`${origin}/kept?by=private`)}), true`);
+  await until('the private tab to load it', () => seen.some(r => r.query === '?by=private'));
+  assert.equal((await where()).at(-1), 'ephemeral');
+
+  // Deleting the container closes its tabs
+  const before = await where();
+  await run(`window.confirm = () => true, openSettingsModal('containers'), true`);
+  await until('its row', async () => (await rows()).includes('Kept'));
+  await click('#containers-settings-list .container-setting-row:last-child .btn-delete-container');
+  await until('the row to go', async () => !(await rows()).includes('Kept'));
+  assert.deepEqual(await where(), before.filter(id => !id.startsWith('custom_')));
+  proxy.close();
+  await browser.quit(run);
+});
+
 await check('the app’s pages come from their own address, and work', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();

@@ -15,7 +15,7 @@ const INVOKE = [
   'audio-grabber:get-saved-clips', 'audio-grabber:record-detected',
   'companion:append-snippet', 'companion:delete-note', 'companion:export-note-md',
   'companion:get-notes', 'companion:save-note',
-  'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save',
+  'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save', 'containers:test-proxy',
   'containers:wipe-ephemeral',
   'default-browser:set', 'default-browser:status', 'fonts:list', 'fonts:read', 'fonts:remove', 'fonts:write', 'downloads:act', 'downloads:choose-folder', 'downloads:get-settings', 'downloads:list', 'downloads:set-settings', 'gemini:fetch', 'get-app-info',
   'dns:explain-failure', 'dns:get', 'dns:set-provider', 'dns:test',
@@ -49,6 +49,7 @@ const SEND = [
 ];
 
 const RECEIVE = [
+  'container-removed', 'containers-changed', 'open-in-assigned-container',
   'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
   'copy-clip-as-markdown', 'dns-changed', 'local-control-changed', 'local-control-refused',

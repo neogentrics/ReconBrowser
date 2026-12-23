@@ -66,6 +66,7 @@ describe('#60/#61: Open Link in New Tab stays in the same kind of tab', () => {
     const handlers = {};
     const context = vm.createContext({
       createTab: (...args) => created.push(args),
+      containerFor: (_url, id) => id, // no site is kept for another container here
       tabByWebContentsId: (id) => (id === 7 ? from : null),
       ipcRenderer: { on: (channel, fn) => { handlers[channel] = fn; } }
     });

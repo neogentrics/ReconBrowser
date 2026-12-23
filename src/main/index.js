@@ -181,7 +181,8 @@ ipcMain.on('privacy:page-config', (event) => {
 function applyWebRtcPolicy(contents, url = contents.getURL()) {
   if (contents.isDestroyed()) return;
   // In the Claude container WebRTC may not go around the proxy, whatever the Shields switch says
-  if (localControl.isClaudeSession(contents.session)) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  // A container with a proxy is held to the same rule: WebRTC would otherwise show this computer's own address
+  if (localControl.isClaudeSession(contents.session) || containerManager.hasProxy(contents.session)) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   else contents.setWebRTCIPHandlingPolicy(privacy.webrtcPolicy(url));
 }
 const refreshWebRtcPolicy = () => electronWebContents.getAllWebContents().forEach(c => applyWebRtcPolicy(c));
@@ -1065,7 +1066,7 @@ ipcMain.handle('vault:protection', () => vaultProtection({
 // Cookies and cache belong to sessions: the browser's own and each container's.
 async function clearSiteData({ cookies = false, cache = false }) {
   if (!cookies && !cache) return;
-  const partitions = new Set(['persist:recon_default', ...containerManager.getContainers().map(c => containerManager.getPartitionKey(c.id))]);
+  const partitions = new Set(['persist:recon_default', ...containerManager.getAll().map(c => containerManager.getPartitionKey(c.id))]);
   const sessions = [session.defaultSession, ...[...partitions].map(p => session.fromPartition(p))];
   await Promise.all(sessions.flatMap(ses => [
     ...(cookies ? [ses.clearStorageData()] : []),
@@ -1360,12 +1361,23 @@ ipcMain.handle('audio-grabber:delete-clip', (event, id) => audioGrabberManager.d
 // ==========================================================================
 ipcMain.handle('containers:get-all', () => containerManager.getAll());
 ipcMain.handle('containers:get', (event, id) => containerManager.getContainer(id));
+const tellWindows = (channel, payload) => BrowserWindow.getAllWindows().forEach(win => win.webContents.send(channel, payload));
 ipcMain.handle('containers:save', async (event, data) => {
   const saved = containerManager.saveContainer(data);
   await containerManager.proxiesApplied(); // before the window opens a tab with it
+  refreshWebRtcPolicy();
+  tellWindows('containers-changed');
   return saved;
 });
-ipcMain.handle('containers:delete', (event, id) => containerManager.deleteContainer(id));
+ipcMain.handle('containers:delete', async (event, id) => {
+  if (!id || id === 'default') return false;
+  tellWindows('container-removed', { id });
+  await new Promise(resolve => setTimeout(resolve, 300)); // its tabs close before its data is erased
+  const removed = containerManager.deleteContainer(id);
+  tellWindows('containers-changed');
+  return removed;
+});
+ipcMain.handle('containers:test-proxy', (event, rules) => containerManager.testProxy(rules));
 ipcMain.handle('containers:clear-data', (event, id) => containerManager.clearContainerData(id));
 ipcMain.handle('containers:wipe-ephemeral', (event, key) => containerManager.wipeEphemeralPartition(key));
 ipcMain.handle('containers:get-partition-key', (event, { containerId, isEphemeral, ephemeralId }) => {
@@ -1627,6 +1639,14 @@ app.on('web-contents-created', (event, contents) => {
     controlPopups(contents);
     const contentsId = contents.id;
     contents.once('destroyed', () => downloads.forget(contentsId));
+
+    // A site kept for one container opens there when a tab outside it goes to it
+    contents.on('will-navigate', (event, url) => {
+      const target = containerManager.assignedElsewhere(contents.session, url);
+      if (!target) return;
+      event.preventDefault();
+      contents.hostWebContents?.send('open-in-assigned-container', { url, containerId: target, contentsId });
+    });
 
     // A private tab's session is kept in memory only, and its visits are not
     // written anywhere either. The same goes for Claude tabs. Not even to retitle an entry made by another tab.

@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
+const containerRules = require('../renderer/container-rules.js');
 
 function getUserDataPath() {
   try {
@@ -43,6 +44,10 @@ const BLOCKED_PROXY = 'blocked://proxy-unusable';
 const TRIAL_PARTITION = 'recon_proxy_trial'; // in memory only, and no tab uses it
 const PROBES = ['http://proxy-check.invalid/', 'https://proxy-check.invalid/'];
 const SETTLE_MS = 5000;
+
+// The page a proxy test loads (the Containers page says so), on a session no tab uses
+const PROXY_TEST_URL = 'https://duckduckgo.com/';
+const TEST_PARTITION = 'recon_proxy_test';
 
 async function proxyAnswers(ses) {
   const answers = [];
@@ -93,6 +98,7 @@ class ContainerManager {
     // Sessions cannot be used until the app is ready: see applyAllProxies()
     this.proxyWork = Promise.resolve();
     this.proxied = new WeakSet(); // sessions a container's proxy has been put on
+    this.proxyTests = Promise.resolve();
   }
 
   loadContainers() {
@@ -147,38 +153,30 @@ class ContainerManager {
     return `persist:recon_container_${containerId}`;
   }
 
-  saveContainer({ id, name, icon, color, proxy }) {
-    const cleanName = (name || 'New Container').trim();
-    const cleanIcon = (icon || '📦').trim();
-    const cleanColor = (color || '#7c3aed').trim();
-    const cleanProxy = (proxy || '').trim();
-
-    if (id) {
-      const idx = this.containers.findIndex(c => c.id === id);
-      if (idx !== -1) {
-        this.containers[idx].name = cleanName;
-        this.containers[idx].icon = cleanIcon;
-        this.containers[idx].color = cleanColor;
-        this.containers[idx].proxy = cleanProxy;
-        this.saveContainers(this.containers);
-        this.applyProxyForContainer(this.containers[idx]);
-        return this.containers[idx];
-      }
-    }
-
-    const newId = `custom_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
-    const newContainer = {
-      id: newId,
-      name: cleanName,
-      icon: cleanIcon,
-      color: cleanColor,
-      proxy: cleanProxy,
-      isDefault: false
+  saveContainer({ id, name, icon, color, proxy, sites }) {
+    const fields = {
+      name: String(name || '').trim().slice(0, 40) || 'New Container',
+      icon: Array.from(String(icon || '').trim()).slice(0, 8).join('') || '📦',
+      color: /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#7c3aed',
+      proxy: String(proxy || '').trim()
     };
-    this.containers.push(newContainer);
+    // Left out means "as before", so that an older caller does not empty the list
+    if (sites !== undefined) fields.sites = containerRules.cleanSites(sites);
+
+    let saved = id ? this.containers.find(c => c.id === id) : null;
+    if (saved) {
+      Object.assign(saved, fields);
+    } else {
+      saved = { id: `custom_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`, ...fields, isDefault: false };
+      this.containers.push(saved);
+    }
+    // A site is kept for one container only: the one saved last has it
+    for (const other of this.containers) {
+      if (other !== saved && other.sites && fields.sites) other.sites = other.sites.filter(site => !fields.sites.includes(site));
+    }
     this.saveContainers(this.containers);
-    this.applyProxyForContainer(newContainer);
-    return newContainer;
+    this.applyProxyForContainer(saved);
+    return saved;
   }
 
   deleteContainer(id) {
@@ -197,6 +195,7 @@ class ContainerManager {
       const ses = session.fromPartition(partitionKey);
       await ses.clearStorageData();
       await ses.clearCache();
+      await ses.clearAuthCache?.(); // names and passwords a site asked for in its own box
       return true;
     } catch (err) {
       console.error(`[Containers] Error clearing data for partition ${partitionKey}:`, err);
@@ -216,6 +215,46 @@ class ContainerManager {
     } catch (err) {
       console.error(`[Containers] Error wiping ephemeral partition ${partitionKey}:`, err);
       return false;
+    }
+  }
+
+  /**
+   * The container a site is kept for, when this session belongs to a different one. Null when nothing has to move: the site is
+   * not kept anywhere, the tab is already in the right place, or it is a private or Claude tab, which are never moved.
+   */
+  assignedElsewhere(ses, address) {
+    const target = containerRules.assignedContainer(this.containers, address);
+    const session = getElectronSession();
+    if (!target || !session) return null;
+    const here = this.containers.find(c => session.fromPartition(this.getPartitionKey(c.id)) === ses);
+    return here && here.id !== target ? target : null;
+  }
+
+  /** Loads one small page through a proxy, to say whether it connects. One test at a time. */
+  testProxy(rules, options = {}) {
+    const run = this.proxyTests.then(() => this.runProxyTest(String(rules || '').trim(), options));
+    this.proxyTests = run.catch(() => {});
+    return run;
+  }
+
+  async runProxyTest(rules, { url = PROXY_TEST_URL, timeoutMs = 10000 } = {}) {
+    const session = getElectronSession();
+    if (!session || !rules) return { ok: false, reason: 'setting' };
+    const ses = session.fromPartition(TEST_PARTITION);
+    try {
+      // Fails rather than go around: the same check a container's own proxy has to pass
+      await tryProxy(ses, rules, this.settleMs);
+    } catch {
+      return { ok: false, reason: 'setting' };
+    }
+    try {
+      await ses.closeAllConnections();
+      await ses.fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
+      return { ok: true };
+    } catch {
+      return { ok: false, reason: 'connect' };
+    } finally {
+      await ses.closeAllConnections();
     }
   }
 

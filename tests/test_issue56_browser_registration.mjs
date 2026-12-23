@@ -118,6 +118,7 @@ describe('#56: the window opens them', () => {
     const context = vm.createContext({
       tabs,
       createTab: (url) => done.push(['open', url]),
+      containerFor: (_url, id) => id,
       closeTab: (id) => done.push(['close', id]),
       ipcRenderer: { on: (channel, fn) => { handlers[channel] = fn; } }
     });

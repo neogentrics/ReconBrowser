@@ -280,6 +280,13 @@ const DEFAULT_CONTAINERS_CLIENT = [
   { id: 'social', name: 'Social', icon: '💬', color: '#ec4899', proxy: '', isDefault: false }
 ];
 let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
+let containersLoaded = false; // until then the list above is only a stand-in
+
+/** The container a tab should open in for an address: the one the site is kept for, or else the one asked for. */
+function containerFor(url, containerId) {
+  if (containerId === claudeLink.CONTAINER.id || containerId === 'ephemeral') return containerId;
+  return window.containerRules.assignedContainer(activeContainers, url) || containerId;
+}
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
@@ -303,7 +310,13 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     containerObj = { id: 'ephemeral', name: 'Ephemeral (Burn on Close)', icon: '🔥', color: '#ef4444', isEphemeral: true };
   } else {
     const list = activeContainers.length > 0 ? activeContainers : DEFAULT_CONTAINERS_CLIENT;
-    containerObj = list.find(c => c.id === containerId) || list[0];
+    containerObj = list.find(c => c.id === containerId);
+    if (!containerObj) {
+      // Deleted since (a closed tab being reopened): it opens in the default one. Before the list has arrived, the tab keeps
+      // the container asked for, and with it that container's storage and proxy.
+      if (containersLoaded) containerId = 'default';
+      containerObj = containersLoaded ? list[0] : { id: containerId, name: 'Container', icon: '📦', color: '#64748b' };
+    }
   }
 
   // Generate partition key
@@ -336,7 +349,7 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
 
   tabEl.innerHTML = `
     ${containerBadgeHtml}
-    <span class="tab-favicon">${iconDisplay}</span>
+    <span class="tab-favicon">${escapeHtml(iconDisplay)}</span>
     <span class="tab-title">${title}</span>
     <span class="tab-muted-mark" title="Muted" aria-label="Muted">🔇</span>
     <span class="tab-close" title="Close Tab (Ctrl+W)">×</span>
@@ -1178,11 +1191,27 @@ omnibar.addEventListener('keydown', async (e) => {
       if (activeTab.webviewEl) {
         if (isAddress && await warnBeforeTyped(activeTab, input, targetUrl)) return;
         setWarning(activeTab, null);
-        navigate(activeTab.webviewEl, targetUrl);
+        goInTab(activeTab, targetUrl);
       }
     }
   }
 });
+
+/** Takes a tab to an address the person chose. A site kept for another container opens in a tab there instead. */
+function goInTab(tab, url) {
+  const home = tab.isEphemeral ? tab.containerId : containerFor(url, tab.containerId);
+  if (home === tab.containerId) return navigate(tab.webviewEl, url);
+  openInAssigned(tab, url, home);
+}
+
+function openInAssigned(from, url, containerId) {
+  const name = activeContainers.find(c => c.id === containerId)?.name || 'its container';
+  // A Start page left behind has nothing to keep
+  const spare = from && !from.isEphemeral && String(from.url || '').includes('startpage.html');
+  createTab(url, true, containerId, false);
+  if (spare) closeTab(from.id, { remember: false });
+  showToast(`Opened in ${name}, where this site is kept`);
+}
 
 // Navigation Controls
 btnBack.addEventListener('click', () => {
@@ -1337,8 +1366,8 @@ function loadSettingsTab(tabId) {
   } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
     loadAndRenderVault();
     drawVaultProtection();
-  } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
-    loadAndRenderContainersSettings();
+  } else if (tabId === 'containers') {
+    containersSettings.load().catch(err => console.error('[Containers] The list could not be read:', err));
   } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
     loadSyncSettings();
   } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
@@ -3523,8 +3552,8 @@ async function bookmarkTarget(url) {
 async function openBookmark(url) {
   const target = await bookmarkTarget(url);
   const activeTab = tabs.get(activeTabId);
-  if (activeTab && activeTab.webviewEl) navigate(activeTab.webviewEl, target);
-  else createTab(target, true);
+  if (activeTab && activeTab.webviewEl) goInTab(activeTab, target);
+  else createTab(target, true, containerFor(target, 'default'));
 }
 
 /** In a new tab like the one showing: the same container, and private if it is private. */
@@ -3613,7 +3642,7 @@ ipcRenderer.on('bookmark-link', (event, { url, title }) => {
 
 /** A tab like the one a link was on: same container, so the same proxy; private stays private. */
 function openLinkLike(tab, url) {
-  return createTab(url, true, tab.containerId, tab.isEphemeral);
+  return createTab(url, true, tab.isEphemeral ? tab.containerId : containerFor(url, tab.containerId), tab.isEphemeral);
 }
 
 ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
@@ -3631,7 +3660,7 @@ ipcRenderer.on('open-external-links', (_event, { urls, replaceStartTab }) => {
   // A window opened only for these doesn't also need its untouched start tab
   const [first] = tabs.values();
   const spare = replaceStartTab && tabs.size === 1 && first.url.includes('startpage.html') ? first : null;
-  for (const url of urls) createTab(url, true);
+  for (const url of urls) createTab(url, true, containerFor(url, 'default'));
   if (spare && urls.length) closeTab(spare.id, { remember: false });
 });
 
@@ -5795,10 +5824,6 @@ const containerPickerMenu = document.getElementById('container-picker-menu');
 const btnPickerNewEphemeral = document.getElementById('btn-picker-new-ephemeral');
 const btnPickerManage = document.getElementById('btn-picker-manage');
 
-const btnShowAddContainer = document.getElementById('btn-show-add-container');
-const btnCancelContainerForm = document.getElementById('btn-cancel-container-form');
-const btnSaveContainer = document.getElementById('btn-save-container');
-const btnPresetTorProxy = document.getElementById('btn-preset-tor-proxy');
 const btnQuickNewEphemeral = document.getElementById('btn-quick-new-ephemeral');
 
 function updateOmnibarContainerBadge(container) {
@@ -5817,12 +5842,12 @@ function updateOmnibarContainerBadge(container) {
     badgeEl.classList.add('badge-ephemeral');
     badgeEl.style.borderColor = 'var(--accent-red)';
     badgeEl.style.color = 'var(--accent-red)';
-    badgeEl.title = 'Ephemeral Tab (Volatile RAM only · Burn on Close)';
+    badgeEl.title = 'Ephemeral tab: its cookies and site data are wiped when you close it';
   } else {
     badgeEl.classList.remove('badge-ephemeral');
     badgeEl.style.borderColor = `${container.color}66`;
     badgeEl.style.color = 'var(--text-main)';
-    badgeEl.title = container.hint || `Container: ${container.name} · Click to switch persona or manage jars`;
+    badgeEl.title = container.hint || `Container: ${container.name}. Click to move this tab to another, or to manage containers.`;
   }
 }
 
@@ -5861,12 +5886,12 @@ function renderContainerPickerItems() {
 
     item.innerHTML = `
       <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="font-size: 14px;">${c.icon}</span>
-        <span style="font-weight: 500;">${c.name}</span>
+        <span style="font-size: 14px;">${escapeHtml(c.icon)}</span>
+        <span style="font-weight: 500;">${escapeHtml(c.name)}</span>
       </div>
       <div style="display: flex; align-items: center; gap: 6px;">
         ${proxyNotice}
-        <button class="picker-open-btn" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-muted); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; cursor: pointer;" title="Open new tab in this container">+ Tab</button>
+        <button class="picker-open-btn" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-muted); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; cursor: pointer;" title="Open a new tab in this container">+ Tab</button>
       </div>
     `;
 
@@ -5893,135 +5918,8 @@ function reopenActiveTabInContainer(targetContainerId, isEphemeral = false) {
 
   createTab(currentUrl, true, targetContainerId, isEphemeral);
   closeTab(oldTabId, { remember: false });
-  showToast(`Switched tab to ${isEphemeral ? '🔥 Ephemeral' : targetContainerId} container`);
-}
-
-async function loadAndRenderContainersSettings() {
-  const listEl = document.getElementById('containers-settings-list');
-  if (!listEl) return;
-
-  try {
-    activeContainers = await ipcRenderer.invoke('containers:get-all');
-  } catch (err) {
-    console.error('Failed to load containers:', err);
-    activeContainers = DEFAULT_CONTAINERS_CLIENT;
-  }
-
-  listEl.innerHTML = '';
-  activeContainers.forEach(c => {
-    const row = document.createElement('div');
-    row.className = 'container-setting-row';
-
-    const proxyBadge = c.proxy
-      ? `<span class="container-proxy-badge" title="${c.proxy}">⚡ ${c.proxy}</span>`
-      : `<span style="font-size: 11px; color: var(--text-muted);">Direct Connection</span>`;
-
-    const deleteBtn = !c.isDefault
-      ? `<button class="btn-danger-quiet btn-delete-container" data-id="${c.id}">Delete</button>`
-      : '';
-
-    row.innerHTML = `
-      <div class="container-setting-info">
-        <span class="container-color-dot" style="background-color: ${c.color};"></span>
-        <span style="font-size: 16px;">${c.icon}</span>
-        <div>
-          <strong style="font-size: 12.5px; color: var(--text-main);">${c.name}</strong>
-          ${c.isDefault ? '<span style="font-size: 10px; background: rgba(124, 58, 237, 0.2); color: var(--accent-ink); padding: 1px 5px; border-radius: 3px; margin-left: 6px;">Default</span>' : ''}
-          <div style="margin-top: 2px;">${proxyBadge}</div>
-        </div>
-      </div>
-      <div style="display: flex; gap: 6px;">
-        <button class="btn-clear-container-data" data-id="${c.id}" data-name="${c.name}" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-main); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;" title="Clear cookies, storage and cache for this jar">🧹 Clear Data</button>
-        <button class="btn-edit-container" data-id="${c.id}" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-main); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Edit</button>
-        ${deleteBtn}
-      </div>
-    `;
-
-    row.querySelector('.btn-clear-container-data').addEventListener('click', async () => {
-      if (confirm(`Clear all cookies, cache, and local storage for container "${c.name}"?`)) {
-        await ipcRenderer.invoke('containers:clear-data', c.id);
-        showToast(`Cleared storage for container: ${c.name}`);
-      }
-    });
-
-    row.querySelector('.btn-edit-container').addEventListener('click', () => {
-      showContainerForm(c);
-    });
-
-    const delBtnEl = row.querySelector('.btn-delete-container');
-    if (delBtnEl) {
-      delBtnEl.addEventListener('click', async () => {
-        if (confirm(`Delete container "${c.name}" and erase its data?`)) {
-          await ipcRenderer.invoke('containers:delete', c.id);
-          showToast(`Deleted container: ${c.name}`);
-          loadAndRenderContainersSettings();
-        }
-      });
-    }
-
-    listEl.appendChild(row);
-  });
-}
-
-function showContainerForm(container = null) {
-  const card = document.getElementById('container-form-card');
-  const title = document.getElementById('container-form-title');
-  const inputId = document.getElementById('input-container-id');
-  const inputName = document.getElementById('input-container-name');
-  const inputIcon = document.getElementById('input-container-icon');
-  const inputColor = document.getElementById('input-container-color');
-  const inputProxy = document.getElementById('input-container-proxy');
-  if (!card) return;
-
-  if (container) {
-    title.textContent = `Edit Container: ${container.name}`;
-    inputId.value = container.id || '';
-    inputName.value = container.name || '';
-    inputIcon.value = container.icon || '📦';
-    inputColor.value = container.color || '#7c3aed';
-    inputProxy.value = container.proxy || '';
-  } else {
-    title.textContent = 'Create New Container';
-    inputId.value = '';
-    inputName.value = '';
-    inputIcon.value = '📦';
-    inputColor.value = '#06b6d4';
-    inputProxy.value = '';
-  }
-  card.style.display = 'block';
-  inputName.focus();
-}
-
-function hideContainerForm() {
-  const card = document.getElementById('container-form-card');
-  if (card) card.style.display = 'none';
-}
-
-async function saveContainerFromForm() {
-  const inputId = document.getElementById('input-container-id');
-  const inputName = document.getElementById('input-container-name');
-  const inputIcon = document.getElementById('input-container-icon');
-  const inputColor = document.getElementById('input-container-color');
-  const inputProxy = document.getElementById('input-container-proxy');
-
-  const name = inputName.value.trim();
-  if (!name) {
-    showToast('Please enter a container name');
-    return;
-  }
-
-  const payload = {
-    id: inputId.value || undefined,
-    name,
-    icon: inputIcon.value.trim() || '📦',
-    color: inputColor.value || '#7c3aed',
-    proxy: inputProxy.value.trim()
-  };
-
-  await ipcRenderer.invoke('containers:save', payload);
-  showToast(`Container "${name}" saved`);
-  hideContainerForm();
-  loadAndRenderContainersSettings();
+  const name = isEphemeral ? 'an ephemeral tab' : (activeContainers.find(c => c.id === targetContainerId)?.name || 'the chosen container');
+  showToast(`Reopened this page in ${name}`);
 }
 
 if (omnibarContainerBadge) {
@@ -6045,25 +5943,6 @@ if (btnPickerManage) {
   });
 }
 
-if (btnShowAddContainer) {
-  btnShowAddContainer.addEventListener('click', () => showContainerForm());
-}
-
-if (btnCancelContainerForm) {
-  btnCancelContainerForm.addEventListener('click', hideContainerForm);
-}
-
-if (btnSaveContainer) {
-  btnSaveContainer.addEventListener('click', saveContainerFromForm);
-}
-
-if (btnPresetTorProxy) {
-  btnPresetTorProxy.addEventListener('click', () => {
-    const inputProxy = document.getElementById('input-container-proxy');
-    if (inputProxy) inputProxy.value = 'socks5://127.0.0.1:9050';
-  });
-}
-
 if (btnQuickNewEphemeral) {
   btnQuickNewEphemeral.addEventListener('click', () => {
     closeSettingsModal();
@@ -6071,16 +5950,49 @@ if (btnQuickNewEphemeral) {
   });
 }
 
+/** Takes in the saved list: the menus, the badge and the open tabs follow a change of name, colour or icon. */
+function useContainers(list) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  activeContainers = list;
+  containersLoaded = true;
+  tabs.forEach(tab => {
+    const saved = list.find(c => c.id === tab.containerId);
+    if (!saved || tab.isEphemeral) return;
+    tab.containerObj = saved;
+    tab.tabEl.style.setProperty('--tab-container-color', saved.color);
+    const strip = tab.tabEl.querySelector('.tab-container-strip');
+    if (strip) strip.style.backgroundColor = saved.color;
+  });
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab && activeTab.containerObj) updateOmnibarContainerBadge(activeTab.containerObj);
+}
+
+const containersSettings = window.containersPage.createContainersPage({
+  doc: document,
+  rules: window.containerRules,
+  invoke: ipcRenderer.invoke,
+  toast: (message) => showToast(message),
+  confirm: (message) => confirm(message),
+  loaded: useContainers
+});
+
+const reloadContainers = () => ipcRenderer.invoke('containers:get-all').then(useContainers).catch(() => {});
+ipcRenderer.on('containers-changed', reloadContainers);
+
+// A deleted container's tabs close before its data is erased, and none of them can be reopened into it
+ipcRenderer.on('container-removed', (event, { id }) => {
+  const gone = [...tabs.values()].filter(tab => tab.containerId === id && !tab.isEphemeral);
+  if (gone.length && gone.length === tabs.size) createTab();
+  for (const tab of gone) closeTab(tab.id, { remember: false });
+  closedTabs = closedTabs.filter(tab => tab.containerId !== id);
+});
+
+ipcRenderer.on('open-in-assigned-container', (event, { url, containerId, contentsId }) => {
+  openInAssigned(tabByWebContentsId(contentsId), url, containerId);
+});
+
 // Initial container list load
-ipcRenderer.invoke('containers:get-all').then(res => {
-  if (Array.isArray(res) && res.length > 0) {
-    activeContainers = res;
-    const activeTab = tabs.get(activeTabId);
-    if (activeTab && activeTab.containerObj) {
-      updateOmnibarContainerBadge(activeTab.containerObj);
-    }
-  }
-}).catch(() => {});
+reloadContainers();
 
 // ==========================================================================
 // Initialization

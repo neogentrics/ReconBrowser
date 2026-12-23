@@ -3,6 +3,7 @@
   "productName": "Recon Browser",
   "version": "1.11.3",
   "description": "A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.",
+  "homepage": "https://github.com/neogentrics/ReconBrowser",
   "author": "Recon Towers Dev Department <author@neogentrics.com>",
   "license": "MIT",
   "main": "src/main/index.js",
@@ -58,6 +59,9 @@
         "to": "cli"
       }
     ],
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
     "win": {
       "target": [
         "nsis",
@@ -91,7 +95,8 @@
       "category": "Network;WebBrowser",
       "target": [
         "AppImage",
-        "deb"
+        "deb",
+        "rpm"
       ],
       "artifactName": "ReconBrowser-${version}-linux-${arch}.${ext}",
       "maintainer": "Recon Towers Dev Department <author@neogentrics.com>",

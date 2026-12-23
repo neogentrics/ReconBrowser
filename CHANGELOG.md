@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Your windows and tabs come back the next time you start the browser, pinned, muted and in their containers and workspaces. A tab loads when you first look at it. Settings > Interface > Tabs has “Reopen my tabs when the browser starts”, on to begin with; it keeps the addresses and titles of open tabs on this computer. Private tabs and Claude tabs are never kept, nor is anything History is set to leave out, and nothing is kept while History is off or cleared when the browser closes.
 
+### Fixed
+
+- Author Desk notes save themselves. Text that had not been saved with the button was lost by hiding the panel, choosing another note or closing the window. If a note cannot be saved, the window stays open and says so.
+
 ## [1.12.0] - 2026-12-23
 
 ### Changed

@@ -155,6 +155,40 @@ await check('closing the last tab closes the window and the browser, unless told
   await browser.quit(run);
 });
 
+await check('a note that was only typed is kept when the window closes, and the window stays open if it cannot be saved', async () => {
+  const profile = tempFolder('profile');
+  const notes = path.join(profile, 'companion_notes.json');
+  let browser = launch(app, { userData: profile });
+  let run = await browser.window();
+  const type = (text) => run(`(() => { companionNoteContent.value = ${JSON.stringify(text)}; companionNoteContent.dispatchEvent(new Event('input')); return true; })()`);
+  const box = () => run('companionNoteContent.value');
+  await run('toggleCompanionRail(true), true');
+  await until('the first note', async () => (await box()) !== '');
+  await type('kept through hiding');
+  await run('toggleCompanionRail(false), toggleCompanionRail(true), true');
+  await wait(500);
+  assert.equal(await box(), 'kept through hiding');
+  await type('kept through closing');
+  await browser.quit(run);
+  assert.match(fs.readFileSync(notes, 'utf8'), /kept through closing/);
+
+  // A folder where the save writes first, so that it fails
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  await run('toggleCompanionRail(true), true');
+  await until('the note', async () => (await box()) === 'kept through closing');
+  fs.mkdirSync(`${notes}.tmp`);
+  await type('cannot be saved yet');
+  await run('setTimeout(() => window.close(), 50), true');
+  await wait(3000);
+  assert.equal(browser.gone(), false, 'the app is still running');
+  assert.equal((await browser.windows()).length, 1, 'the window is still open');
+  assert.equal(await box(), 'cannot be saved yet');
+  fs.rmdirSync(`${notes}.tmp`);
+  await browser.quit(run);
+  assert.match(fs.readFileSync(notes, 'utf8'), /cannot be saved yet/);
+});
+
 await check('the arrow beside “+” opens a normal, an ephemeral or a container tab, from the mouse and the keyboard', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();

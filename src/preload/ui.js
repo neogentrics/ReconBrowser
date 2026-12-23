@@ -83,6 +83,8 @@ if (window.location.protocol === 'recon-app:' && window.location.host === 'app' 
   contextBridge.exposeInMainWorld('recon', {
     invoke: (channel, ...args) => ipcRenderer.invoke(check(INVOKE, channel), ...args),
     send: (channel, ...args) => ipcRenderer.send(check(SEND, channel), ...args),
+    // Answered before it returns, for a window that is closing: nothing else waits like this
+    saveNoteNow: (note) => ipcRenderer.sendSync('companion:save-note-sync', note),
     on: (channel, listener) => {
       // The real event is not passed on: it would hand over ipcRenderer itself
       ipcRenderer.on(check(RECEIVE, channel), (_event, ...args) => listener(null, ...args));

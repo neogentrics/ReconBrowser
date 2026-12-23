@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Author Desk notes save themselves. Text that had not been saved with the button was lost by hiding the panel, choosing another note or closing the window. If a note cannot be saved, the window stays open and says so.
+
 ## [1.12.0] - 2026-12-23
 
 ### Changed

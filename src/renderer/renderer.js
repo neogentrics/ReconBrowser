@@ -5230,6 +5230,7 @@ function toggleCompanionRail(forceOpen = null) {
     loadCompanionNotes();
     refreshAudioDetection();
   } else {
+    flushNote();
     companionRail.classList.add('companion-rail-hidden');
     if (railResizer) railResizer.style.display = 'none';
     if (btnToggleCompanionRail) btnToggleCompanionRail.classList.remove('active');
@@ -5250,7 +5251,59 @@ function setCompanionRailDockPosition(pos) {
   if (selectRailDockPosition) selectRailDockPosition.value = pos;
 }
 
+// ---- Notes save themselves: while typing, and before anything replaces what is in the boxes or takes them away ----
+let noteDirty = false;
+let noteTimer = null;
+const typedNote = () => ({ id: activeNoteId, title: companionNoteTitle.value.trim() || 'Untitled Note', content: companionNoteContent.value, tags: ['research'] });
+
+function noteTyped() {
+  noteDirty = true;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(flushNote, 800);
+}
+
+/** Saves what was typed, if anything was. False when it could not be saved, and then the boxes must be left as they are. */
+async function flushNote() {
+  clearTimeout(noteTimer);
+  if (!noteDirty) return true;
+  noteDirty = false;
+  // Typed with no note yet: it gets its name now, so that a second save does not make a second note
+  if (!activeNoteId) activeNoteId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const note = typedNote();
+  const listed = companionNotesList.find(n => n.id === note.id);
+  if (listed) Object.assign(listed, note); else companionNotesList.unshift(note);
+  const option = [...companionNoteSelect.options].find(o => o.value === note.id);
+  if (option) option.textContent = note.title; else companionNoteSelect.add(new Option(note.title, note.id, true, true));
+  try {
+    if (!await ipcRenderer.invoke('companion:save-note', note)) throw new Error('the file could not be written');
+    return true;
+  } catch (err) {
+    noteDirty = true;
+    showToast(`The note is not saved: ${err.message}`);
+    return false;
+  }
+}
+
+// The window is closing: saved before it goes, and it stays open if that fails
+window.addEventListener('beforeunload', (event) => {
+  if (!noteDirty) return;
+  clearTimeout(noteTimer);
+  if (window.recon.saveNoteNow(typedNote())) {
+    noteDirty = false;
+    return;
+  }
+  event.preventDefault();
+  event.returnValue = false;
+  showToast('The note could not be saved, so the window stays open. Copy your text somewhere safe.', 8000);
+});
+
+// Back in this window: a note changed in another one is shown as it is now
+window.addEventListener('focus', () => {
+  if (!noteDirty && companionRail && !companionRail.classList.contains('companion-rail-hidden')) loadCompanionNotes(activeNoteId);
+});
+
 async function loadCompanionNotes(preferredNoteId = null) {
+  if (!await flushNote()) return;
   try {
     companionNotesList = await ipcRenderer.invoke('companion:get-notes') || [];
     populateNoteSelector(preferredNoteId);
@@ -5283,8 +5336,9 @@ function selectNote(noteId) {
   if (companionNoteSelect) companionNoteSelect.value = noteId;
   const note = companionNotesList.find(n => n.id === noteId);
   if (note) {
-    if (companionNoteTitle) companionNoteTitle.value = note.title || '';
-    if (companionNoteContent) companionNoteContent.value = note.content || '';
+    // Only when it differs, so the cursor stays where it is
+    if (companionNoteTitle && companionNoteTitle.value !== (note.title || '')) companionNoteTitle.value = note.title || '';
+    if (companionNoteContent && companionNoteContent.value !== (note.content || '')) companionNoteContent.value = note.content || '';
     updateWordCount();
     if (railCurrentMode === 'preview') {
       renderMarkdownPreview(note.content || '');
@@ -5296,6 +5350,7 @@ async function saveActiveNote() {
   if (!companionNoteTitle || !companionNoteContent) return;
   const title = companionNoteTitle.value.trim() || 'Untitled Note';
   const content = companionNoteContent.value;
+  clearTimeout(noteTimer);
   
   try {
     const saved = await ipcRenderer.invoke('companion:save-note', {
@@ -5305,7 +5360,9 @@ async function saveActiveNote() {
       tags: ['research']
     });
 
+    if (!saved) throw new Error('the file could not be written');
     if (saved) {
+      noteDirty = false;
       activeNoteId = saved.id;
       showToast(`✓ Note saved: "${title}"`);
       await loadCompanionNotes(saved.id);
@@ -5335,6 +5392,8 @@ async function deleteActiveNote() {
   if (!activeNoteId) return;
   const confirmed = confirm('Are you sure you want to delete this companion note?');
   if (!confirmed) return;
+  clearTimeout(noteTimer);
+  noteDirty = false;
 
   try {
     await ipcRenderer.invoke('companion:delete-note', activeNoteId);
@@ -5405,6 +5464,7 @@ async function appendSelectionToCompanionRail(text) {
     toggleCompanionRail(true);
   }
 
+  if (!await flushNote()) return;
   try {
     const updatedNote = await ipcRenderer.invoke('companion:append-snippet', {
       noteId: activeNoteId,
@@ -5516,8 +5576,11 @@ if (btnRailDockPos) {
 }
 
 if (companionNoteSelect) {
-  companionNoteSelect.addEventListener('change', (e) => {
-    if (e.target.value) selectNote(e.target.value);
+  companionNoteSelect.addEventListener('change', async (e) => {
+    const wanted = e.target.value;
+    if (!wanted) return;
+    if (await flushNote()) selectNote(wanted);
+    else companionNoteSelect.value = activeNoteId;
   });
 }
 
@@ -5531,8 +5594,10 @@ if (btnRailClipSelection) btnRailClipSelection.addEventListener('click', clipSel
 if (companionNoteContent) {
   companionNoteContent.addEventListener('input', () => {
     updateWordCount();
+    noteTyped();
   });
 }
+if (companionNoteTitle) companionNoteTitle.addEventListener('input', noteTyped);
 
 if (btnRailModeEdit && btnRailModePreview) {
   btnRailModeEdit.addEventListener('click', () => {
@@ -6671,7 +6736,8 @@ ipcRenderer.on('workspaces-changed', async (_event, { deletedId } = {}) => {
 
 // closeTab() wipes an ephemeral tab's session. Closing a window no longer quits
 // the app while other windows are open, so wipe this window's ones here too.
-window.addEventListener('beforeunload', () => {
+window.addEventListener('beforeunload', (event) => {
+  if (event.defaultPrevented) return; // the window is staying open
   for (const tab of tabs.values()) {
     if (tab.isEphemeral && tab.partitionKey) {
       ipcRenderer.invoke('containers:wipe-ephemeral', tab.partitionKey).catch(() => {});

@@ -5252,12 +5252,14 @@ function setCompanionRailDockPosition(pos) {
 }
 
 // ---- Notes save themselves: while typing, and before anything replaces what is in the boxes or takes them away ----
-let noteDirty = false;
+let noteDirty = false; // until the file is known to hold what was typed
+let noteEdits = 0;
 let noteTimer = null;
 const typedNote = () => ({ id: activeNoteId, title: companionNoteTitle.value.trim() || 'Untitled Note', content: companionNoteContent.value, tags: ['research'] });
 
 function noteTyped() {
   noteDirty = true;
+  noteEdits += 1;
   clearTimeout(noteTimer);
   noteTimer = setTimeout(flushNote, 800);
 }
@@ -5266,7 +5268,8 @@ function noteTyped() {
 async function flushNote() {
   clearTimeout(noteTimer);
   if (!noteDirty) return true;
-  noteDirty = false;
+  // Stays unsaved while the save is under way, so that closing the window now still saves it
+  const edits = noteEdits;
   // Typed with no note yet: it gets its name now, so that a second save does not make a second note
   if (!activeNoteId) activeNoteId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const note = typedNote();
@@ -5276,6 +5279,8 @@ async function flushNote() {
   if (option) option.textContent = note.title; else companionNoteSelect.add(new Option(note.title, note.id, true, true));
   try {
     if (!await ipcRenderer.invoke('companion:save-note', note)) throw new Error('the file could not be written');
+    if (edits !== noteEdits) return flushNote(); // typed meanwhile
+    noteDirty = false;
     return true;
   } catch (err) {
     noteDirty = true;

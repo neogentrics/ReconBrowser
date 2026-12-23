@@ -155,13 +155,13 @@ await check('closing the last tab closes the window and the browser, unless told
   await browser.quit(run);
 });
 
-async function pressShift(socketUrl) {
+async function pressKey(socketUrl, text) {
   const socket = new WebSocket(socketUrl);
   await new Promise(resolve => { socket.onopen = resolve; });
   for (const [id, type] of [[1, 'keyDown'], [2, 'keyUp']]) {
     await new Promise(resolve => {
       socket.onmessage = resolve;
-      socket.send(JSON.stringify({ id, method: 'Input.dispatchKeyEvent', params: { type, key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 } }));
+      socket.send(JSON.stringify({ id, method: 'Input.dispatchKeyEvent', params: { type, key: text, code: 'Digit1', text: type === 'keyDown' ? text : undefined, windowsVirtualKeyCode: 49 } }));
     });
   }
   socket.close();
@@ -181,6 +181,8 @@ await check('a note that was only typed is kept when the window closes, and the 
   await wait(500);
   assert.equal(await box(), 'kept through hiding');
   await type('kept through closing');
+  // Not called saved until it is: a window closing while the save is under way saves it itself
+  assert.equal(await run('(() => { flushNote(); return noteDirty; })()'), true, 'unsaved until the file has it');
   await browser.quit(run);
   assert.match(fs.readFileSync(notes, 'utf8'), /kept through closing/);
 
@@ -191,16 +193,17 @@ await check('a note that was only typed is kept when the window closes, and the 
   await until('the note', async () => (await box()) === 'kept through closing');
   fs.mkdirSync(`${notes}.tmp`);
   await type('cannot be saved yet');
-  // A real key, as from the person who typed: a window nobody has touched cannot ask to stay open
-  await pressShift((await browser.windows())[0].webSocketDebuggerUrl);
+  // A real key, as from the person typing: a window nobody has touched cannot ask to stay open
+  await run('companionNoteContent.focus(), companionNoteContent.setSelectionRange(999, 999), true');
+  await pressKey((await browser.windows())[0].webSocketDebuggerUrl, '!');
   await run('setTimeout(() => window.close(), 50), true');
   await wait(3000);
-  assert.equal(browser.gone(), false, 'the app is still running');
+  assert.equal(browser.gone(), false, `the app is still running; it said: ${browser.output().slice(-1500)}`);
   assert.equal((await browser.windows()).length, 1, 'the window is still open');
-  assert.equal(await box(), 'cannot be saved yet');
+  assert.equal(await box(), 'cannot be saved yet!');
   fs.rmdirSync(`${notes}.tmp`);
   await browser.quit(run);
-  assert.match(fs.readFileSync(notes, 'utf8'), /cannot be saved yet/);
+  assert.match(fs.readFileSync(notes, 'utf8'), /cannot be saved yet!/);
 });
 
 await check('the arrow beside “+” opens a normal, an ephemeral or a container tab, from the mouse and the keyboard', async () => {

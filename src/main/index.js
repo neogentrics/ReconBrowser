@@ -1403,7 +1403,8 @@ function isSecureStorage() {
 
 function loadLinks() {
   if (linksMemory) return { ...linksMemory };
-  if (!isSecureStorage()) return {};
+  // Nothing saved: the system's key store is left alone. Asking it can stall the whole app when it is locked.
+  if (!fs.existsSync(linksFile()) || !isSecureStorage()) return {};
   try {
     const raw = fs.readFileSync(linksFile());
     const decrypted = safeStorage.decryptString(raw);
@@ -1506,7 +1507,6 @@ ipcMain.handle('app-link:get-status', async () => {
 
   return {
     enabled: true,
-    safe: isSecureStorage(),
     apps: catalogWithStatus
   };
 });

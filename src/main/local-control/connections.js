@@ -34,14 +34,15 @@ class Connections {
   load() {
     if (this.items) return this.items;
     this.items = [];
-    if (!this.safe.available()) return this.items;
     let raw;
     try {
       raw = fs.readFileSync(this.file);
     } catch (err) {
+      // Nothing saved: the key store is not asked, which can stall the whole app when it is locked
       if (err.code !== 'ENOENT') this.unreadable = true;
       return this.items;
     }
+    if (!this.safe.available()) return this.items;
     try {
       const parsed = JSON.parse(this.safe.decrypt(raw));
       if (!Array.isArray(parsed)) throw new Error('not a list');

@@ -57,7 +57,7 @@ jobs:
   packaged:
     name: Packaged app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:
@@ -87,11 +87,11 @@ jobs:
       # Every theme and finish, measured on the app's own screens
       - name: Words can be read in every theme (Linux)
         if: runner.os == 'Linux'
-        timeout-minutes: 60
+        timeout-minutes: 90  # about 50 minutes on a good runner
         run: xvfb-run -a --server-args="-screen 0 1600x1000x24" npm run test:looks
       - name: Words can be read in every theme
         if: runner.os != 'Linux'
-        timeout-minutes: 60
+        timeout-minutes: 90  # about 50 minutes on a good runner
         run: npm run test:looks
       # The bundled natural-voice engine is built, not stored: the packaged app needs it
       - name: Build the voice engine

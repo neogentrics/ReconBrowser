@@ -9,8 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Linux: a Fedora package (.rpm) is built beside the .deb. Like the .deb, it does not update itself.
-- Linux: the AppImage no longer needs libfuse2 installed by hand. It now keeps the browser sandbox on wherever the system allows it; before, opening it from the desktop menu turned the sandbox off.
 - The Containers page is rewritten in plain words, and says what containers keep apart and what they share. A proxy is now set with type, host and port, with a button that tests it. Four starter containers are offered when there are none.
 - A container can keep sites: going to one of them from another tab opens it in that container. Private and Claude tabs are never moved.
 - Deleting a container closes its open tabs first.

@@ -12,7 +12,7 @@
     connect: 'It did not connect. Check that the proxy is running, and the type, host and port.'
   };
 
-  function createContainersPage({ doc, rules, invoke, toast, confirm, loaded }) {
+  function createContainersPage({ doc, rules, invoke, toast, confirm, loaded, mayReplace = async () => true, shown = () => {} }) {
     const $ = (id) => doc.getElementById(id);
     let containers = [];
 
@@ -56,7 +56,7 @@
           await invoke('containers:clear-data', container.id);
           toast(`Cleared the data of ${container.name}`);
         }, `Clear the data of ${container.name}`),
-        button('Edit', 'btn-secondary tb-btn btn-edit-container', () => showForm(container), `Edit ${container.name}`)
+        button('Edit', 'btn-secondary tb-btn btn-edit-container', () => openForm(container), `Edit ${container.name}`)
       );
       if (!container.isDefault) {
         actions.append(button('Delete', 'btn-danger-quiet btn-delete-container', async () => {
@@ -114,7 +114,14 @@
       $('input-proxy-rules').value = proxy.rules || '';
       drawProxyFields();
       $('container-form-card').hidden = false;
+      shown();
       $('input-container-name').focus();
+    }
+
+    /** As asked for by a button: not over what is being typed there. */
+    async function openForm(container = null) {
+      if (!$('container-form-card').hidden && !(await mayReplace())) return;
+      showForm(container);
     }
 
     const hideForm = () => { $('container-form-card').hidden = true; };
@@ -162,7 +169,7 @@
       await load();
     }
 
-    $('btn-show-add-container').addEventListener('click', () => showForm());
+    $('btn-show-add-container').addEventListener('click', () => openForm());
     $('btn-add-starters').addEventListener('click', addStarters);
     $('btn-cancel-container-form').addEventListener('click', hideForm);
     $('btn-save-container').addEventListener('click', save);

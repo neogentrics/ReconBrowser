@@ -384,7 +384,7 @@ describe('Claude link in the app', () => {
     assert.match(main, /app\.on\('will-quit', async \(\) => \{\s*localControl\.shutdown\(\);/);
     assert.match(main, /await localControl\.start\(\);\s*buildMenu\(\);/);
     assert.match(read('src/renderer/renderer.js'), /partitionKey = claudeLink\.PARTITION;/);
-    assert.match(read('src/renderer/renderer.js'), /closeTab: \(id\) => closeTab\(id, \{ remember: false \}\)/);
+    assert.match(read('src/renderer/renderer.js'), /closeTab: \(id\) => closeTab\(id, \{ remember: false, sure: true \}\)/);
     assert.equal(ui.PARTITION, require('../src/main/local-control').CLAUDE_PARTITION);
   });
 

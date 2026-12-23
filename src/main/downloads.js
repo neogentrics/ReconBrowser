@@ -154,6 +154,11 @@ class DownloadManager {
     this.changed();
   }
 
+  /** How many would be stopped by quitting now. */
+  running() {
+    return this.records.filter(r => this.live.has(r.id) && r.state !== 'interrupted').length;
+  }
+
   find(id) {
     return this.records.find(r => r.id === id);
   }

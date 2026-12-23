@@ -155,6 +155,18 @@ await check('closing the last tab closes the window and the browser, unless told
   await browser.quit(run);
 });
 
+async function pressShift(socketUrl) {
+  const socket = new WebSocket(socketUrl);
+  await new Promise(resolve => { socket.onopen = resolve; });
+  for (const [id, type] of [[1, 'keyDown'], [2, 'keyUp']]) {
+    await new Promise(resolve => {
+      socket.onmessage = resolve;
+      socket.send(JSON.stringify({ id, method: 'Input.dispatchKeyEvent', params: { type, key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 } }));
+    });
+  }
+  socket.close();
+}
+
 await check('a note that was only typed is kept when the window closes, and the window stays open if it cannot be saved', async () => {
   const profile = tempFolder('profile');
   const notes = path.join(profile, 'companion_notes.json');
@@ -179,6 +191,8 @@ await check('a note that was only typed is kept when the window closes, and the 
   await until('the note', async () => (await box()) === 'kept through closing');
   fs.mkdirSync(`${notes}.tmp`);
   await type('cannot be saved yet');
+  // A real key, as from the person who typed: a window nobody has touched cannot ask to stay open
+  await pressShift((await browser.windows())[0].webSocketDebuggerUrl);
   await run('setTimeout(() => window.close(), 50), true');
   await wait(3000);
   assert.equal(browser.gone(), false, 'the app is still running');

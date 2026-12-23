@@ -104,6 +104,177 @@ await check('the release build starts and loads a page', async () => {
   await browser.quit(run);
 });
 
+await check('the natural voices speak from the build (a tone stands in for the model)', async () => {
+  const browser = launch(app, { userData: tempFolder('profile'), env: { RECON_FAKE_TTS: '1' } });
+  const run = await browser.window();
+  const call = async (channel, ...args) => JSON.parse(await run(`recon.invoke(${JSON.stringify(channel)}, ...${JSON.stringify(args)}).then((r) => JSON.stringify(r, (k, v) => (ArrayBuffer.isView(v) ? { samples: v.length } : v)))`));
+  assert.equal((await call('voice:status')).installed, false);
+  assert.equal((await call('voice:install')).installed, true);
+  await call('voice:set-settings', { voice: 'F1' });
+  const plan = await call('voice:begin', ['The quick brown fox jumps over the lazy dog and then runs off into the quiet woods.', 'It was the best of times, it was the worst of times.']);
+  assert.equal(plan.natural, true, JSON.stringify(plan));
+  const sound = await call('voice:speak', { i: 0, fresh: true });
+  assert.ok(!sound.error, sound.error);
+  assert.ok(sound.sampleRate > 8000 && sound.samples.samples > 1000, JSON.stringify(sound));
+  await browser.quit(run);
+});
+
+await check('closing the last tab closes the window and the browser, unless told to open a Start page; a closed tab comes back in the next window', async () => {
+  const profile = tempFolder('profile');
+  let browser = launch(app, { userData: profile });
+  let run = await browser.window();
+  // The setting that keeps the window: closing the last tab opens a new Start page
+  await run(`localStorage.setItem('recon_last_tab', 'start-page'), true`);
+  await run('closeTab(activeTabId), true');
+  await until('a new Start page', async () => (await run('tabs.size')) === 1);
+  // A tab the browser closes itself (a replaced tab, say) never ends the window
+  await run(`localStorage.removeItem('recon_last_tab'), true`);
+  await run('closeTab(activeTabId, { remember: false }), true');
+  await until('a new Start page after a programmatic close', async () => (await run('tabs.size')) === 1);
+  assert.equal(await run('document.getElementById("select-last-tab").value'), 'close');
+  // The default: a page is visited, then its tab is the last one and is closed
+  await visit(run, `${origin}/last-tab?n=1`);
+  await run('closeTab(tabs.keys().next().value, { remember: false }), true');
+  await until('only the visited page is open', async () => (await run('tabs.size')) === 1);
+  // The window can be gone before it answers; what follows checks that it really closed
+  await run('closeTab(activeTabId), true').catch(() => {});
+  if (process.platform === 'darwin') {
+    await wait(2000);
+    assert.equal(browser.gone(), false, 'on a Mac the app stays open');
+    await browser.quit(run);
+  } else {
+    const ended = await Promise.race([browser.exited, wait(20000).then(() => null)]);
+    assert.ok(ended, 'the browser quit when its last window closed');
+  }
+  // Ctrl+Shift+T still brings the tab back in the next window
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  const closed = JSON.parse(await run('JSON.stringify(closedTabs)'));
+  assert.ok(closed.some(tab => tab.url.includes('/last-tab?n=1')), JSON.stringify(closed));
+  assert.equal(await run(`localStorage.getItem('recon_closed_tabs')`), null, 'handed over once');
+  await browser.quit(run);
+});
+
+await check('the arrow beside “+” opens a normal, an ephemeral or a container tab, from the mouse and the keyboard', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  const last = () => run('(() => { const t = [...tabs.values()].at(-1); return JSON.stringify({ size: tabs.size, ephemeral: !!t.isEphemeral, container: t.containerId }); })()').then(JSON.parse);
+  const shown = () => run(`getComputedStyle(document.getElementById('new-tab-menu')).display !== 'none'`);
+  const open = async () => { await run(`document.getElementById('btn-new-tab-menu').click(), true`); assert.equal(await shown(), true, 'the menu opened'); };
+
+  // A plain click on “+” is still a normal tab
+  const before = (await last()).size;
+  await run(`document.getElementById('btn-new-tab').click(), true`);
+  assert.deepEqual(await last(), { size: before + 1, ephemeral: false, container: 'default' });
+
+  // The menu lists the three kinds, each with its shortcut and a hint
+  await open();
+  assert.deepEqual(await run(`[...document.querySelectorAll('#new-tab-menu > [role="menuitem"]')].map(el => el.dataset.kind).join()`), 'normal,ephemeral,container');
+  const text = await run(`document.getElementById('new-tab-menu').innerText`);
+  const mod = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
+  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', `${mod}+T`, `${mod}+Shift+N`]) assert.ok(text.includes(words), words);
+  assert.equal(await run(`document.getElementById('btn-new-tab-menu').getAttribute('aria-expanded')`), 'true');
+
+  // New ephemeral tab
+  await run(`document.querySelector('#new-tab-menu [data-kind="ephemeral"]').click(), true`);
+  assert.equal(await shown(), false, 'choosing closes the menu');
+  assert.deepEqual(await last(), { size: before + 2, ephemeral: true, container: 'ephemeral' });
+
+  // New container tab: the containers open under it, each with its colour dot
+  await open();
+  await run(`document.querySelector('#new-tab-menu [data-kind="container"]').click(), true`);
+  assert.equal(await run(`document.querySelector('#new-tab-menu [data-kind="container"]').getAttribute('aria-expanded')`), 'true');
+  const names = await run(`[...document.querySelectorAll('#new-tab-menu .new-tab-container')].map(el => el.dataset.container + ':' + !!el.querySelector('.new-tab-dot')).join()`);
+  assert.ok(names.includes('work:true') && !names.includes('default'), names);
+  assert.ok((await run(`document.getElementById('new-tab-menu').innerText`)).includes('Manage containers'), 'the list ends with Manage containers');
+  await run(`document.querySelector('#new-tab-menu [data-container="work"]').click(), true`);
+  assert.deepEqual(await last(), { size: before + 3, ephemeral: false, container: 'work' });
+
+  // Right-click on “+” opens it too; Escape closes it and gives the focus back to the arrow
+  await run(`document.getElementById('btn-new-tab').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), true`);
+  assert.equal(await shown(), true, 'right-click opens the menu');
+  assert.equal(await run(`document.activeElement.dataset.kind`), 'normal', 'the first entry has the focus');
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })), true`);
+  assert.equal(await run(`document.activeElement.dataset.kind`), 'ephemeral', 'the arrow keys move');
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
+  assert.equal(await shown(), false);
+  assert.equal(await run(`document.activeElement.id`), 'btn-new-tab-menu');
+
+  // From the keyboard: the down arrow on the arrow button opens it, and Enter picks
+  await run(`document.getElementById('btn-new-tab-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })), true`);
+  assert.equal(await shown(), true);
+  await run(`document.activeElement.click(), true`);
+  assert.deepEqual(await last(), { size: before + 4, ephemeral: false, container: 'default' });
+
+  // Holding “+” opens it, and letting go does not also open a tab
+  await run(`document.getElementById('btn-new-tab').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })), true`);
+  await until('the menu to open on a long press', () => shown());
+  await run(`document.getElementById('btn-new-tab').click(), true`);
+  assert.equal((await last()).size, before + 4, 'the click that ends a long press opens nothing');
+  await browser.quit(run);
+});
+
+await check('containers: a kept site moves into its container, a proxy is really used, and deleting closes its tabs', async () => {
+  // Stands in for a proxy: it notes what it was asked to reach, and leads nowhere
+  const asked = [];
+  const proxy = http.createServer((req, res) => res.end());
+  proxy.on('connect', (req, socket) => { asked.push(req.url); socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); });
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  const value = (id) => run(`document.getElementById('${id}').textContent`);
+  const set = (id, text) => run(`(() => { const el = document.getElementById('${id}'); el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+  const rows = () => run(`[...document.querySelectorAll('#containers-settings-list .container-setting-name')].map(el => el.textContent).join()`);
+  const where = () => run(`JSON.stringify([...tabs.values()].map(t => t.containerId))`).then(JSON.parse);
+
+  await run(`openSettingsModal('containers'), true`);
+  await until('the list of containers', async () => (await rows()).includes('Work'));
+  await click('#btn-show-add-container');
+  await set('input-container-name', 'Kept <b>site</b>');
+  await set('input-container-sites', '127.0.0.1');
+  await click('#btn-save-container');
+  await until('the new container', async () => (await rows()).includes('Kept <b>site</b>'));
+
+  // The proxy button: the request really goes to the proxy typed in, and a failure is said plainly
+  await click('#btn-show-add-container');
+  await set('input-proxy-type', 'http');
+  await set('input-proxy-host', '127.0.0.1');
+  await set('input-proxy-port', String(proxy.address().port));
+  await click('#btn-test-proxy');
+  await until('the test to answer', async () => (await value('proxy-test-result')).includes('did not connect'));
+  assert.ok(asked.includes('duckduckgo.com:443'), JSON.stringify(asked));
+  await click('#btn-cancel-container-form');
+  await run(`closeSettingsModal(), true`);
+
+  // A link or a script taking a default tab to the kept site opens it in the container instead
+  const elsewhere = origin.replace('127.0.0.1', 'localhost');
+  await run(`createTab(${JSON.stringify(`${elsewhere}/from`)}), true`);
+  await until('the page to start from', () => seen.some(r => r.path === '/from'));
+  await wait(1000);
+  await run(`[...tabs.values()].at(-1).webviewEl.executeJavaScript(${JSON.stringify(`location.href = '${origin}/kept?by=link'`)}), true`);
+  await until('a tab in the kept site’s container', async () => (await where()).some(id => id.startsWith('custom_')));
+  await until('the page to load there', () => seen.some(r => r.query === '?by=link'));
+  assert.equal(seen.filter(r => r.query === '?by=link').length, 1, 'loaded once, in the container');
+
+  // A private tab stays private
+  await run(`createTab(null, true, 'ephemeral', true), true`);
+  await wait(500);
+  await run(`goInTab([...tabs.values()].at(-1), ${JSON.stringify(`${origin}/kept?by=private`)}), true`);
+  await until('the private tab to load it', () => seen.some(r => r.query === '?by=private'));
+  assert.equal((await where()).at(-1), 'ephemeral');
+
+  // Deleting the container closes its tabs
+  const before = await where();
+  await run(`window.confirm = () => true, openSettingsModal('containers'), true`);
+  await until('its row', async () => (await rows()).includes('Kept'));
+  await click('#containers-settings-list .container-setting-row:last-child .btn-delete-container');
+  await until('the row to go', async () => !(await rows()).includes('Kept'));
+  assert.deepEqual(await where(), before.filter(id => !id.startsWith('custom_')));
+  proxy.close();
+  await browser.quit(run);
+});
+
 await check('the app’s pages come from their own address, and work', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();
@@ -182,7 +353,16 @@ await check('bookmarks and settings saved by an earlier version come across, onc
     assert.deepEqual(await stored(run), earlier);
     assert.equal(await run('document.documentElement.dataset.theme'), 'sepia', 'the theme was not applied');
     // The shared theme list is in the build: the picker is drawn from it
-    assert.deepEqual(await run(`[document.getElementById('select-theme').options.length, window.reconThemes.themes.length]`), [26, 26]);
+    // (the picker is loaded a moment after the window, so give it time)
+    let drawn = [];
+    for (let tries = 0; tries < 20; tries++) {
+      drawn = await run(`[document.querySelectorAll('#theme-picker [data-sec="colours"] .rt-colour').length, window.reconThemes.themes.length, document.querySelectorAll('#theme-picker [data-sec="looks"] .rt-look').length, document.querySelectorAll('#theme-picker [data-sec="fonts"] .rt-font').length]`);
+      if (drawn[0]) break;
+      await wait(250);
+    }
+    assert.deepEqual(drawn.slice(0, 2), [26, 26]);
+    assert.equal(drawn[2], 9, 'every look is offered');
+    assert.ok(drawn[3] >= 9, 'the typefaces are offered');
     // As the bookmarks list reads them
     assert.deepEqual(await run('loadBookmarks()'), bookmarks);
     assert.deepEqual(await run('loadFolders()'), ['Work', 'Empty folder']);
@@ -278,6 +458,27 @@ await check('Claude link: off in a new profile; once on, the shipped adapter wor
   await browser.quit(run);
   assert.equal(fs.existsSync(path.join(folder, 'endpoint.json')), false, 'quitting left the endpoint file');
   return note;
+});
+
+await check('a new-tab link opens a tab, and a sized window stays a window named by its site', async () => {
+  const userData = tempFolder('profile');
+  const browser = launch(app, { userData });
+  const run = await browser.window();
+  await run(`createTab('${origin}/opener'), true`);
+  await until('the page with the link', async () => (await browser.targets()).find(t => t.type === 'webview' && t.url.endsWith('/opener')));
+  const before = await run('tabs.size');
+  const opener = await run('activeTabId');
+  const inPage = (code) => run(`tabs.get(${opener}).webviewEl.executeJavaScript(${JSON.stringify(code + '; true')}, true)`);
+  const windowsOfPages = async () => (await browser.targets()).filter(t => t.type === 'page' && t.url.startsWith(origin));
+  await until('the page to be loaded', () => inPage('document.readyState'));
+  await inPage(`const a = document.createElement('a'); a.href = '/linked'; a.target = '_blank'; document.body.append(a); a.click()`);
+  await until('the link to open a tab', async () => (await run('tabs.size')) === before + 1);
+  await until('the tab to load', async () => (await browser.targets()).some(t => t.type === 'webview' && t.url.endsWith('/linked')));
+  assert.equal((await windowsOfPages()).length, 0, 'the link also opened a bare window');
+  await inPage(`window.open('/sized', '', 'width=420,height=500')`);
+  await until('the sized window', async () => (await windowsOfPages()).some(t => t.url.endsWith('/sized')));
+  assert.equal(await run('tabs.size'), before + 1, 'a sized window became a tab');
+  await browser.quit(run);
 });
 
 await check('only the app file is loaded: a folder of code is ignored, though it runs with that fuse off', async () => {

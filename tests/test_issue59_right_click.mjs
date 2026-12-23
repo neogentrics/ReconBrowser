@@ -366,3 +366,9 @@ describe('#59: the keyboard', () => {
     assert.match(html, /id="bookmark-dlg"/);
   });
 });
+
+describe('tabs: reorder by drag', () => {
+  it('accepts a drag on every element it enters, or a drop on a tab’s title is lost', () => {
+    assert.match(renderer, /addEventListener\('dragenter', \(e\) => \{\n    if \(draggedTabEl\) e\.preventDefault\(\);/);
+  });
+});

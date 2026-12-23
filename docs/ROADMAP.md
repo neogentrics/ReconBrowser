@@ -38,7 +38,7 @@ Following the established standard of **RT Story Tracker** and **RT Markdown Rea
 | **v1.6.0** | ✅ **Live** | Creative Suite Dock & Audio Grabber | Docked Author Desk companion rail, multi-note scratchpad, contextual citations (`Ctrl+Shift+E`), in-page audio stream sniffer & RT Audio Studio grabber |
 | **v1.7.0** | ✅ **Live** | Containers & Ephemeral Personas | Isolated cookie & cache containers, per-container SOCKS5/Tor routing, ephemeral disposable tabs (`Ctrl+Shift+N`) with cryptographic wipe on close |
 | **v1.7.1** | ✅ **Live** | High-Contrast Theme & Text Legibility | Universal WCAG AAA contrast overhaul across all 19 themes, eliminated dark metallic sludge smears on light themes, explicit high-contrast placeholder styling, high-visibility controls |
-| **v1.8.0** | ✅ **Live** | Local AI Integration | Ollama bridge (`localhost:11434`), zero-cloud summarization & claim extraction |
+| **v1.8.0** | ⏸️ **Parked in v1.12.0** | Local AI Integration | Ollama bridge (`localhost:11434`), zero-cloud summarization & claim extraction |
 | **v1.9.0** | ✅ **Live** | Decentralized Gateway & Gen 1 Hardening | Native IPFS (`ipfs://`) and Gemini (`gemini://`) protocol handlers, tab memory suspender (<250MB RAM), zero-data-loss store migration audit |
 | **v1.10.0** | 🚀 **Live** | Unified Recon Spotlight & Project Workspaces | Omnipresent modal command palette (`Ctrl+K`), multi-domain fuzzy scoring, named project workspaces, persistent workspace tabs, runtime version sync |
 | **v2.0.0** | 🎯 Milestone | The Connected Studio Browser | **All Gen 1 features graduate to permanent production** |
@@ -132,7 +132,7 @@ Following the established standard of **RT Story Tracker** and **RT Markdown Rea
 - [x] Omnibar container picker badge & quick switcher dropdown.
 - [x] Container settings & proxy manager panel with one-click Tor preset and jar wipe actions.
 
-### Milestone 9: v1.8.0 — Local AI & Ollama Integration [Complete & Live]
+### Milestone 9: v1.8.0 — Local AI & Ollama Integration [Removed for now in v1.12.0; code on `recon-ai-parked`]
 - [x] Ollama bridge (`http://localhost:11434`) for local private AI (Qwen, Llama, Gemma).
 - [x] In-browser article summarizer with zero cloud transmission.
 - [x] Fact-check and claim extractor for StoryTracker.

@@ -102,3 +102,111 @@ describe('Issue #15: visits and titles', () => {
     assert.match(main, /'page-title-updated'[\s\S]{0,80}historyManager\.setTitle\(contents\.getURL\(\), title\)/);
   });
 });
+
+describe('History settings', () => {
+  const fresh = () => {
+    for (const name of ['recon_history.json', 'recon_history_settings.json']) fs.rmSync(path.join(userData, name), { force: true });
+    return new HistoryManager();
+  };
+  const visit = (manager, url) => manager.add({ url, title: url });
+
+  it('start as the browser behaved before there were any', () => {
+    assert.deepEqual(fresh().getSettings(), { enabled: true, searches: true, keepDays: 0, maxEntries: 5000, exceptions: [], exit: { history: false, cookies: false, cache: false } });
+  });
+
+  it('off stops recording and leaves what is there', () => {
+    const manager = fresh();
+    assert.ok(visit(manager, 'https://a.example/'));
+    manager.setSettings({ enabled: false });
+    assert.equal(visit(manager, 'https://b.example/'), null);
+    assert.deepEqual(manager.getAll().map(e => e.url), ['https://a.example/']);
+  });
+
+  it('can leave out searches', () => {
+    const manager = fresh();
+    manager.setSettings({ searches: false });
+    for (const url of ['https://duckduckgo.com/?q=owls', 'https://www.google.com/search?q=owls', 'https://www.bing.com/search?q=owls']) assert.equal(visit(manager, url), null, url);
+    assert.ok(visit(manager, 'https://shop.example/search?q=owls'));
+  });
+
+  it('leaves out the sites on the list, and their subdomains', () => {
+    const manager = fresh();
+    manager.setSettings({ exceptions: ['https://www.Bank.example/login', 'clinic.example', ''] });
+    assert.deepEqual(manager.getSettings().exceptions, ['bank.example', 'clinic.example']);
+    assert.equal(visit(manager, 'https://online.bank.example/a'), null);
+    assert.equal(visit(manager, 'https://clinic.example/'), null);
+    assert.ok(visit(manager, 'https://notclinic.example/'));
+  });
+
+  it('removes what is older than the time chosen', () => {
+    const manager = fresh();
+    const now = Date.now(), day = 86400000;
+    manager.save([{ id: 'a', url: 'https://new.example/', timestamp: now - 6 * day }, { id: 'b', url: 'https://old.example/', timestamp: now - 8 * day }]);
+    manager.setSettings({ keepDays: 7 });
+    assert.deepEqual(manager.getAll().map(e => e.id), ['a']);
+    assert.equal(manager.prune(now + 2 * day), 1, 'and again as time passes');
+    assert.deepEqual(manager.getAll(), []);
+  });
+
+  it('keeps no more than the number chosen, newest first', () => {
+    const manager = fresh();
+    manager.save(Array.from({ length: 1200 }, (_, i) => ({ id: String(i), url: `https://a.example/${i}`, timestamp: Date.now() - i })));
+    manager.setSettings({ maxEntries: 1000 });
+    assert.equal(manager.getAll().length, 1000);
+    assert.equal(manager.getAll()[0].id, '0');
+  });
+
+  it('knows when history goes at closing', () => {
+    const manager = fresh();
+    assert.equal(manager.clearsOnExit(), false);
+    manager.setSettings({ keepDays: -1 });
+    assert.equal(manager.clearsOnExit(), true);
+    manager.setSettings({ keepDays: 0, exit: { history: true } });
+    assert.equal(manager.clearsOnExit(), true);
+  });
+
+  it('are kept between launches, and one change to what closing clears keeps the others', () => {
+    const manager = fresh();
+    manager.setSettings({ exit: { cookies: true } });
+    manager.setSettings({ exit: { history: true } });
+    assert.deepEqual(new HistoryManager().getSettings().exit, { history: true, cookies: true, cache: false });
+  });
+
+  it('ignore values that are not choices', () => {
+    const manager = fresh();
+    manager.setSettings({ keepDays: 3, maxEntries: -1, enabled: 'no' });
+    assert.equal(manager.getSettings().keepDays, 0);
+    assert.equal(manager.getSettings().maxEntries, 5000);
+    assert.equal(manager.getSettings().enabled, true);
+  });
+});
+
+describe('Clearing history by range', () => {
+  const day = 86400000;
+  const withVisits = () => {
+    fs.rmSync(path.join(userData, 'recon_history_settings.json'), { force: true });
+    const manager = new HistoryManager();
+    manager.save([3, 20, 40].map(age => ({ id: String(age), url: `https://a.example/${age}`, timestamp: Date.now() - age * day })));
+    return manager;
+  };
+
+  it('"last 4 weeks" leaves what is older than four weeks', () => {
+    const manager = withVisits();
+    manager.clear('4w');
+    assert.deepEqual(manager.getAll().map(e => e.id), ['40']);
+  });
+
+  it('a range it does not know deletes nothing', () => {
+    const manager = withVisits();
+    assert.throws(() => manager.clear('fortnight'), /Unknown history range/);
+    assert.equal(manager.getAll().length, 3);
+  });
+
+  it('knows every range the History tab and Settings offer', () => {
+    for (const file of ['history.html', 'index.html']) {
+      const source = fs.readFileSync(path.join(renderer, file), 'utf8');
+      const select = source.match(/<select id="(?:select-clear-range|history-now-range)"[\s\S]*?<\/select>/)[0];
+      for (const [, range] of select.matchAll(/value="([^"]+)"/g)) assert.doesNotThrow(() => withVisits().clear(range), `${file}: ${range}`);
+    }
+  });
+});

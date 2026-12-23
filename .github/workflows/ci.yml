@@ -57,7 +57,7 @@ jobs:
   packaged:
     name: Packaged app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:
@@ -87,12 +87,15 @@ jobs:
       # Every theme and finish, measured on the app's own screens
       - name: Words can be read in every theme (Linux)
         if: runner.os == 'Linux'
-        timeout-minutes: 60
+        timeout-minutes: 90  # about 50 minutes on a good runner
         run: xvfb-run -a --server-args="-screen 0 1600x1000x24" npm run test:looks
       - name: Words can be read in every theme
         if: runner.os != 'Linux'
-        timeout-minutes: 60
+        timeout-minutes: 90  # about 50 minutes on a good runner
         run: npm run test:looks
+      # The bundled natural-voice engine is built, not stored: the packaged app needs it
+      - name: Build the voice engine
+        run: npm run build:voice
       - name: Build the unpacked app
         run: npx electron-builder --dir --publish never
       - name: Fuses
@@ -118,3 +121,17 @@ jobs:
         run: node tests/packaged/windows-installer.mjs --all-users
         env:
           RB_ALLOW_INSTALL: '1'
+      # The way a person updates: the last release is installed, then the new setup is run as Restart to update runs it.
+      - name: Update from the last release, for one person and for everyone
+        if: runner.os == 'Windows'
+        timeout-minutes: 25
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release view --repo neogentrics/ReconBrowser --json tagName --jq .tagName
+          gh release download $tag --repo neogentrics/ReconBrowser --pattern 'ReconBrowser-*-Setup.exe' --dir old-release
+          $old = Get-ChildItem old-release/ReconBrowser-*-Setup.exe | Select-Object -First 1
+          $new = Get-ChildItem release/ReconBrowser-*-Setup.exe | Select-Object -First 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ci-update-check.ps1 -OldSetup $old.FullName -NewSetup $new.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

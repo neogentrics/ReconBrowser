@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Recon Browser</title>
   <link rel="stylesheet" href="shared/theme/theme.css">
+  <link rel="stylesheet" href="shared/theme/fonts.css">
   <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="style.css">
   <!-- The three shared looks (Metallic, Glass, Crystal), then last of all the buttons, which give them their colour (recon-theme 0.5.0) -->
@@ -18,6 +19,9 @@
   <link rel="stylesheet" href="shared/theme/retro.css">
   <link rel="stylesheet" href="shared/theme/holographic.css">
   <link rel="stylesheet" href="shared/theme/carbon.css">
+  <link rel="stylesheet" href="shared/theme/backdrop.css">
+  <link rel="stylesheet" href="shared/theme/picker.css">
+  <link rel="stylesheet" href="core/update-notice.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
 <body class="aspect-solid">
@@ -43,7 +47,9 @@
     </div>
 
     <div id="tabs-container" role="tablist"></div>
-    <button id="btn-new-tab" title="New Tab (Ctrl+T)">+</button>
+    <button id="btn-new-tab" title="New tab (Ctrl+T). Right-click or hold for more kinds of tab." aria-label="New tab">+</button>
+    <button id="btn-new-tab-menu" class="new-tab-arrow" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="new-tab-menu" title="Open an ephemeral tab or a container tab" aria-label="Choose what kind of tab to open">▾</button>
+    <div id="new-tab-menu" class="rb-page-colors popover new-tab-menu" role="menu" aria-label="New tab" style="display: none;"></div>
 
     <!-- Claude link: shown only while it is on -->
     <button id="btn-share-tab" class="share-tab-btn" type="button" hidden>Share tab</button>
@@ -83,22 +89,21 @@
         <div id="container-picker-list" class="container-picker-items"></div>
         <div class="container-picker-footer">
           <button id="btn-picker-new-ephemeral" class="picker-action-btn">🔥 New Ephemeral Tab (Ctrl+Shift+N)</button>
-          <button id="btn-picker-manage" class="picker-action-btn">⚙️ Containers &amp; Proxies...</button>
+          <button id="btn-picker-manage" class="picker-action-btn">⚙️ Manage containers…</button>
         </div>
       </div>
       <input type="text" id="omnibar" placeholder="Search with DuckDuckGo or enter address (!g for Google, !b for Bing)..." />
-      <button id="btn-reader-view" class="omnibar-action-btn" title="Toggle Reader View (Ctrl+Alt+R)">📖</button>
-      <button id="btn-read-aloud" class="omnibar-action-btn" title="Read Aloud (Ctrl+Shift+A)">🔊</button>
-      <button id="btn-archive-page" class="omnibar-action-btn" title="Save to Offline Research Archive (Ctrl+S)">📦</button>
-      <button id="btn-clip-research" class="omnibar-action-btn" title="Send Research Clip to Recon Apps (Ctrl+Shift+C)">📎</button>
-      <button id="btn-audio-grabber" class="omnibar-action-btn" title="Audio Studio Grabber (Ctrl+Shift+G)">🎙️</button>
-      <button id="btn-toggle-companion-rail" class="omnibar-action-btn" title="Toggle Author Desk Companion Rail (Ctrl+Shift+D)">✍️</button>
-      <button id="btn-recon-ai" class="omnibar-action-btn" title="Recon AI — Local Intelligence Bridge (Ctrl+Shift+I)">🤖</button>
-      <button id="btn-spotlight" class="omnibar-action-btn" title="Recon Spotlight — Quick Command &amp; Search Palette (Ctrl+K)">🔍</button>
+      <button id="btn-reader-view" class="omnibar-action-btn" title="Reader View: a clean version of this page, without the clutter (Ctrl+Alt+R)" aria-label="Reader View: a clean version of this page, without the clutter">📖</button>
+      <button id="btn-read-aloud" class="omnibar-action-btn" title="Read this page aloud (Ctrl+Shift+A)" aria-label="Read this page aloud">🔊</button>
+      <button id="btn-archive-page" class="omnibar-action-btn" title="Save this page to your offline archive (Ctrl+S)" aria-label="Save this page to your offline archive">📦</button>
+      <button id="btn-clip-research" class="omnibar-action-btn" title="Send a clip of this page to your Recon apps (Ctrl+Shift+C)" aria-label="Send a clip of this page to your Recon apps">📎</button>
+      <button id="btn-audio-grabber" class="omnibar-action-btn" title="Find and save audio on this page (Ctrl+Shift+G)" aria-label="Find and save audio on this page">🎙️</button>
+      <button id="btn-toggle-companion-rail" class="omnibar-action-btn" title="Show or hide the Author Desk notes panel (Ctrl+Shift+D)" aria-label="Show or hide the Author Desk notes panel">✍️</button>
+      <button id="btn-spotlight" class="omnibar-action-btn" title="Search your tabs, bookmarks, history and commands (Ctrl+K)" aria-label="Search your tabs, bookmarks, history and commands">🔍</button>
     </div>
 
     <!-- Recon Shields Status Widget -->
-    <div class="shields-widget" id="shields-widget" title="Recon Shields Status & Site Controls">
+    <div class="shields-widget" id="shields-widget" title="Shields: on. Click for this site's shield controls" role="button" tabindex="0">
       <span class="shield-icon" id="shield-icon">🛡️</span>
       <span class="shield-label"><strong id="shield-status">ON</strong></span>
       <span class="blocked-badge" id="blocked-count">0</span>
@@ -163,6 +168,19 @@
       </div>
     </div>
 
+    <!-- Downloads: shown only while there is something to show -->
+    <div class="downloads-anchor" id="downloads-anchor" hidden>
+      <button id="btn-downloads" class="nav-icon-btn" title="Downloads (Ctrl+J)" aria-label="Downloads" aria-expanded="false" aria-controls="downloads-panel"><span aria-hidden="true">⬇</span><span class="downloads-ring" aria-hidden="true"></span><span class="downloads-dot" aria-hidden="true"></span></button>
+      <div id="downloads-panel" class="rb-page-colors popover downloads-panel" role="dialog" aria-label="Downloads" hidden>
+        <div class="downloads-head"><strong>Downloads</strong><button type="button" id="btn-downloads-close" class="downloads-x" aria-label="Close">×</button></div>
+        <div id="downloads-list"></div>
+        <div class="downloads-foot">
+          <button type="button" class="btn-subtle tb-btn" data-dl-action="open-folder">Open folder</button>
+          <button type="button" class="btn-subtle tb-btn" id="btn-downloads-all">See all downloads</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Browsing History Quick Button -->
     <button id="btn-history-toggle" class="nav-icon-btn" title="Browsing History (Ctrl+H)">🕒</button>
 
@@ -191,28 +209,19 @@
   </header>
 
   <!-- Default Browser Notice Banner -->
-  <div id="default-browser-banner" style="display: none; background: linear-gradient(90deg, #1e1b4b 0%, #0f172a 100%); border-bottom: 1px solid var(--border-color); padding: 8px 16px; font-size: 12px; color: #f8fafc; align-items: center; justify-content: space-between;">
+  <div id="default-browser-banner" class="toolbar" style="display: none;">
     <div style="display: flex; align-items: center; gap: 10px;">
       <span style="font-size: 15px;">🌐</span>
       <span>Make <strong>Recon Browser</strong> your default browser for hardened privacy and zero telemetry?</span>
     </div>
     <div style="display: flex; gap: 8px;">
-      <button id="btn-banner-set-default" style="background: var(--accent-purple); color: var(--on-accent); border: none; padding: 4px 12px; border-radius: 4px; font-size: 11.5px; font-weight: 600; cursor: pointer;">Set as Default</button>
-      <button id="btn-banner-dismiss-default" style="background: transparent; color: #cbd5e1; border: 1px solid #475569; padding: 4px 10px; border-radius: 4px; font-size: 11.5px; cursor: pointer;">Not Now</button>
-    </div>
-  </div>
-
-  <!-- Update Message: filled in by showUpdate() when there is something to do -->
-  <div id="update-banner" class="update-banner" role="status" hidden>
-    <span id="update-banner-text"></span>
-    <div class="update-banner-actions">
-      <button id="btn-update-action" class="btn-subtle tb-btn"></button>
-      <button id="btn-update-dismiss" class="btn-subtle tb-btn">Later</button>
+      <button id="btn-banner-set-default" class="tb-btn tb-primary">Set as Default</button>
+      <button id="btn-banner-dismiss-default" class="tb-btn">Not Now</button>
     </div>
   </div>
 
   <!-- Optional Bookmarks Bar Below Navbar -->
-  <div id="bookmarks-bar" class="bookmarks-bar toolbar" tabindex="0" aria-label="Bookmarks bar" style="display: none; height: 32px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
+  <div id="bookmarks-bar" class="bookmarks-bar toolbar" tabindex="0" aria-label="Bookmarks bar" style="display: none; height: 32px; align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
     <!-- Rendered bookmarks buttons go here -->
   </div>
 
@@ -413,7 +422,7 @@
 
   <!-- Centered Settings Modal (Tabbed Pop-up Window) -->
   <dialog id="settings-modal" class="settings-modal shortcuts">
-    <div class="settings-modal-wrapper">
+    <div class="settings-modal-wrapper screen">
       <div class="settings-modal-header">
         <div class="settings-modal-title">
           <span class="settings-icon">⚙</span>
@@ -436,6 +445,9 @@
           </button>
           <button class="settings-nav-btn" data-tab="history">
             <span class="nav-icon">🕒</span> Browsing History
+          </button>
+          <button class="settings-nav-btn" data-tab="downloads">
+            <span class="nav-icon">⬇️</span> Downloads
           </button>
           <button class="settings-nav-btn" data-tab="vault">
             <span class="nav-icon">🔑</span> Password Vault
@@ -461,14 +473,12 @@
           <button class="settings-nav-btn" data-tab="studio">
             <span class="nav-icon">✍️</span> Studio Suite
           </button>
-          <button class="settings-nav-btn" data-tab="ai">
-            <span class="nav-icon">🤖</span> Recon AI
-          </button>
-          <button class="settings-nav-btn" data-tab="gateway">
-            <span class="nav-icon">🪐</span> Decentralized Gateway
-          </button>
           <button class="settings-nav-btn" data-tab="workspaces">
             <span class="nav-icon">📁</span> Workspaces
+          </button>
+          <div class="settings-nav-heading">Advanced</div>
+          <button class="settings-nav-btn" data-tab="gateway">
+            <span class="nav-icon">🪐</span> Decentralized Gateway
           </button>
           <button class="settings-nav-btn" data-tab="about">
             <span class="nav-icon">ℹ️</span> About
@@ -480,103 +490,96 @@
           <!-- 1. Appearance & Themes -->
           <div class="settings-panel active" id="panel-appearance">
             <h4 class="panel-heading">Appearance & Themes</h4>
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Theme Palette</strong>
-                <small>Choose your color palette scheme</small>
-              </div>
-              <select id="select-theme" class="settings-select">
-                <!-- Filled from the shared theme list -->
-              </select>
-            </div>
-
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Theme Aspect (Finish)</strong>
-                <small>Surface lighting and material finish</small>
-                <small id="aspect-note" hidden>This theme is flat, so it takes no finish.</small>
-              </div>
-              <select id="select-aspect" class="settings-select">
-                <option value="solid" selected>Solid (Matte)</option>
-                <option value="metallic">Metallic (Brushed Sheen)</option>
-                <option value="glass">Glass (Frosted Acrylic)</option>
-                <option value="crystal">Crystal (Cut &amp; Bright)</option>
-                <option value="neon">Neon Glow</option>
-                <option value="matte">Matte</option>
-                <option value="retro">Retro CRT</option>
-                <option value="holographic">Holographic</option>
-                <option value="carbon">Carbon</option>
-              </select>
-            </div>
+            <!-- The shared picker (recon-theme): colours, look and typeface, each chosen on its own -->
+            <div id="theme-picker"></div>
           </div>
 
           <!-- 2. Interface & Layout -->
           <div class="settings-panel" id="panel-interface">
-            <h4 class="panel-heading">Interface & Layout</h4>
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Home Button Destination</strong>
-                <small>Page to open when clicking the home button (⌂)</small>
+            <h4 class="panel-heading">Interface &amp; Layout</h4>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Home and new tab</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong><label for="select-home-dest">Home Button Destination</label></strong>
+                  <small>The page that opens when you press the house button (⌂) next to the address bar.</small>
+                </div>
+                <select id="select-home-dest" class="settings-select">
+                  <option value="recontowers" selected>Recon Towers (recontowers.com)</option>
+                  <option value="startpage">Recon Start Page (blank tab)</option>
+                  <option value="custom">Custom URL...</option>
+                </select>
               </div>
-              <select id="select-home-dest" class="settings-select">
-                <option value="recontowers" selected>Recon Towers (recontowers.com)</option>
-                <option value="startpage">Recon Start Page</option>
-                <option value="custom">Custom URL...</option>
-              </select>
-            </div>
-            <div id="custom-home-group" style="display: none; margin-top: 6px;">
-              <input type="text" id="input-custom-home" placeholder="https://recontowers.com" class="settings-input" />
-            </div>
+              <div id="custom-home-group" style="display: none; margin-top: 6px;">
+                <input type="text" id="input-custom-home" placeholder="https://recontowers.com" class="settings-input" aria-label="Custom home page address" />
+              </div>
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="toggle-startpage-apps">Show Apps Hub on Start Page</label></strong>
+                  <small>The cards for the Recon apps in the middle of a new tab. Off hides the cards. The Recon Apps button in the top bar stays.</small>
+                </div>
+                <input type="checkbox" id="toggle-startpage-apps" class="recon-checkbox" checked />
+              </div>
+            </section>
 
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>Show Apps Hub on Start Page</strong>
-                <small>Display the Recon Apps grid on new tabs and start page</small>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Toolbar</h5>
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="toggle-navbar-apps">Show Recon Apps in Top Bar</label></strong>
+                  <small>The "⚡ Recon Apps" button to the right of the address bar, which opens a menu of the Recon apps. Off hides that button and nothing else.</small>
+                </div>
+                <input type="checkbox" id="toggle-navbar-apps" class="recon-checkbox" checked />
               </div>
-              <input type="checkbox" id="toggle-startpage-apps" class="recon-checkbox" checked />
-            </div>
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="settings-toggle-bookmarks-bar">Show Bookmarks Bar</label></strong>
+                  <small>A row under the address bar with your bookmarks in it.</small>
+                </div>
+                <input type="checkbox" id="settings-toggle-bookmarks-bar" class="recon-checkbox" />
+              </div>
+            </section>
 
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>Show Recon Apps in Top Bar</strong>
-                <small>Display the ⚡ Recon Apps quick menu button in navigation bar</small>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Tabs</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong><label for="select-last-tab">When I close the last tab</label></strong>
+                  <small>Close the window, as other browsers do (the browser quits with its last window; on a Mac it stays open with no window), or stay and open a new Start page. Tabs you closed can still be brought back with Ctrl+Shift+T.</small>
+                </div>
+                <select id="select-last-tab" class="settings-select">
+                  <option value="close" selected>Close the window</option>
+                  <option value="start-page">Open a new Start page</option>
+                </select>
               </div>
-              <input type="checkbox" id="toggle-navbar-apps" class="recon-checkbox" checked />
-            </div>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong><label for="select-tab-sleep-timeout">Put unused tabs to sleep</label></strong>
+                  <small>A tab you haven't looked at for this long gives its memory back. It loads again when you click it.</small>
+                </div>
+                <select id="select-tab-sleep-timeout" class="settings-select">
+                  <option value="0">Never</option>
+                  <option value="900000">After 15 minutes</option>
+                  <option value="1800000" selected>After 30 minutes (Recommended)</option>
+                  <option value="3600000">After 1 hour</option>
+                </select>
+              </div>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                <span id="tab-suspender-stats" style="font-size: 11.5px; color: var(--text-muted);">Active Tabs: 1 | Sleeping: 0 (~0 MB RAM saved)</span>
+                <button id="btn-hibernate-background-tabs" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">💤 Put other tabs to sleep now</button>
+              </div>
+            </section>
 
-            <div class="setting-row">
-              <div class="setting-label-group">
-                <strong>Default Browser</strong>
-                <small id="default-browser-status-text">Checking default browser status...</small>
+            <section class="settings-group">
+              <h5 class="subpanel-heading">Default browser</h5>
+              <div class="setting-row">
+                <div class="setting-label-group">
+                  <strong>Default Browser</strong>
+                  <small id="default-browser-status-text">Checking default browser status...</small>
+                </div>
+                <button id="btn-set-default-browser" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">Make Default</button>
               </div>
-              <button id="btn-set-default-browser" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">Make Default</button>
-            </div>
-
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>Show Bookmarks Bar</strong>
-                <small>Display the bookmarks bar below the navigation bar</small>
-              </div>
-              <input type="checkbox" id="settings-toggle-bookmarks-bar" class="recon-checkbox" />
-            </div>
-
-            <!-- Tab Memory Suspender (v1.9.0) -->
-            <div class="setting-row" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
-              <div class="setting-label-group">
-                <strong>Tab Memory Suspender (&lt;250MB RAM)</strong>
-                <small>Automatically hibernates idle background tabs to conserve memory</small>
-              </div>
-              <select id="select-tab-sleep-timeout" class="settings-select">
-                <option value="0">Never</option>
-                <option value="900000">After 15 minutes</option>
-                <option value="1800000" selected>After 30 minutes (Recommended)</option>
-                <option value="3600000">After 1 hour</option>
-              </select>
-            </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px;">
-              <span id="tab-suspender-stats" style="font-size: 11.5px; color: var(--text-muted);">Active Tabs: 1 | Sleeping: 0 (~0 MB RAM saved)</span>
-              <button id="btn-hibernate-background-tabs" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">💤 Hibernate Background Tabs Now</button>
-            </div>
+            </section>
           </div>
 
           <!-- 3. Search & Privacy -->
@@ -688,14 +691,14 @@
               <input type="text" id="input-sub-custom-url" class="settings-input" placeholder="Add custom filter list URL (https://...)" style="flex: 1; font-size: 11.5px;" />
               <button id="btn-sub-add-custom" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 12px; white-space: nowrap;">+ Add Subscription</button>
             </div>
-            <div id="filter-subscriptions-container" style="max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px;"></div>
+            <div id="filter-subscriptions-container" style="display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 12px;"></div>
 
             <!-- Cosmetic Element Zapper (v1.5.0) -->
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Cosmetic Element Zapper Rules</h5>
             <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">
               Elements removed using the ⚡ Zap Element on Page tool are persistently blocked per-domain.
             </p>
-            <div id="zapper-rules-container" style="max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 14px;">
+            <div id="zapper-rules-container" style="display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 14px;">
               <div style="padding: 6px; text-align: center; font-style: italic;">No active cosmetic zapper rules.</div>
             </div>
 
@@ -715,37 +718,103 @@
 
           <!-- 4. Browsing History Panel -->
           <div class="settings-panel" id="panel-history">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px;">
-              <h4 class="panel-heading" style="margin: 0;">Browsing History</h4>
-              <button id="btn-open-full-history-tab" type="button" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 12px; background: var(--accent-purple); color: var(--on-accent); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                <span>🚀 Open Dedicated History Tab (Ctrl+H)</span>
-              </button>
-            </div>
-            
-            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-              <input type="text" id="input-history-search" class="settings-input" placeholder="Search history by title or URL..." style="flex: 1;" />
-            </div>
-
-            <div class="history-controls-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 6px; margin-bottom: 14px; flex-wrap: wrap;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="font-size: 11.5px; color: var(--text-muted);">Clear range:</span>
-                <select id="select-clear-history-range" class="settings-select" style="font-size: 11.5px; padding: 3px 8px; height: 26px;">
-                  <option value="1h">Last hour</option>
-                  <option value="24h" selected>Last 24 hours</option>
-                  <option value="7d">Last 7 days</option>
-                  <option value="all">All time</option>
-                </select>
-                <button id="btn-clear-history" class="btn-danger" style="font-size: 11.5px; padding: 4px 10px; background: #dc2626; color: white; border: none; border-radius: 4px; cursor: pointer;">Clear Browsing Data</button>
+            <h4 class="panel-heading">Browsing History</h4>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Your history</strong>
+                <small id="history-usage">Counting…</small>
               </div>
-              <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); cursor: pointer;">
-                <input type="checkbox" id="toggle-history-clear-on-quit" class="recon-checkbox" />
-                <span>Clear on browser exit</span>
-              </label>
+              <button id="btn-open-full-history-tab" type="button" class="btn-subtle tb-btn">Open History (Ctrl+H)</button>
             </div>
 
-            <div id="history-groups-container" style="max-height: 380px; overflow-y: auto; padding-right: 4px;">
-              <div style="text-align: center; color: var(--text-muted); padding: 24px; font-size: 12px;">Loading browsing history...</div>
+            <h5 class="subpanel-heading">What is kept</h5>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Keep a history of the pages I visit</strong><small>Off means new pages are not written down. What is already there stays until you clear it.</small></span>
+              <input type="checkbox" id="history-enabled" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Include my searches</strong><small>Off leaves out the results pages of DuckDuckGo, Google, Bing, Brave and Startpage.</small></span>
+              <input type="checkbox" id="history-searches" class="recon-checkbox" />
+            </label>
+            <p class="setting-note">Ephemeral tabs are never kept in history. Recon Browser never saves what you type into forms.</p>
+
+            <h5 class="subpanel-heading">How long</h5>
+            <label class="setting-row">
+              <span class="setting-label-group"><strong>Keep history for</strong><small>Older pages are removed by themselves.</small></span>
+              <select id="history-keep" class="settings-select">
+                <option value="0">For ever</option>
+                <option value="365">1 year</option>
+                <option value="90">90 days</option>
+                <option value="30">30 days</option>
+                <option value="7">7 days</option>
+                <option value="-1">Until I close the browser</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span class="setting-label-group"><strong>Most pages to keep</strong><small>When there are more, the oldest go first.</small></span>
+              <select id="history-max" class="settings-select">
+                <option value="1000">1,000</option>
+                <option value="5000">5,000</option>
+                <option value="20000">20,000</option>
+                <option value="50000">50,000</option>
+              </select>
+            </label>
+
+            <h5 class="subpanel-heading">Sites to leave out</h5>
+            <label class="setting-block-label" for="history-exceptions">Nothing from these sites is written down. One site on each line, such as example.com.</label>
+            <textarea id="history-exceptions" class="settings-input history-exceptions" rows="3" spellcheck="false"></textarea>
+
+            <h5 class="subpanel-heading">When I close the browser</h5>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Clear my history</strong><small>The list of pages you visited.</small></span>
+              <input type="checkbox" id="history-exit-history" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Clear cookies and site data</strong><small>Signs you out of websites, in every container.</small></span>
+              <input type="checkbox" id="history-exit-cookies" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Clear the cache</strong><small>Copies of pictures and files that make pages load faster.</small></span>
+              <input type="checkbox" id="history-exit-cache" class="recon-checkbox" />
+            </label>
+            <p class="setting-note">If the browser closes before it finishes clearing, it clears the next time it opens.</p>
+
+            <h5 class="subpanel-heading">Clear now</h5>
+            <div class="history-clear-now">
+              <label><input type="checkbox" id="history-now-history" class="recon-checkbox" checked /> History from
+                <select id="history-now-range" class="settings-select">
+                  <option value="1h">the last hour</option>
+                  <option value="24h" selected>the last 24 hours</option>
+                  <option value="7d">the last 7 days</option>
+                  <option value="all">all time</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="history-now-cookies" class="recon-checkbox" /> Cookies and site data (all of it, whenever it was saved)</label>
+              <label><input type="checkbox" id="history-now-cache" class="recon-checkbox" /> The cache (all of it)</label>
+              <button type="button" id="history-now-clear" class="btn-danger-quiet">Clear now…</button>
             </div>
+          </div>
+
+          <div class="settings-panel" id="panel-downloads">
+            <h4 class="panel-heading">Downloads</h4>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Save files in</strong>
+                <small id="downloads-folder">…</small>
+              </div>
+              <div style="display: flex; gap: 6px;">
+                <button type="button" id="btn-downloads-folder" class="btn-subtle tb-btn">Change…</button>
+                <button type="button" id="btn-downloads-folder-reset" class="btn-subtle tb-btn" hidden>Use the usual folder</button>
+              </div>
+            </div>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Ask me where to save each file</strong><small>Off saves straight into the folder above. A file never replaces one with the same name.</small></span>
+              <input type="checkbox" id="downloads-ask" class="recon-checkbox" />
+            </label>
+            <label class="setting-toggle-row">
+              <span class="setting-label-group"><strong>Always show the Downloads button</strong><small>Off shows it only while something is downloading or waiting to be looked at. Ctrl+J opens it either way.</small></span>
+              <input type="checkbox" id="downloads-always" class="recon-checkbox" />
+            </label>
           </div>
 
           <!-- 5. Password Vault Panel -->
@@ -755,12 +824,12 @@
               <button id="btn-vault-add-login" class="btn-primary big-btn" style="font-size: 11.5px; padding: 4px 12px;">+ Add Login</button>
             </div>
 
-            <!-- Hardware Encryption Banner -->
-            <div class="vault-security-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
-              <span style="font-size: 20px;">🔒</span>
+            <!-- How the vault file is protected: said per system by src/main/vault-protection.js -->
+            <div class="vault-security-banner" id="vault-protection" style="display: flex; align-items: center; gap: 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
+              <span style="font-size: 20px;" id="vault-protection-icon" aria-hidden="true">🔒</span>
               <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--text-main); display: block;">Hardware-Backed OS Encryption (safeStorage)</strong>
-                <span style="color: var(--text-muted);">Logins are encrypted locally on disk (recon_vault.enc) with Windows DPAPI / Keychain. Zero cloud syncing, zero telemetry.</span>
+                <strong id="vault-protection-title" style="color: var(--text-main); display: block;">Checking how the vault is protected…</strong>
+                <span id="vault-protection-text" style="color: var(--text-muted);"></span>
               </div>
             </div>
 
@@ -798,7 +867,7 @@
             <div style="display: flex; gap: 8px; margin-bottom: 10px;">
               <input type="text" id="input-vault-search" class="settings-input" placeholder="Search saved logins by domain or username..." style="flex: 1;" />
             </div>
-            <div id="vault-logins-container" style="max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px;">
+            <div id="vault-logins-container" style="display: flex; flex-direction: column; gap: 6px; padding-right: 4px;">
               <div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 12px;">No saved credentials in vault.</div>
             </div>
           </div>
@@ -941,7 +1010,7 @@
             </div>
 
             <!-- Archive items list container -->
-            <div id="archive-list-container" style="max-height: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
+            <div id="archive-list-container" style="display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
               <div style="text-align: center; color: var(--text-muted); padding: 30px; font-size: 12px;">
                 No saved offline archives yet. Click <strong>📦 Archive Active Tab</strong> or press <strong>Ctrl+S</strong> to preserve any page.
               </div>
@@ -950,14 +1019,34 @@
 
           <!-- 8. Read Aloud -->
           <div class="settings-panel" id="panel-readaloud">
-            <h4 class="panel-heading">Read Aloud & Speech</h4>
+            <h4 class="panel-heading">Read Aloud &amp; Speech</h4>
+            <p class="setting-hint">Reads the page to you. The natural voices run on this computer after a one-time download, and nothing you read is sent anywhere. Until they are downloaded, your computer’s own voice reads.</p>
             <div style="margin-bottom: 16px;">
               <button id="btn-drawer-start-read" class="btn-primary big-btn" style="font-size: 12px; font-weight: 600;">🔊 Start Reading Aloud Current Page (Ctrl+Shift+A)</button>
             </div>
             <div class="setting-row">
               <div class="setting-label-group">
+                <strong>Voice</strong>
+                <small id="rv-status">Checking the natural voices…</small>
+              </div>
+              <select id="rv-voice" class="settings-select" aria-label="Voice"></select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Natural voices</strong>
+                <small>About 400 MB, downloaded once. Supertonic 3 by Supertone, under the OpenRAIL-M license.</small>
+                <progress id="rv-progress" max="100" value="0" hidden style="width: 100%;"></progress>
+              </div>
+              <span>
+                <button id="rv-download" class="btn-primary big-btn" type="button">Download…</button>
+                <button id="rv-cancel" class="btn-secondary tb-btn" type="button" hidden>Stop download</button>
+                <button id="rv-remove" class="btn-secondary tb-btn" type="button" hidden>Remove…</button>
+              </span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
                 <strong>Voice Speed</strong>
-                <small>Adjust speech narration rate</small>
+                <small>How fast the page is read</small>
               </div>
               <select id="select-voice-speed" class="settings-select">
                 <option value="0.75">Relaxed (0.75x)</option>
@@ -965,6 +1054,59 @@
                 <option value="1.25">Brisk (1.25x)</option>
                 <option value="1.5">Fast (1.5x)</option>
               </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Pace</strong>
+                <small>The natural voice’s own speed, before Voice Speed</small>
+              </div>
+              <select id="rv-pace" class="settings-select">
+                <option value="0.95">Slow</option>
+                <option value="1.05">Calm</option>
+                <option value="1.15">Natural</option>
+                <option value="1.25">Quick</option>
+                <option value="1.35">Fastest</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Quality</strong>
+                <small>Better sounds richer but needs a faster computer; it eases off by itself if yours can’t keep up</small>
+              </div>
+              <select id="rv-quality" class="settings-select">
+                <option value="faster">Faster</option>
+                <option value="balanced">Balanced</option>
+                <option value="best">Best</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Warmth</strong>
+                <small>A gentle tone filter that softens the voice</small>
+              </div>
+              <select id="rv-warmth" class="settings-select">
+                <option value="0">Off</option>
+                <option value="0.9">Light</option>
+                <option value="1.05">Medium</option>
+                <option value="1.2">Strong</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label-group">
+                <strong>Breathing</strong>
+                <small>A breath before a reading starts and a sigh after it ends</small>
+              </div>
+              <select id="rv-breathing" class="settings-select">
+                <option value="off">Off</option>
+                <option value="reading">Start and end of a reading</option>
+              </select>
+            </div>
+            <div class="setting-row" style="align-items: flex-start;">
+              <div class="setting-label-group">
+                <strong>Pronunciation</strong>
+                <small>One per line: the word, an equals sign, how to say it. For example: Nginx = engine X</small>
+              </div>
+              <textarea id="rv-say" class="settings-select" rows="5" style="width: 260px;" aria-label="Pronunciation list" spellcheck="false"></textarea>
             </div>
             <div class="setting-toggle-row">
               <div class="setting-label-group">
@@ -1113,135 +1255,112 @@
 
           <!-- 10. Containers & Persona Jars (v1.7.0) -->
           <div class="settings-panel" id="panel-containers">
-            <h4 class="panel-heading" style="margin-bottom: 12px;">Recon Containers &amp; Persona Jars</h4>
+            <h4 class="panel-heading" style="margin-bottom: 8px;">Containers</h4>
+            <p class="containers-lead">A container keeps one set of sites apart from the rest, for example Work and Personal. Each has its own cookies, sign-ins, site storage and cache, so you can be signed in to the same site twice.</p>
+            <p class="containers-note">History, bookmarks, saved passwords and downloads are shared by all containers. Without a proxy, a site sees the same IP address from each of them, so it can still tell that it is you.</p>
 
-            <!-- Banner -->
-            <div class="sync-banner" style="display: flex; align-items: center; gap: 10px; background: rgba(124, 58, 237, 0.1); border: 1px solid rgba(124, 58, 237, 0.35); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px;">
-              <span style="font-size: 22px;">📦</span>
-              <div style="font-size: 11.5px; line-height: 1.4;">
-                <strong style="color: var(--accent-ink); display: block;">Partition-Isolated Cookie Jars &amp; Tor/SOCKS5 Proxy Routing</strong>
-                <span style="color: var(--text-muted);">Isolate work, research, banking, personal, and darknet tasks into distinct cryptographic jars with zero cross-leakage.</span>
+            <section class="containers-card" aria-labelledby="containers-list-title">
+              <div class="containers-card-head">
+                <h5 class="subpanel-heading" id="containers-list-title">Your containers</h5>
+                <button type="button" id="btn-show-add-container" class="btn-primary big-btn">+ New container</button>
               </div>
-            </div>
+              <div id="containers-empty" class="containers-empty" hidden>
+                <p>You have no containers of your own yet. These four are a common start, and you can rename or delete any of them.</p>
+                <button type="button" id="btn-add-starters" class="btn-primary big-btn">Add Personal, Work, Shopping and Banking</button>
+              </div>
+              <div id="containers-settings-list" class="containers-list"></div>
+            </section>
 
-            <!-- Active Containers List -->
-            <div class="sync-config-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <h5 class="subpanel-heading" style="margin: 0;">Configured Containers</h5>
-                <button id="btn-show-add-container" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 10px;">+ New Container</button>
-              </div>
-              <div id="containers-settings-list" style="display: flex; flex-direction: column; gap: 8px;">
-                <!-- Populated dynamically via JS -->
-              </div>
-            </div>
-
-            <!-- Add / Edit Container Form (Collapsible) -->
-            <div id="container-form-card" class="sync-config-card" style="display: none; background: var(--card-bg); border: 1px solid var(--accent-purple); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
-              <h5 id="container-form-title" class="subpanel-heading" style="margin: 0 0 10px; color: var(--accent-ink);">Create New Container</h5>
+            <section id="container-form-card" class="containers-card containers-form" aria-labelledby="container-form-title" hidden>
+              <h5 id="container-form-title" class="subpanel-heading">New container</h5>
               <input type="hidden" id="input-container-id" value="" />
-              <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                <div style="flex: 2;">
-                  <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Container Name</label>
-                  <input type="text" id="input-container-name" class="settings-input" placeholder="e.g. Tor Research, Banking..." />
-                </div>
-                <div style="flex: 1;">
-                  <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Icon</label>
-                  <input type="text" id="input-container-icon" class="settings-input" placeholder="🔬" maxlength="4" style="text-align: center;" />
-                </div>
-                <div style="flex: 1;">
-                  <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Color</label>
-                  <input type="color" id="input-container-color" class="settings-input" value="#7c3aed" style="padding: 2px; height: 32px; cursor: pointer;" />
-                </div>
+              <div class="containers-form-row">
+                <label class="containers-field containers-grow">Name
+                  <input type="text" id="input-container-name" class="settings-input" maxlength="40" placeholder="For example Work" />
+                </label>
+                <label class="containers-field">Icon
+                  <input type="text" id="input-container-icon" class="settings-input containers-icon-input" maxlength="8" placeholder="📦" />
+                </label>
+                <label class="containers-field">Colour of its tabs
+                  <input type="color" id="input-container-color" class="settings-input containers-color-input" value="#7c3aed" />
+                </label>
               </div>
-              <div style="margin-bottom: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                  <label style="font-size: 11px; color: var(--text-muted);">Proxy Rules (Optional: SOCKS5 / HTTP / HTTPS)</label>
-                  <button id="btn-preset-tor-proxy" type="button" style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--accent-cyan); font-size: 10.5px; padding: 2px 8px; border-radius: 4px; cursor: pointer;">🧅 Use Tor SOCKS5 (127.0.0.1:9050)</button>
-                </div>
-                <input type="text" id="input-container-proxy" class="settings-input" placeholder="e.g. socks5://127.0.0.1:9050 or http://127.0.0.1:8080" />
-              </div>
-              <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                <button id="btn-cancel-container-form" class="btn-secondary tb-btn" style="font-size: 11px; padding: 4px 12px;">Cancel</button>
-                <button id="btn-save-container" class="btn-primary big-btn" style="font-size: 11px; padding: 4px 14px;">Save Container</button>
-              </div>
-            </div>
+              <label class="containers-field">Sites that always open here (one per line)
+                <textarea id="input-container-sites" class="settings-input" rows="3" spellcheck="false" placeholder="mail.example.com"></textarea>
+              </label>
+              <p class="containers-note">When you go to one of these sites from a tab outside this container, it opens in a tab here. A site that only redirects you there stays where you are.</p>
 
-            <!-- Ephemeral Disposable Sessions -->
-            <div class="sync-config-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px;">
-              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                <span style="font-size: 18px;">🔥</span>
-                <h5 class="subpanel-heading" style="margin: 0;">Ephemeral Disposable Tabs</h5>
+              <div class="containers-form-row">
+                <label class="containers-field">Proxy
+                  <select id="input-proxy-type" class="settings-input">
+                    <option value="none">No proxy</option>
+                    <option value="socks5">SOCKS5</option>
+                    <option value="http">HTTP</option>
+                    <option value="https">HTTPS</option>
+                    <option value="other">Written by hand</option>
+                  </select>
+                </label>
+                <div id="proxy-server-fields" class="containers-form-row containers-grow">
+                  <label class="containers-field containers-grow">Host
+                    <input type="text" id="input-proxy-host" class="settings-input" spellcheck="false" placeholder="127.0.0.1" />
+                  </label>
+                  <label class="containers-field">Port
+                    <input type="number" id="input-proxy-port" class="settings-input containers-port-input" min="1" max="65535" placeholder="9050" />
+                  </label>
+                </div>
+                <div id="proxy-other-fields" class="containers-grow" hidden>
+                  <label class="containers-field">Proxy rules
+                    <input type="text" id="input-proxy-rules" class="settings-input" spellcheck="false" />
+                  </label>
+                </div>
               </div>
-              <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 10px; line-height: 1.45;">
-                Ephemeral tabs run entirely in volatile memory (<code style="font-family: monospace; color: var(--text-main);">recon_ephemeral_*</code>). Cookies, local storage, indexedDB, and cache are isolated from all persistent jars and automatically incinerated with a cryptographic wipe when the tab is closed.
-              </p>
-              <div style="display: flex; gap: 10px;">
-                <button id="btn-quick-new-ephemeral" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px; background: #dc2626; border-color: #ef4444; color: #ffffff;">🔥 Open Ephemeral Tab (Ctrl+Shift+N)</button>
+              <div class="containers-form-row containers-proxy-actions">
+                <button type="button" id="btn-test-proxy" class="btn-secondary tb-btn" hidden>Test the proxy</button>
+                <button type="button" id="btn-preset-tor-proxy" class="btn-secondary tb-btn">Fill in Tor on this computer</button>
+                <span id="proxy-test-result" role="status" aria-live="polite"></span>
               </div>
-            </div>
-          </div>
+              <p class="containers-note">With a proxy, this container's pages and their DNS lookups go through it, and if the proxy cannot be reached they do not load. Testing it loads duckduckgo.com through it. Proxies that ask for a name and password are not supported.</p>
+              <p class="containers-note">Tor is not part of this browser: install and start it yourself (the Tor service listens on port 9050, Tor Browser on 9150). Sending a container through Tor this way does not hide you as well as Tor Browser does.</p>
 
-          <!-- 11. Recon AI -->
-          <div class="settings-panel" id="panel-ai">
-            <h4 class="panel-heading" style="margin-bottom: 12px;">Recon AI — Local Intelligence Bridge</h4>
-            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">
-              Connect to a local <strong>Ollama</strong> instance for zero-cloud AI summarization, claim extraction, and research assistance. No data ever leaves your machine.
-            </p>
-            <div class="setting-row" style="margin-bottom: 12px;">
-              <div class="setting-label-group">
-                <strong>Connection Status</strong>
-                <span style="font-size: 11px; color: var(--text-muted);">Ollama at localhost:11434</span>
+              <div class="containers-form-buttons">
+                <button type="button" id="btn-cancel-container-form" class="btn-secondary tb-btn">Cancel</button>
+                <button type="button" id="btn-save-container" class="btn-primary big-btn">Save container</button>
               </div>
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span id="ai-settings-status" style="font-size: 12px; color: var(--text-muted);">Checking…</span>
-                <button id="btn-ai-settings-test" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔌 Test Connection</button>
-              </div>
-            </div>
-            <div class="setting-row" style="margin-bottom: 12px;">
-              <div class="setting-label-group">
-                <strong>Available Models</strong>
-                <span style="font-size: 11px; color: var(--text-muted);">Locally installed Ollama models</span>
-              </div>
-              <div id="ai-settings-model-list" style="font-size: 12px; color: var(--text-muted); font-style: italic;">No models loaded yet.</div>
-            </div>
-            <div class="setting-row" style="margin-bottom: 12px;">
-              <div class="setting-label-group">
-                <strong>Ollama Endpoint</strong>
-                <span style="font-size: 11px; color: var(--text-muted);">Default: localhost:11434</span>
-              </div>
-              <input type="text" id="ai-endpoint-input" value="localhost:11434" style="font-size: 12px; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); width: 200px;" readonly>
-            </div>
-            <div style="margin-top: 10px; padding: 10px; background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.2); border-radius: 6px; font-size: 11.5px; line-height: 1.5;">
-              <strong>🔒 Privacy Guarantee:</strong> All AI processing happens entirely on your local machine. No text, queries, or results are sent to any external server or cloud service.
-            </div>
-            <div style="margin-top: 12px;">
-              <button id="btn-open-recon-ai-from-settings" class="btn-primary big-btn" style="font-size: 12px; padding: 6px 16px;">🤖 Open Recon AI</button>
-            </div>
+            </section>
+
+            <section class="containers-card" aria-labelledby="containers-ephemeral-title">
+              <h5 class="subpanel-heading" id="containers-ephemeral-title">🔥 Ephemeral tabs</h5>
+              <p class="containers-note">An ephemeral tab has its own space, held in memory. Closing it wipes its cookies, sign-ins, site storage and cache, and it adds nothing to History. Files you download stay. Its first page lists what it hides and what it does not.</p>
+              <button type="button" id="btn-quick-new-ephemeral" class="btn-secondary tb-btn">Open an ephemeral tab (Ctrl+Shift+N)</button>
+            </section>
           </div>
 
           <!-- 13. Decentralized Gateway (v1.9.0) -->
           <div class="settings-panel" id="panel-gateway">
             <h4 class="panel-heading" style="margin-bottom: 12px;">Decentralized Gateway — IPFS &amp; Gemini</h4>
-            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">
-              Access sovereign, decentralized web networks natively without third-party extensions. Built-in protocol handling for <strong>ipfs://</strong>, <strong>ipns://</strong>, and <strong>gemini://</strong>.
-            </p>
+            <div class="setting-explainer">
+              <strong>What is this?</strong>
+              <p><strong>Gemini</strong> is a second, much simpler web: pages of text and links, with no ads, scripts or tracking. Its addresses start with <code>gemini://</code>. It has nothing to do with Google's AI of the same name. To try it safely, press "Open the Gemini home page" below.</p>
+              <p><strong>IPFS</strong> is a way to fetch a file by what is in it instead of by which server it is on. Its addresses start with <code>ipfs://</code>. Unless you run IPFS yourself, the file comes through a public website called a gateway, and that gateway can see what you open. To try it safely, press "Open an example IPFS page (Wikipedia)".</p>
+              <p>You do not need either for the ordinary web.</p>
+            </div>
 
             <h5 class="subpanel-heading" style="margin-bottom: 8px;">🪐 IPFS &amp; IPNS Gateway</h5>
             <div class="setting-row" style="margin-bottom: 10px;">
               <div class="setting-label-group">
-                <strong>Local Daemon Status</strong>
-                <small>IPFS node running on 127.0.0.1:5001 / :8080</small>
+                <strong>IPFS on this computer</strong>
+                <small>Whether an IPFS app is running here (ports 5001 and 8080). Most people don't have one.</small>
               </div>
               <div style="display: flex; align-items: center; gap: 10px;">
                 <span id="ipfs-node-status" style="font-size: 12px; color: var(--text-muted);">Probing…</span>
-                <button id="btn-check-ipfs-daemon" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 10px;">Probe Daemon</button>
+                <button id="btn-check-ipfs-daemon" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 10px;">Check for IPFS on this computer</button>
               </div>
             </div>
 
             <div class="setting-row" style="margin-bottom: 10px;">
               <div class="setting-label-group">
                 <strong>Preferred IPFS Gateway</strong>
-                <small>Gateway used to resolve ipfs:// and ipns:// content</small>
+                <small>The website that fetches ipfs:// and ipns:// addresses for you</small>
               </div>
               <select id="select-ipfs-gateway" class="settings-select">
                 <option value="auto" selected>Auto (Local Daemon → ipfs.io Fallback)</option>
@@ -1254,28 +1373,20 @@
             </div>
 
             <div style="margin-bottom: 18px;">
-              <button id="btn-test-ipfs-link" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔗 Open Sample IPFS Capsule</button>
+              <button id="btn-test-ipfs-link" class="btn-subtle tb-btn" style="font-size: 11.5px; padding: 4px 12px;">🔗 Open an example IPFS page (Wikipedia)</button>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🚀 Gemini Space Protocol</h5>
             <div class="setting-row" style="margin-bottom: 10px;">
               <div class="setting-label-group">
-                <strong>Gemini Space Home Portal</strong>
-                <small>Default directory for gemini:// navigation</small>
+                <strong>Gemini home page</strong>
+                <small>The page that opens first in the Gemini viewer. Clear it to go back to the usual one.</small>
               </div>
-              <input type="text" id="input-gemini-home" class="settings-input" value="gemini://geminispace.info" style="width: 240px;" />
-            </div>
-
-            <div class="setting-toggle-row">
-              <div class="setting-label-group">
-                <strong>TOFU (Trust On First Use) Certificate Tracking</strong>
-                <small>Record cryptographic fingerprints for self-signed TLS certificates</small>
-              </div>
-              <input type="checkbox" id="toggle-gemini-tofu" class="recon-checkbox" checked />
+              <input type="text" id="input-gemini-home" class="settings-input" placeholder="gemini://geminiprotocol.net/" style="width: 280px;" />
             </div>
 
             <div style="margin-bottom: 18px; margin-top: 10px;">
-              <button id="btn-open-gemini-home" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">🚀 Launch Gemini Space</button>
+              <button id="btn-open-gemini-home" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">🚀 Open the Gemini home page</button>
             </div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🛡️ Generation 1 Store Health &amp; Migration Audit</h5>
@@ -1334,10 +1445,11 @@
               </div>
             </div>
             <p class="about-desc" style="font-size: 12px; opacity: 0.85; margin: 8px 0 14px; line-height: 1.4;">
-              A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.
+              A privacy-focused browser from Recon Towers. Built-in shields block trackers and ads, the browser keeps no analytics about you, and it searches with DuckDuckGo unless you choose another search engine.
             </p>
             <div style="margin-bottom: 16px;">
               <button id="btn-settings-check-updates" class="btn-primary big-btn" style="font-size: 12px;">Check for Updates...</button>
+              <div id="settings-about-update" class="about-update" role="status" aria-live="polite" style="margin-top: 8px; font-size: 12px; line-height: 1.5;"></div>
             </div>
             <div class="about-links" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; margin-bottom: 14px;">
               <div class="about-link-row">
@@ -1362,11 +1474,17 @@
               </div>
             </div>
             <div class="about-tech" id="settings-about-tech">
-              Electron · Chromium · Node · Windows 10 (x64)
+              Electron · Chromium · Node
             </div>
             <div class="about-actions" style="margin-top: 14px; display: flex; gap: 8px;">
               <button id="settings-about-copy" class="btn-secondary tb-btn" style="font-size: 12px;">Copy Version Details</button>
             </div>
+            <details class="about-licences" style="margin-top: 16px; font-size: 12px;">
+              <summary style="cursor: pointer; font-weight: 600;">Open-source licences</summary>
+              <p class="setting-hint" style="margin: 8px 0;">Recon Browser is built on open-source software. Each licence asks that its notice travels with the program, and here they are.</p>
+              <ul id="settings-about-licences" style="margin: 0 0 8px; padding-left: 18px; line-height: 1.6;"></ul>
+              <button id="settings-about-notices" class="btn-secondary tb-btn" style="font-size: 12px;">Open the full Electron and Chromium notices</button>
+            </details>
           </div>
         </div>
       </div>
@@ -1390,7 +1508,7 @@
       </div>
 
       <p class="about-desc">
-        A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.
+        A privacy-focused browser from Recon Towers. Built-in shields block trackers and ads, the browser keeps no analytics about you, and it searches with DuckDuckGo unless you choose another search engine.
       </p>
 
       <div class="about-links">
@@ -1660,123 +1778,6 @@
     </div>
   </div>
 
-  <!-- Recon AI Drawer (v1.8.0) -->
-  <div id="recon-ai-drawer" class="inspector-drawer-hidden">
-    <div class="inspector-drawer-header">
-      <div class="inspector-header-left">
-        <span class="inspector-badge-icon">🤖</span>
-        <strong>Recon AI — Local Intelligence Bridge</strong>
-        <span id="ai-status-pill" class="inspector-domain-pill" style="background: rgba(239,68,68,0.15); color: var(--accent-red); border-color: rgba(239,68,68,0.3);">🔴 Offline</span>
-      </div>
-      <div class="inspector-filters">
-        <button class="inspector-filter-btn active" data-ai-tab="summarize">Summarize</button>
-        <button class="inspector-filter-btn" data-ai-tab="claims">Extract Claims</button>
-        <button class="inspector-filter-btn" data-ai-tab="ask">Ask AI</button>
-        <button class="inspector-filter-btn" data-ai-tab="rewrite">Rewrite</button>
-      </div>
-      <div class="inspector-header-right" style="display: flex; align-items: center; gap: 8px;">
-        <select id="ai-model-select" style="font-size: 11px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); min-width: 130px;">
-          <option value="">— select model —</option>
-        </select>
-        <button id="btn-close-recon-ai" class="modal-close-btn" title="Close Drawer (Esc)">×</button>
-      </div>
-    </div>
-
-    <!-- Spinner -->
-    <div id="ai-spinner" style="display: none; text-align: center; padding: 20px; font-size: 12px; color: var(--text-muted);">
-      <span style="animation: spin 1s linear infinite; display: inline-block;">⏳</span> Processing with AI…
-    </div>
-
-    <!-- Tab Panels -->
-    <div id="ai-tab-summarize" class="ai-tab-panel" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto;">
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Page / Selected Text</label>
-        <textarea id="ai-summarize-input" rows="5" style="font-size: 12px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); resize: vertical;" placeholder="Paste or select text from the page…"></textarea>
-      </div>
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <label style="font-size: 11px; color: var(--text-muted);">Max words:</label>
-        <select id="ai-summarize-words" style="font-size: 11px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main);">
-          <option value="50">50</option>
-          <option value="100" selected>100</option>
-          <option value="200">200</option>
-          <option value="500">500</option>
-        </select>
-        <button id="btn-ai-summarize" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Run</button>
-      </div>
-      <div id="ai-summarize-output" style="display: none;">
-        <div id="ai-summarize-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
-        <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-summarize-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-summarize-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="ai-tab-claims" class="ai-tab-panel" style="display: none; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto;">
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Text to Analyze</label>
-        <textarea id="ai-claims-input" rows="6" style="font-size: 12px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); resize: vertical;" placeholder="Paste text to extract factual claims from…"></textarea>
-      </div>
-      <div>
-        <button id="btn-ai-claims" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Extract Claims</button>
-      </div>
-      <div id="ai-claims-output" style="display: none;">
-        <div id="ai-claims-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
-        <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-claims-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-claims-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="ai-tab-ask" class="ai-tab-panel" style="display: none; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto;">
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Context (Page Text)</label>
-        <textarea id="ai-ask-context" rows="4" style="font-size: 12px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); resize: vertical;" placeholder="Paste the page or article text as context…"></textarea>
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Your Question</label>
-        <input id="ai-ask-question" type="text" style="font-size: 12px; padding: 7px 10px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main);" placeholder="What do you want to know?">
-      </div>
-      <div>
-        <button id="btn-ai-ask" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Ask AI</button>
-      </div>
-      <div id="ai-ask-output" style="display: none;">
-        <div id="ai-ask-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
-        <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-ask-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-ask-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="ai-tab-rewrite" class="ai-tab-panel" style="display: none; flex-direction: column; gap: 10px; padding: 14px 16px; overflow-y: auto;">
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Selected Text</label>
-        <textarea id="ai-rewrite-input" rows="5" style="font-size: 12px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main); resize: vertical;" placeholder="Paste or select text to rewrite…"></textarea>
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Instruction</label>
-        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
-          <button class="btn-subtle tb-btn ai-preset-btn" data-preset="Make it more concise" style="font-size: 11px; padding: 3px 8px;">Concise</button>
-          <button class="btn-subtle tb-btn ai-preset-btn" data-preset="Make it more formal" style="font-size: 11px; padding: 3px 8px;">Formal</button>
-          <button class="btn-subtle tb-btn ai-preset-btn" data-preset="Simplify for a general audience" style="font-size: 11px; padding: 3px 8px;">Simplify</button>
-        </div>
-        <input id="ai-rewrite-instruction" type="text" style="font-size: 12px; padding: 7px 10px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-main);" placeholder="e.g. Make it more concise">
-      </div>
-      <div>
-        <button id="btn-ai-rewrite" class="btn-primary big-btn" style="font-size: 11.5px; padding: 5px 14px;">▶ Rewrite</button>
-      </div>
-      <div id="ai-rewrite-output" style="display: none;">
-        <div id="ai-rewrite-result" style="font-size: 12px; padding: 10px; border-radius: 4px; background: var(--bg-secondary); border: 1px solid var(--border-color); line-height: 1.5; white-space: pre-wrap;"></div>
-        <div style="display: flex; gap: 8px; margin-top: 6px;">
-          <button class="btn-subtle tb-btn ai-copy-btn" data-source="ai-rewrite-result" style="font-size: 11px; padding: 4px 10px;">📋 Copy</button>
-          <button class="btn-subtle tb-btn ai-send-rail-btn" data-source="ai-rewrite-result" style="font-size: 11px; padding: 4px 10px;">✍️ Send to Companion Rail</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Toast Notification -->
   <div id="toast" class="popover toast-hidden"></div>
 
@@ -1808,8 +1809,10 @@
     </div>
   </div>
 
+  <script src="core/update-notice.js"></script>
   <script src="input-dialog.js"></script>
   <script src="theme-choice.js"></script>
+  <script src="download-rows.js"></script>
   <script src="app-addresses.js"></script>
   <script src="tab-messages.js"></script>
   <script src="reader-sanitize.js"></script>
@@ -1817,6 +1820,9 @@
   <script src="page-loading.js"></script>
   <script src="site-warning.js"></script>
   <script src="menus.js"></script>
+  <script src="new-tab-menu.js"></script>
+  <script src="container-rules.js"></script>
+  <script src="containers-page.js"></script>
   <script src="bookmark-folders.js"></script>
   <script src="folder-history.js"></script>
   <script src="bookmark-edits.js"></script>

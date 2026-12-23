@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-23
+
+### Changed
+
+- The Containers page is rewritten in plain words, and says what containers keep apart and what they share. A proxy is now set with type, host and port, with a button that tests it. Four starter containers are offered when there are none.
+- A container can keep sites: going to one of them from another tab opens it in that container. Private and Claude tabs are never moved.
+- Deleting a container closes its open tabs first.
+- The Start page is a way to get somewhere. Under the search box it shows the sites you visited last and most, and your bookmarks, as tiles (the visited sites are left out when History is off, and searches are never shown). The three cards with marketing wording are replaced by a plain status: whether the shields are on and how many trackers they blocked this session, and whether secure DNS is on. Each opens the privacy settings.
+- The icons at the right end of the address bar, the shield counter and the Share tab button say in words what they do.
+- Closing the last tab closes the window, as other browsers do (the browser quits with its last window; on a Mac it stays open with no window). Settings > Interface > Tabs has "When I close the last tab" to open a new Start page instead. Tabs you closed can still be brought back with Ctrl+Shift+T in the next window, as long as your History settings keep what you visit; ephemeral tabs are never kept.
+- Updates work the same as in the other Recon Towers apps. The update message is the shared card at the bottom of the window (Restart to update, or Open the download page for a portable, .deb or Mac copy, and Later), Help has Restart to Update when one is ready, and the updater itself is the shared one. Restart to update quits the ordinary way first, and installing over a copy that is still running no longer fails.
+- Interface & Layout is grouped into Home and new tab, Toolbar, Tabs and Default browser, and each switch says what it shows or hides.
+- Appearance is one picker for colours, look and typeface, the same as in the other Recon Towers apps (recon-theme 0.7.0). Each look now also sits behind the Settings screen, not only the bars. Your saved colours and looks stay as they were; the typeface starts as "The theme's own".
+
+### Added
+
+- A small arrow beside "+" (also a right-click on "+", or holding it) opens a menu: New tab, New ephemeral tab (burns when closed), and New container tab with your containers listed by colour, plus Manage containers. Each line says what it does and shows its shortcut, and the menu works with the keyboard and a screen reader. A plain click on "+" still opens a normal tab.
+- Typefaces. Appearance offers Atkinson Hyperlegible Next, Lexend and OpenDyslexic (easier to read for some people), Inter, Literata and JetBrains Mono, and you can add a font file of your own (woff2, woff, ttf or otf). Your own fonts are kept in the browser's data folder and are never sent anywhere; you are responsible for the licence of a font you add. The typeface is used for the browser's own text and Reader View.
+- Read Aloud uses the same natural voices as RT Markdown Reader. Settings > Read Aloud downloads them once (about 400 MB, after asking, and they work offline), and offers the same voices and blended voices, pace, quality, warmth, breathing and a pronunciation list. Until they are downloaded, or on a page in a language they do not speak, your computer's own voice reads and says so. The voices come from the shared recon-core code, taken in at v0.7.0.
+- Settings explains in plain words what Gemini and IPFS are, with something safe to try, and the Gemini viewer shows a short introduction until you close it.
+- Ephemeral tabs open on their own start page, which says what is wiped when the tab closes, what is kept, and what sites and your network can still see.
+- Downloads. A button appears in the toolbar while something is downloading, with its progress, and stays until you have looked at what arrived. Ctrl+J opens it at any time, and there is a Downloads tab for the full list. Choose the folder, or be asked each time, in Settings > Downloads. Files that can run programs wait for you to say Keep before the browser will open them.
+- History settings: keep history or not, leave out searches or chosen sites, how long and how many pages to keep, and what to clear when you close the browser. The list of pages itself is in the History tab (Ctrl+H).
+
+### Fixed
+
+- Pages that set no background of their own, plain text files among them, showed black text on the dark window. They have a white background again, or a dark one when the page asks for dark.
+- The Start page gives RT Markdown Reader and RT Story Tracker their full names.
+- With the system’s password store locked (Linux with automatic login), the window could stay black for over a minute. The store is now only asked when something is saved in it.
+- Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.
+- A link that asks for a new tab (such as “See more results” on a Bing search) now opens a tab. It opened a bare window with no address bar, Back or Shields button. A sign-in window with its own size is still a window, and its title now starts with the site it shows.
+- With such a window in front, ⌘W / Ctrl+W closes it and Reload reloads it. Both acted on the tab behind it.
+- A container with a proxy no longer lets WebRTC go around it when Shields are off, which could show sites this computer's own address.
+- Clearing cookies or cache (from History, or on quitting) failed with an error and cleared nothing.
+- About: Check for Updates shows its answer on the page (up to date, available with a download link, ready to restart, or a plain error) and when it last checked. The description no longer claims things that are not true. It lists the open-source licences, opens the full Electron and Chromium notices, and Copy Version Details includes the system and the shared theme version.
+- Password Vault: the page no longer calls the encryption hardware-backed. It says what is true for your system (Windows account, Mac Keychain, or the Linux password store, with a warning when Linux has none), and exporting to CSV warns first that the file is not encrypted.
+- An ephemeral tab's label no longer covers the address bar text. In a narrow window the label shows as its icon, and the bar gives the whole width to what you type.
+- In the History tab, clearing the "Last 4 weeks" deleted all of your history. It now deletes only the last four weeks.
+- Lists in Settings use the window's height and scroll with the page, not in a short box of their own.
+- An empty bookmarks bar says what it is for, with a hint you can dismiss.
+- The Gemini viewer says Connecting until it is connected, then shows what the connection was, including a warning if a server's certificate has changed. A server that does not answer gets a plain message, Try Again and other places to start. The home page is one that answers, and you can change it.
+- Neon Glow now reaches the address bar, the workspace button and the strips under the address bar, so the window matches Settings.
+- The Main workspace button and Share tab are level with the tabs, and the Spotlight button no longer sits on top of the search icon.
+- Delete buttons in Settings (Workspaces, Containers) were unreadable on some looks.
+- Settings pages opened from a menu or Spotlight now load their lists, as they do when opened from the side list.
+
+### Removed
+
+- Recon AI removed for now. The robot button, its Settings page and its drawer are gone, and the browser no longer contacts Ollama on this computer at all. The code is kept on the `recon-ai-parked` branch.
+
 ## [1.11.3] - 2026-12-15
 
 ### Added

@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Windows checkouts use CRLF; browsers read both the same way
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
-const { lockBrowserWindow, lockWebviewPreferences, popupDecision, controlPopups } = require('../src/main/web-security.js');
+const { lockBrowserWindow, lockWebviewPreferences, popupDecision, wantsTab, controlPopups } = require('../src/main/web-security.js');
 const { internalPageName, isAllowedTabMessage, hasScheme } = require('../src/renderer/tab-messages.js');
 const { sanitizeArticle } = require('../src/renderer/reader-sanitize.js');
 const main = read('src/main/index.js');
@@ -49,7 +49,7 @@ describe('Issue #14: the browser window has no Node', () => {
   it('lists every channel the window uses', () => {
     const { bridge, calls } = loadBridge();
     const used = (kind) => [...renderer.matchAll(new RegExp(`ipcRenderer\\.${kind}\\(\\s*'([^']+)'`, 'g'))].map(m => m[1]);
-    const extra = { send: ['install-update-now', 'update:open-page'] }; // chosen by a ternary
+    const extra = {};
     for (const kind of ['invoke', 'send', 'on']) {
       const channels = [...used(kind), ...(extra[kind] || [])];
       assert.ok(channels.length > 0);
@@ -60,7 +60,7 @@ describe('Issue #14: the browser window has no Node', () => {
     assert.ok(calls.length > 100);
     // A channel written some other way would slip past this test
     const unchecked = [...renderer.matchAll(/ipcRenderer\.(?:invoke|send|on)\(\s*(?!')([^,)]*)/g)].map(m => m[1]);
-    assert.deepEqual(unchecked, ["ready ? 'install-update-now' : 'update:open-page'"]);
+    assert.deepEqual(unchecked, []);
   });
 
   it('refuses other channels, keeps the IPC event back, and serves only the app window', () => {
@@ -99,6 +99,7 @@ describe('Issue #14: the browser window has no Node', () => {
 describe('Issue #14: tabs and popups', () => {
   it('overrides whatever a webview asks for', () => {
     const prefs = lockWebviewPreferences({ nodeIntegration: true, contextIsolation: false, sandbox: false, preload: '/x.js', preloadURL: 'file:///x.js', nodeIntegrationInSubFrames: true, partition: 'p' });
+    assert.equal(prefs.transparent, false, 'a page with no background of its own is not see-through');
     assert.equal(prefs.nodeIntegration, false);
     assert.equal(prefs.contextIsolation, true);
     assert.equal(prefs.sandbox, true);
@@ -131,7 +132,65 @@ describe('Issue #14: tabs and popups', () => {
     const child = fake();
     tab.handlers['did-create-window']({ webContents: child });
     assert.equal(child.open({ url: 'file:///etc/passwd' }).action, 'deny');
-    assert.match(main, /contents\.getType\(\) === 'webview'\) \{\s*controlPopups\(contents\);/);
+    assert.match(main, /contents\.getType\(\) === 'webview'\) \{\s*const contentsId = contents\.id;\s*controlPopups\(contents, /);
+  });
+
+  it('opens a new-tab link as a tab, and leaves a sized sign-in window a window', () => {
+    const url = 'https://a.example/';
+    assert.equal(wantsTab({ url, disposition: 'foreground-tab', features: '' }), true);
+    assert.equal(wantsTab({ url, disposition: 'background-tab', features: '' }), true);
+    assert.equal(wantsTab({ url, disposition: 'new-window', features: '' }), true, 'Shift and click');
+    assert.equal(wantsTab({ url, disposition: 'new-window', features: 'width=500,height=600' }), false);
+    assert.equal(wantsTab({ url, disposition: 'foreground-tab', postBody: {} }), false, 'a form keeps what it sends');
+    for (const other of ['about:blank', '', 'file:///etc/passwd', 'javascript:alert(1)', 'recon-app://app/renderer/history.html']) {
+      assert.equal(wantsTab({ url: other, disposition: 'foreground-tab' }), false, other);
+    }
+  });
+
+  it('keeps the window when there is no tab to open beside, and names a popup by its site', () => {
+    const fake = () => {
+      const c = { handlers: {}, on: (n, f) => { c.handlers[n] = f; }, setWindowOpenHandler: (f) => { c.open = f; }, getURL: () => 'https://a.example/' };
+      return c;
+    };
+    const link = { url: 'https://b.example/', disposition: 'foreground-tab', features: '' };
+    const asked = [];
+    let tabThere = true;
+    const tab = fake();
+    controlPopups(tab, (url, background) => { asked.push([url, background]); return tabThere; });
+    assert.equal(tab.open(link).action, 'deny');
+    assert.deepEqual(asked, [[link.url, false]]);
+    tabThere = false;
+    assert.equal(tab.open(link).action, 'allow');
+
+    const child = fake();
+    const win = fake();
+    let title = '';
+    win.webContents = child;
+    win.setTitle = (text) => { title = text; };
+    tab.handlers['did-create-window'](win);
+    win.handlers['page-title-updated']({ preventDefault() {} }, 'Sign in');
+    assert.equal(title, 'a.example — Sign in');
+  });
+});
+
+describe('A popup in front', () => {
+  const { WindowManager } = require('../src/main/window-manager.js');
+
+  it('is what Close and Reload act on, not the tab behind it', () => {
+    const sent = [];
+    const browser = { webContents: { send: (channel) => sent.push(channel) } };
+    const popup = {};
+    const windows = Object.create(WindowManager.prototype);
+    windows.all = () => [browser];
+    windows.active = () => browser;
+    const acted = [];
+    const click = windows.onPage('menu-close-tab', (win) => acted.push(win));
+    click({}, popup);
+    assert.deepEqual([acted, sent], [[popup], []]);
+    click({}, browser);
+    click({}, undefined);
+    assert.deepEqual([acted.length, sent], [1, ['menu-close-tab', 'menu-close-tab']]);
+    for (const item of [/'CmdOrCtrl\+W',\s*click: windows\.onPage\('menu-close-tab'/, /'CmdOrCtrl\+R',\s*click: windows\.onPage\('menu-reload'/]) assert.match(main, item);
   });
 });
 
@@ -147,9 +206,10 @@ describe('Issue #14: what a tab may ask the window to do', () => {
   });
 
   const messages = {
-    'startpage.html': ['RECON_ACTION:TOGGLE_SHIELDS', 'RECON_ACTION:TOGGLE_DOH', 'RECON_ACTION:SHOW_TELEMETRY_INFO'],
+    'startpage.html': ['RECON_ACTION:OPEN_PRIVACY_SETTINGS'],
     'history.html': ['RECON_HISTORY_REQ:LOAD:', 'RECON_HISTORY_NAV:https://a/', 'RECON_HISTORY_DEL:1', 'RECON_HISTORY_CLEAR:all', 'RECON_HISTORY_CLEAR_QUIT:true'],
-    'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:gemini://a', 'RECON_GEMINI_NAV:gemini://a']
+    'gemini-viewer.html': ['RECON_GEMINI_REQ:LOAD:gemini://a', 'RECON_GEMINI_NAV:gemini://a'],
+    'downloads.html': ['RECON_DL_ACT:load']
   };
 
   it('accepts each message from its own page and from nowhere else', () => {
@@ -256,7 +316,7 @@ describe('Issue #14: Content-Security-Policy', () => {
     assert.doesNotMatch(renderer, /\son(click|error|load|change|input)="/);
   });
 
-  for (const name of ['startpage.html', 'history.html', 'gemini-viewer.html']) {
+  for (const name of ['startpage.html', 'history.html', 'gemini-viewer.html', 'downloads.html']) {
     it(`${name} runs its one script, matched by hash`, () => {
       const source = read(`src/renderer/${name}`);
       const scripts = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)];

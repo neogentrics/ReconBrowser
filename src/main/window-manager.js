@@ -61,6 +61,14 @@ class WindowManager {
     return true;
   }
 
+  /**
+   * A menu click for what acts on "this page". A popup has no tabs of its own, so with
+   * one in front `inPopup` acts on it; otherwise the tab behind it would be acted on.
+   */
+  onPage(channel, inPopup) {
+    return (_item, win) => (win && !this.all().includes(win) ? inPopup(win) : this.send(win, channel));
+  }
+
   /** Sends to every open window, optionally leaving one out. */
   broadcast(channel, payload, { except = null } = {}) {
     for (const win of this.all()) {

@@ -9,13 +9,17 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
-const { Updater, RELEASES_URL } = require('./updater');
+const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
+const { LICENCES, lockTag, bundledNoticeFiles } = require('./licences');
+const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
+const { DownloadManager } = require('./downloads');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
 const { ShieldsManager } = require('./shields2');
@@ -23,10 +27,8 @@ const { FilterSubscriptions } = require('./filter-subscriptions');
 const { CompanionRailManager } = require('./companion-rail');
 const { AudioGrabberManager } = require('./audio-grabber');
 const { ContainerManager } = require('./containers');
-const { OllamaManager } = require('./ollama');
-const ollamaManager = new OllamaManager();
 const { IPFSManager } = require('./ipfs');
-const { GeminiManager } = require('./gemini');
+const { GeminiManager, plainGeminiError } = require('./gemini');
 const { MigrationManager } = require('./migration');
 const { SpotlightManager } = require('./spotlight');
 const { WorkspaceManager } = require('./workspaces');
@@ -57,6 +59,8 @@ const { moveWindowStorage, electronStorage } = require('./storage-move');
 const { themeMenuItems } = require('./theme-menu');
 // The shared theme list. The Themes menu and the window's picker are built from it.
 const THEMES = require('../renderer/shared/theme/themes.json');
+const LOOKS = require('../renderer/shared/theme/looks.json');
+const FONTS = require('../renderer/shared/theme/fonts.json');
 
 // The browser's own pages have their own address type. This must come before 'ready'.
 protocol.registerSchemesAsPrivileged([SCHEME_PRIVILEGES]);
@@ -144,6 +148,29 @@ ipcMain.on('themes:list', (event) => {
   event.returnValue = THEMES;
 });
 
+ipcMain.on('themes:lists', (event) => {
+  event.returnValue = { looks: LOOKS, fonts: FONTS };
+});
+
+// Fonts a person adds (recon-theme 0.7.0): plain files in <data folder>/fonts. The folder side checks every name and file again,
+// and only the browser's own window may ask.
+let fontFolder = null;
+const addedFonts = async () => {
+  if (!fontFolder) {
+    const { createFolderStorage } = await import(pathToFileURL(path.join(__dirname, '../renderer/shared/theme/fonts-folder.mjs')).href);
+    fontFolder = createFolderStorage(path.join(app.getPath('userData'), 'fonts'));
+  }
+  return fontFolder;
+};
+const fontsFor = (event, use) => {
+  if (!isBrowserUi(event.sender)) throw new Error('Fonts can only be changed from the browser window.');
+  return addedFonts().then(use);
+};
+ipcMain.handle('fonts:list', (event) => fontsFor(event, (fonts) => fonts.list()));
+ipcMain.handle('fonts:read', (event, id) => fontsFor(event, (fonts) => fonts.read(id)));
+ipcMain.handle('fonts:write', (event, meta, bytes) => fontsFor(event, (fonts) => fonts.write(meta, new Uint8Array(bytes))));
+ipcMain.handle('fonts:remove', (event, id) => fontsFor(event, (fonts) => fonts.remove(id)));
+
 ipcMain.on('privacy:page-config', (event) => {
   const frame = event.senderFrame;
   event.returnValue = !frame || isBrowserUi(event.sender)
@@ -154,7 +181,8 @@ ipcMain.on('privacy:page-config', (event) => {
 function applyWebRtcPolicy(contents, url = contents.getURL()) {
   if (contents.isDestroyed()) return;
   // In the Claude container WebRTC may not go around the proxy, whatever the Shields switch says
-  if (localControl.isClaudeSession(contents.session)) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  // A container with a proxy is held to the same rule: WebRTC would otherwise show this computer's own address
+  if (localControl.isClaudeSession(contents.session) || containerManager.hasProxy(contents.session)) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   else contents.setWebRTCIPHandlingPolicy(privacy.webrtcPolicy(url));
 }
 const refreshWebRtcPolicy = () => electronWebContents.getAllWebContents().forEach(c => applyWebRtcPolicy(c));
@@ -250,6 +278,39 @@ function warnOfBadSite(details, host, listed) {
 }
 app.on('session-created', protectSession);
 
+const downloads = new DownloadManager({
+  dir: app.getPath('userData'),
+  systemFolder: () => app.getPath('downloads'),
+  changed: () => windows.broadcast('downloads-changed'),
+  unsafe: (host) => Boolean(badSites.match(host)),
+  remembers: () => historyManager.getSettings().enabled && !historyManager.clearsOnExit(),
+  shell
+});
+app.on('session-created', (ses) => downloads.attach(ses));
+const { registerVoices } = require('./voice-service');
+// Read Aloud with the natural voices. RECON_FAKE_TTS: tests download nothing and hear a tone.
+registerVoices({
+  ipcMain, dialog, BrowserWindow, shell,
+  net: require('electron').net, utilityProcess: require('electron').utilityProcess, app,
+  appRoot: path.join(__dirname, '..', '..'),
+  broadcast: (channel, ...args) => windows.broadcast(channel, ...args),
+  fake: process.env.RECON_FAKE_TTS === '1'
+});
+ipcMain.handle('downloads:list', () => downloads.list());
+ipcMain.handle('downloads:act', (_event, { action, id }) => downloads.act(String(action), String(id || '')));
+ipcMain.handle('downloads:get-settings', () => downloads.getSettings());
+ipcMain.handle('downloads:set-settings', (_event, patch = {}) => {
+  // A folder is chosen in the system's own dialog. The page can only put it back to the usual one.
+  const { ask, alwaysShowButton, folder } = patch;
+  return downloads.setSettings({ ask, alwaysShowButton, ...(folder === null ? { folder } : {}) });
+});
+ipcMain.handle('downloads:choose-folder', async (event) => {
+  const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+    title: 'Choose where downloads are saved', defaultPath: downloads.folder(), properties: ['openDirectory', 'createDirectory']
+  });
+  return picked.canceled || !picked.filePaths[0] ? downloads.getSettings() : downloads.setSettings({ folder: picked.filePaths[0] });
+});
+
 // Claude link: the optional read-only local interface. Off until turned on in Settings.
 const localControl = createLocalControl({
   userData: app.getPath('userData'),
@@ -317,9 +378,14 @@ function buildMenu() {
           click: (_item, win) => windows.send(win, 'menu-open-history')
         },
         {
+          label: 'Downloads',
+          accelerator: 'CmdOrCtrl+J',
+          click: (_item, win) => windows.send(win, 'menu-open-downloads')
+        },
+        {
           label: 'Close Tab',
           accelerator: 'CmdOrCtrl+W',
-          click: (_item, win) => windows.send(win, 'menu-close-tab')
+          click: windows.onPage('menu-close-tab', (popup) => popup.close())
         },
         { type: 'separator' },
         { role: 'close', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W' },
@@ -355,12 +421,12 @@ function buildMenu() {
         {
           label: 'Reload',
           accelerator: 'CmdOrCtrl+R',
-          click: (_item, win) => windows.send(win, 'menu-reload')
+          click: windows.onPage('menu-reload', (popup) => popup.webContents.reload())
         },
         {
           label: 'Force Reload',
           accelerator: 'CmdOrCtrl+Shift+R',
-          click: (_item, win) => windows.send(win, 'menu-reload')
+          click: windows.onPage('menu-reload', (popup) => popup.webContents.reloadIgnoringCache())
         },
         { type: 'separator' },
         {
@@ -416,6 +482,10 @@ function buildMenu() {
           label: 'New Container Tab...',
           accelerator: 'CmdOrCtrl+Alt+T',
           click: (_item, win) => windows.send(win, 'menu-new-container-tab')
+        },
+        {
+          label: 'Downloads (Ctrl+J)',
+          click: (_item, win) => windows.send(win, 'menu-open-downloads')
         },
         { type: 'separator' },
         {
@@ -474,6 +544,11 @@ function buildMenu() {
           click: (_item, win) => windows.send(win, 'menu-shortcuts')
         },
         { type: 'separator' },
+        // Kept here after Later on the update card, until the person restarts
+        ...(updater?.status?.state === 'ready' ? [{
+          label: `Restart to Update (${updater.status.version})`,
+          click: () => updater.installNow()
+        }] : []),
         {
           label: 'Check for Updates…',
           click: (_item, win) => {
@@ -507,7 +582,14 @@ function setupDefaultSession() {
 
 // Runs once per process. Every window shows the update message.
 function startUpdater() {
-  updater = new Updater((status) => windows.broadcast('updater-status', status));
+  updater = new Updater((status) => {
+    windows.broadcast('updater-status', status);
+    buildMenu();
+  }, {
+    owner: 'neogentrics', repo: 'ReconBrowser',
+    userAgent: 'ReconBrowser',
+    disableEnv: 'RB_DISABLE_UPDATES'
+  });
   updater.start();
 }
 
@@ -838,6 +920,7 @@ ipcMain.on('reset-blocked-count', () => {
 });
 
 ipcMain.handle('get-app-info', () => {
+  const root = path.join(__dirname, '..', '..');
   return {
     name: 'Recon Browser',
     version: app.getVersion() || '1.2.0',
@@ -845,8 +928,26 @@ ipcMain.handle('get-app-info', () => {
     chrome: process.versions.chrome,
     node: process.versions.node,
     os: `${process.platform} ${process.arch}`,
+    osName: `${os.type()} ${os.release()} (${process.arch})`,
+    theme: lockTag(root, 'theme.lock'),
+    core: lockTag(root, 'core.lock'),
+    licences: LICENCES,
     year: new Date().getFullYear()
   };
+});
+
+// About > Check for Updates: the answer is shown on the page, with when it was asked
+ipcMain.handle('update:check', async () => {
+  if (!updater) return { state: 'error', message: 'Updates are not being checked in this copy.', checkedAt: Date.now() };
+  const status = await updater.check({ silent: false });
+  return { ...status, current: app.getVersion(), url: status.url || updater.status?.url || updater.releasesUrl, checkedAt: Date.now() };
+});
+
+ipcMain.handle('about:open-notices', async () => {
+  const files = bundledNoticeFiles();
+  if (!files.length) return { error: 'The full notices come with the installed program. They are not in this development copy.' };
+  for (const file of files) await shell.openPath(file);
+  return { opened: files.length };
 });
 
 ipcMain.on('open-external-url', (event, url) => {
@@ -858,7 +959,7 @@ ipcMain.on('open-external-url', (event, url) => {
 // Opened in a Recon Browser tab. Handing it to the system could come straight back
 // here (when this is the default browser) without the address.
 function openUpdatePage(win) {
-  windows.send(win, 'open-link-new-tab', { url: updater?.status?.url || RELEASES_URL });
+  windows.send(win, 'open-link-new-tab', { url: updater?.status?.url || updater?.releasesUrl || 'https://github.com/neogentrics/ReconBrowser/releases/latest' });
 }
 
 async function checkForUpdatesInteractive(win) {
@@ -896,7 +997,7 @@ async function checkForUpdatesInteractive(win) {
       ...opts,
       type: 'warning',
       message: 'Couldn’t check for updates',
-      detail: `${res.message || 'Check your internet connection and try again.'}\n\nYou can always find new versions at:\n${RELEASES_URL}`
+      detail: `${res.message || 'Check your internet connection and try again.'}\n\nYou can always find new versions at:\n${updater.releasesUrl}`
     });
   }
 }
@@ -953,20 +1054,41 @@ ipcMain.handle('vault:save', (event, cred) => withoutPasswords([vault.addOrUpdat
 ipcMain.handle('vault:delete', (event, id) => vault.delete(id));
 ipcMain.handle('vault:generate-password', (event, options) => vault.generatePassword(options));
 ipcMain.handle('vault:is-available', () => vault.isAvailable());
+ipcMain.handle('vault:protection', () => vaultProtection({
+  platform: process.platform,
+  available: vault.isAvailable(),
+  backend: process.platform === 'linux' && typeof safeStorage.getSelectedStorageBackend === 'function' ? safeStorage.getSelectedStorageBackend() : ''
+}));
 
 // ==========================================================================
 // Browsing History IPC Handlers (v1.4.0)
 // ==========================================================================
-let historyClearOnQuit = false;
+// Cookies and cache belong to sessions: the browser's own and each container's.
+async function clearSiteData({ cookies = false, cache = false }) {
+  if (!cookies && !cache) return;
+  const partitions = new Set(['persist:recon_default', ...containerManager.getAll().map(c => containerManager.getPartitionKey(c.id))]);
+  const sessions = [session.defaultSession, ...[...partitions].map(p => session.fromPartition(p))];
+  await Promise.all(sessions.flatMap(ses => [
+    ...(cookies ? [ses.clearStorageData()] : []),
+    ...(cache ? [ses.clearCache()] : [])
+  ]));
+}
+ipcMain.handle('history:get-settings', () => historyManager.getSettings());
+ipcMain.handle('history:set-settings', (event, patch) => historyManager.setSettings(patch));
+ipcMain.handle('history:usage', () => historyManager.usage());
+ipcMain.handle('history:clear-data', async (event, { range, kinds = {} }) => {
+  if (kinds.history) historyManager.clear(range);
+  await clearSiteData(kinds);
+  return true;
+});
 ipcMain.handle('history:get-all', () => historyManager.getAll());
+ipcMain.handle('history:start-tiles', () => historyManager.startTiles());
 ipcMain.handle('history:get-grouped', (event, query) => historyManager.getGroupedByDay(query));
 ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));
 ipcMain.handle('history:clear', (event, range) => historyManager.clear(range));
-ipcMain.handle('history:get-clear-on-quit', () => historyClearOnQuit);
 ipcMain.handle('history:set-clear-on-quit', (event, val) => {
-  historyClearOnQuit = Boolean(val);
-  return historyClearOnQuit;
+  return historyManager.setSettings({ exit: { history: Boolean(val) } }).exit.history;
 });
 
 // ==========================================================================
@@ -1123,6 +1245,17 @@ ipcMain.handle('sync:export-vault-csv', async (event) => {
   try {
     const all = vault.getAll();
     const today = new Date().toISOString().slice(0, 10);
+    // The file is plain text: say so before anything is written
+    const sure = await dialog.showMessageBox(dialogParent(event), {
+      type: 'warning',
+      title: 'Export Passwords to CSV',
+      message: 'Export your passwords to a file?',
+      detail: 'A CSV file is not encrypted. Anyone who can open the file can read every password in it. Save it somewhere private, and delete it when you are done.',
+      buttons: ['Export', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1
+    });
+    if (sure.response !== 0) return { canceled: true };
     const res = await dialog.showSaveDialog(dialogParent(event), {
       title: 'Export Passwords to CSV',
       defaultPath: `recon_passwords_${today}.csv`,
@@ -1228,12 +1361,23 @@ ipcMain.handle('audio-grabber:delete-clip', (event, id) => audioGrabberManager.d
 // ==========================================================================
 ipcMain.handle('containers:get-all', () => containerManager.getAll());
 ipcMain.handle('containers:get', (event, id) => containerManager.getContainer(id));
+const tellWindows = (channel, payload) => BrowserWindow.getAllWindows().forEach(win => win.webContents.send(channel, payload));
 ipcMain.handle('containers:save', async (event, data) => {
   const saved = containerManager.saveContainer(data);
   await containerManager.proxiesApplied(); // before the window opens a tab with it
+  refreshWebRtcPolicy();
+  tellWindows('containers-changed');
   return saved;
 });
-ipcMain.handle('containers:delete', (event, id) => containerManager.deleteContainer(id));
+ipcMain.handle('containers:delete', async (event, id) => {
+  if (!id || id === 'default') return false;
+  tellWindows('container-removed', { id });
+  await new Promise(resolve => setTimeout(resolve, 300)); // its tabs close before its data is erased
+  const removed = containerManager.deleteContainer(id);
+  tellWindows('containers-changed');
+  return removed;
+});
+ipcMain.handle('containers:test-proxy', (event, rules) => containerManager.testProxy(rules));
 ipcMain.handle('containers:clear-data', (event, id) => containerManager.clearContainerData(id));
 ipcMain.handle('containers:wipe-ephemeral', (event, key) => containerManager.wipeEphemeralPartition(key));
 ipcMain.handle('containers:get-partition-key', (event, { containerId, isEphemeral, ephemeralId }) => {
@@ -1258,7 +1402,8 @@ function isSecureStorage() {
 
 function loadLinks() {
   if (linksMemory) return { ...linksMemory };
-  if (!isSecureStorage()) return {};
+  // Nothing saved: the system's key store is left alone. Asking it can stall the whole app when it is locked.
+  if (!fs.existsSync(linksFile()) || !isSecureStorage()) return {};
   try {
     const raw = fs.readFileSync(linksFile());
     const decrypted = safeStorage.decryptString(raw);
@@ -1361,7 +1506,6 @@ ipcMain.handle('app-link:get-status', async () => {
 
   return {
     enabled: true,
-    safe: isSecureStorage(),
     apps: catalogWithStatus
   };
 });
@@ -1426,14 +1570,6 @@ ipcMain.handle('app-link:send-clip', async (event, { appId, clipOptions }) => {
   }
 });
 
-// Recon AI — Ollama IPC Handlers (v1.8.0)
-ipcMain.handle('ollama:check', () => ollamaManager.checkConnection());
-ipcMain.handle('ollama:list-models', () => ollamaManager.listModels());
-ipcMain.handle('ollama:summarize', (event, { text, model, maxWords }) => ollamaManager.summarize(text, model, maxWords));
-ipcMain.handle('ollama:extract-claims', (event, { text, model }) => ollamaManager.extractClaims(text, model));
-ipcMain.handle('ollama:ask', (event, { question, context, model }) => ollamaManager.askQuestion(question, context, model));
-ipcMain.handle('ollama:rewrite', (event, { text, instruction, model }) => ollamaManager.rewriteSelection(text, instruction, model));
-
 // Decentralized Gateway IPC Handlers (v1.9.0)
 ipcMain.handle('ipfs:resolve', async (event, { uri, preferredGateway }) => {
   return await ipfsManager.resolveUrl(uri, preferredGateway);
@@ -1448,7 +1584,12 @@ ipcMain.handle('gemini:fetch', async (event, { url, contentsId }) => {
   await containerManager.proxiesApplied();
   const refusal = geminiRefusal(askedTab(event, contentsId), containerManager);
   if (refusal) return { status: 53, error: refusal, url };
-  return await geminiManager.fetch(url);
+  try {
+    return await geminiManager.fetch(url);
+  } catch (err) {
+    console.warn('[Gemini]', err.message);
+    return { failed: true, error: plainGeminiError(err), url };
+  }
 });
 ipcMain.handle('migration:audit', async () => {
   return await migrationManager.runAuditAndMigrate();
@@ -1495,7 +1636,21 @@ ipcMain.handle('menu:show', (event, request) => {
 // Context menu & history logging on web contents
 app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
-    controlPopups(contents);
+    const contentsId = contents.id;
+    controlPopups(contents, (url, background) => {
+      // Once the tab is closed there is nothing to open beside, and no container to take
+      if (contents.isDestroyed()) return false;
+      return windows.send(windows.windowFor(contents), 'open-link-new-tab', { url, contentsId, background });
+    });
+    contents.once('destroyed', () => downloads.forget(contentsId));
+
+    // A site kept for one container opens there when a tab outside it goes to it
+    contents.on('will-navigate', (event, url) => {
+      const target = containerManager.assignedElsewhere(contents.session, url);
+      if (!target) return;
+      event.preventDefault();
+      contents.hostWebContents?.send('open-in-assigned-container', { url, containerId: target, contentsId });
+    });
 
     // A private tab's session is kept in memory only, and its visits are not
     // written anywhere either. The same goes for Claude tabs. Not even to retitle an entry made by another tab.
@@ -1765,6 +1920,15 @@ const startup = app.whenReady().then(async () => {
     console.warn('[Recon Migration] Startup audit warning:', err.message);
   }
   applyDohConfig();
+  // What should have gone when the browser last closed goes now, if closing did not finish it
+  try {
+    if (historyManager.clearsOnExit()) historyManager.clear('all');
+    else historyManager.prune();
+    await clearSiteData(historyManager.getSettings().exit);
+  } catch (err) {
+    console.warn('[Recon History] Could not clear on start:', err.message);
+  }
+  setInterval(() => historyManager.prune(), 60 * 60 * 1000).unref();
   await initAppLink();
   // So Recon Towers apps list this one as installed even when it isn't running
   recordInstalled({ app, shared: sharedFolder({ home: app.getPath('home') }) });
@@ -1772,6 +1936,7 @@ const startup = app.whenReady().then(async () => {
   filterLists.loadSaved();
   badSites.load();
   setupDefaultSession();
+  downloads.attach(session.defaultSession);
   if (!await bringStorageAcross()) {
     app.quit();
     return;
@@ -1804,11 +1969,12 @@ app.on('second-instance', (_event, argv, cwd) => {
 
 app.on('will-quit', async () => {
   localControl.shutdown(); // first and at once: its socket must not outlive the app
-  if (historyClearOnQuit) {
+  if (historyManager.clearsOnExit()) {
     try {
       historyManager.clear('all');
     } catch {}
   }
+  clearSiteData(historyManager.getSettings().exit).catch(() => {});
   if (appLinkInstance) {
     await appLinkInstance.stop();
     appLinkInstance = null;

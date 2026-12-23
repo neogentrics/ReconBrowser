@@ -10,7 +10,8 @@ const require = createRequire(import.meta.url);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-sync-'));
-const main = read('src/main/index.js');
+// The window's channels are answered in index.js and in the modules that register their own (the voices).
+const main = read('src/main/index.js') + read('src/main/voice-service.js');
 const renderer = read('src/renderer/renderer.js');
 
 // The real modules, with a stand-in for Electron

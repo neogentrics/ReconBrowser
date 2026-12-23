@@ -395,3 +395,22 @@ describe('Claude link in the app', () => {
     assert.deepEqual(TOOLS.map(x => x.name).filter(n => /claude/i.test(n)), []);
   });
 });
+
+// A locked key store can stall the whole app, so it is not asked while nothing is saved
+{
+  const { default: fs } = await import('node:fs');
+  const { default: os } = await import('node:os');
+  const { default: path } = await import('node:path');
+  const { default: assert } = await import('node:assert/strict');
+  const { Connections } = (await import('../src/main/local-control/connections.js')).default;
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-nokeys-'));
+  let asked = 0;
+  const safe = { available: () => { asked++; return false; }, encrypt: () => Buffer.alloc(0), decrypt: () => '[]' };
+  assert.equal(new Connections({ folder, safe }).count, 0);
+  assert.equal(asked, 0, 'no saved connections: the key store is not asked');
+  fs.writeFileSync(path.join(folder, 'connections.bin'), 'x');
+  assert.equal(new Connections({ folder, safe }).count, 0);
+  assert.equal(asked, 1, 'saved connections: it is asked');
+  fs.rmSync(folder, { recursive: true, force: true });
+  console.log('✓ the key store is left alone while nothing is saved');
+}

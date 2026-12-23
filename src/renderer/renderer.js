@@ -47,8 +47,6 @@ const btnCloseSettingsModal = document.getElementById('btn-close-settings-modal'
 const btnCloseSettingsModalFooter = document.getElementById('btn-close-settings-modal-footer');
 const settingsNavBtns = document.querySelectorAll('.settings-nav-btn');
 const settingsPanels = document.querySelectorAll('.settings-panel');
-const selectTheme = document.getElementById('select-theme');
-const selectAspect = document.getElementById('select-aspect');
 const selectEngine = document.getElementById('select-engine');
 const selectHomeDest = document.getElementById('select-home-dest');
 const customHomeGroup = document.getElementById('custom-home-group');
@@ -168,8 +166,9 @@ let ttsSpeaking = false;
 let ttsPaused = false;
 
 // Helper to resolve startpage URL
-function getStartPageURL() {
-  return pageURL('startpage.html');
+/** An ephemeral tab has its own start page. Its name ends in startpage.html, so it counts as one everywhere. */
+function getStartPageURL(ephemeral = false) {
+  return pageURL(ephemeral ? 'ephemeral-startpage.html' : 'startpage.html');
 }
 
 // Helper to resolve history page URL (v1.8.0 dedicated tab)
@@ -188,8 +187,16 @@ function openHistoryTab() {
 }
 
 // Helper to resolve Gemini viewer URL (v1.9.0 Decentralized Gateway)
+const DEFAULT_GEMINI_HOME = 'gemini://geminiprotocol.net/';
+
+/** The person's Gemini home page. The old built-in one stopped answering, so it is not kept. */
+function geminiHome() {
+  const saved = (localStorage.getItem('recon_gemini_home') || '').trim();
+  return saved.startsWith('gemini://') ? saved : DEFAULT_GEMINI_HOME;
+}
+
 function getGeminiViewerURL(url) {
-  const target = url || 'gemini://geminispace.info';
+  const target = url || geminiHome();
   return `${pageURL('gemini-viewer.html')}?url=${encodeURIComponent(target)}`;
 }
 
@@ -273,10 +280,17 @@ const DEFAULT_CONTAINERS_CLIENT = [
   { id: 'social', name: 'Social', icon: '💬', color: '#ec4899', proxy: '', isDefault: false }
 ];
 let activeContainers = [...DEFAULT_CONTAINERS_CLIENT];
+let containersLoaded = false; // until then the list above is only a stand-in
+
+/** The container a tab should open in for an address: the one the site is kept for, or else the one asked for. */
+function containerFor(url, containerId) {
+  if (containerId === claudeLink.CONTAINER.id || containerId === 'ephemeral') return containerId;
+  return window.containerRules.assignedContainer(activeContainers, url) || containerId;
+}
 
 function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
   const id = nextTabId++;
-  const url = upToDate(initialUrl || getStartPageURL(), window.location.href);
+  const url = upToDate(initialUrl || getStartPageURL(isEphemeral || containerId === 'ephemeral'), window.location.href);
   const isStart = url.includes('startpage.html');
   const isHistory = url.includes('history.html');
   const title = isStart ? 'Recon Start' : (isHistory ? 'Recon History' : 'New Tab');
@@ -296,7 +310,13 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     containerObj = { id: 'ephemeral', name: 'Ephemeral (Burn on Close)', icon: '🔥', color: '#ef4444', isEphemeral: true };
   } else {
     const list = activeContainers.length > 0 ? activeContainers : DEFAULT_CONTAINERS_CLIENT;
-    containerObj = list.find(c => c.id === containerId) || list[0];
+    containerObj = list.find(c => c.id === containerId);
+    if (!containerObj) {
+      // Deleted since (a closed tab being reopened): it opens in the default one. Before the list has arrived, the tab keeps
+      // the container asked for, and with it that container's storage and proxy.
+      if (containersLoaded) containerId = 'default';
+      containerObj = containersLoaded ? list[0] : { id: containerId, name: 'Container', icon: '📦', color: '#64748b' };
+    }
   }
 
   // Generate partition key
@@ -325,11 +345,11 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
   tabEl.style.setProperty('--tab-container-color', containerObj.color);
 
   const containerBadgeHtml = `<div class="tab-container-strip" style="background-color: ${containerObj.color};"></div>`;
-  const iconDisplay = isStart ? '⚡' : (isHistory ? '🕒' : (containerObj.isEphemeral ? '🔥' : (containerObj.id !== 'default' ? containerObj.icon : '🌐')));
+  const iconDisplay = containerObj.isEphemeral ? '🔥' : (isStart ? '⚡' : (isHistory ? '🕒' : (containerObj.id !== 'default' ? containerObj.icon : '🌐')));
 
   tabEl.innerHTML = `
     ${containerBadgeHtml}
-    <span class="tab-favicon">${iconDisplay}</span>
+    <span class="tab-favicon">${escapeHtml(iconDisplay)}</span>
     <span class="tab-title">${title}</span>
     <span class="tab-muted-mark" title="Muted" aria-label="Muted">🔇</span>
     <span class="tab-close" title="Close Tab (Ctrl+W)">×</span>
@@ -347,6 +367,11 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     tabEl.classList.remove('tab-dragging');
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('tab-drag-over-left', 'tab-drag-over-right'));
     draggedTabEl = null;
+  });
+
+  // Going from the tab's title to its close button enters a new element, which has to accept the drag too
+  tabEl.addEventListener('dragenter', (e) => {
+    if (draggedTabEl) e.preventDefault();
   });
 
   tabEl.addEventListener('dragover', (e) => {
@@ -534,38 +559,7 @@ function wireWebviewEvents(tabData, webviewEl) {
     if (!msg.startsWith('RECON_')) return;
     if (!isAllowedTabMessage(msg, webviewAddress(webviewEl), window.location.href, tabData)) return;
     if (isZapMessage(msg)) tabData.zapperArmed = false; // one zap each time it is started
-    if (msg === 'RECON_ACTION:TOGGLE_SHIELDS') {
-      if (tabData && tabData.shieldsPaused) {
-        tabData.shieldsPaused = false;
-        popoverToggleSite.checked = true;
-        let domain = 'startpage';
-        if (tabData.url && !tabData.url.includes('startpage.html')) {
-          domain = siteOf(tabData.url);
-        }
-        ipcRenderer.send('set-site-shields', { host: domain, enabled: true });
-        updateShieldsPopoverDisplay();
-        syncThemeToWebview(tabData);
-        showToast('Recon Shields: Resumed for this site');
-      } else {
-        shieldsGlobalActive = !shieldsGlobalActive;
-        toggleAdblock.checked = shieldsGlobalActive;
-        popoverOptAdblock.checked = shieldsGlobalActive;
-        localStorage.setItem('recon_shields_active', String(shieldsGlobalActive));
-        localStorage.setItem('recon_opt_adblock', String(shieldsGlobalActive));
-        ipcRenderer.send('toggle-shields', shieldsGlobalActive);
-        updateShieldsPopoverDisplay();
-        tabs.forEach(tab => syncThemeToWebview(tab));
-        showToast(shieldsGlobalActive ? 'Recon Shields: Active' : 'Recon Shields: Paused');
-      }
-    } else if (msg === 'RECON_ACTION:TOGGLE_DOH') {
-      const current = localStorage.getItem('recon_doh_enabled') !== 'false';
-      const next = !current;
-      localStorage.setItem('recon_doh_enabled', String(next));
-      if (toggleDoh) toggleDoh.checked = next;
-      ipcRenderer.send('toggle-doh', next);
-      tabs.forEach(tab => syncThemeToWebview(tab));
-      showToast(dohMessage(next));
-    } else if (msg === 'RECON_ACTION:SHOW_TELEMETRY_INFO') {
+    if (msg === 'RECON_ACTION:OPEN_PRIVACY_SETTINGS') {
       openSettingsModal('privacy');
     } else if (msg.startsWith('RECON_ZAP:')) {
       const selector = msg.replace('RECON_ZAP:', '').trim();
@@ -578,8 +572,9 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_REQ:LOAD:')) {
       const q = msg.replace('RECON_HISTORY_REQ:LOAD:', '').trim();
-      const clearOnQuit = localStorage.getItem('recon_history_clear_on_quit') === 'true';
-      replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${clearOnQuit};`);
+      ipcRenderer.invoke('history:get-settings').then(settings => {
+        replyToPage(webviewEl, 'history.html', `document.getElementById('toggle-page-clear-on-quit').checked = ${Boolean(settings.exit.history)};`);
+      });
       ipcRenderer.invoke('history:get-grouped', q).then(groups => {
         replyToPage(webviewEl, 'history.html', `if (typeof window.renderHistoryData === 'function') window.renderHistoryData(${JSON.stringify(groups)}, ${JSON.stringify(q)});`);
       });
@@ -608,10 +603,11 @@ function wireWebviewEvents(tabData, webviewEl) {
       }
     } else if (msg.startsWith('RECON_HISTORY_CLEAR_QUIT:')) {
       const val = msg.replace('RECON_HISTORY_CLEAR_QUIT:', '').trim() === 'true';
-      // Saved too, because every new window re-sends the stored value on load
-      localStorage.setItem('recon_history_clear_on_quit', String(val));
-      if (toggleHistoryClearOnQuit) toggleHistoryClearOnQuit.checked = val;
       ipcRenderer.invoke('history:set-clear-on-quit', val);
+    } else if (msg.startsWith('RECON_DL_ACT:')) {
+      const [action, id] = msg.slice('RECON_DL_ACT:'.length).split(':');
+      if (action === 'load') refreshDownloads();
+      else ipcRenderer.invoke('downloads:act', { action, id });
     } else if (msg.startsWith('RECON_GEMINI_REQ:LOAD:')) {
       const gUrl = msg.replace('RECON_GEMINI_REQ:LOAD:', '').trim();
       ipcRenderer.invoke('gemini:fetch', { url: gUrl, contentsId: webviewEl.getWebContentsId() }).then(res => {
@@ -766,7 +762,7 @@ function leaveWarning(tab) {
   }
   // Nothing under the warning to return to, as in a new tab
   if (way === 'back' || !shown || shown === 'about:blank') {
-    navigate(tab.webviewEl, getStartPageURL());
+    navigate(tab.webviewEl, getStartPageURL(tab.isEphemeral));
     return;
   }
   if (tab.loadError) {
@@ -920,6 +916,7 @@ function updateSuspenderStats() {
 function switchTab(id) {
   if (!tabs.has(id)) return;
   toolbarMenus.closeAll();
+  queueMicrotask(() => { if (typeof downloadsList !== 'undefined') renderDownloads(); });
   activeTabId = id;
 
   const targetTab = tabs.get(id);
@@ -967,6 +964,45 @@ function switchTab(id) {
   }
 }
 
+// ---- Closing the last tab: close the window (the default), or open a new Start page ----
+const lastTabChoice = () => (localStorage.getItem('recon_last_tab') === 'start-page' ? 'start-page' : 'close');
+const CLOSED_TABS_KEY = 'recon_closed_tabs';
+
+/** Closed tabs live in memory only. When the window is about to go, they are handed to the next window, but only if the person's
+ *  History settings keep what they visit (kept at all, and not wiped when the browser closes). Ephemeral tabs are never in the list. */
+async function keepClosedTabsForNextWindow() {
+  try {
+    const settings = await ipcRenderer.invoke('history:get-settings');
+    const keeps = settings.enabled && !settings.exit?.history && settings.keepDays !== -1;
+    if (keeps && closedTabs.length) localStorage.setItem(CLOSED_TABS_KEY, JSON.stringify(closedTabs.filter(tab => !tab.isEphemeral)));
+    else localStorage.removeItem(CLOSED_TABS_KEY);
+  } catch {
+    localStorage.removeItem(CLOSED_TABS_KEY);
+  }
+}
+
+async function lastTabClosed() {
+  if (lastTabChoice() === 'start-page') {
+    createTab();
+    return;
+  }
+  await keepClosedTabsForNextWindow();
+  window.close();
+}
+
+// A window that opens takes the list the last one left, once
+try {
+  const left = JSON.parse(localStorage.getItem(CLOSED_TABS_KEY) || '[]');
+  localStorage.removeItem(CLOSED_TABS_KEY);
+  if (Array.isArray(left)) closedTabs = left.filter(tab => tab && typeof tab.url === 'string' && !tab.isEphemeral).slice(-tabOrder.MOST_CLOSED);
+} catch {}
+
+const selectLastTab = document.getElementById('select-last-tab');
+if (selectLastTab) {
+  selectLastTab.value = lastTabChoice();
+  selectLastTab.addEventListener('change', () => localStorage.setItem('recon_last_tab', selectLastTab.value === 'start-page' ? 'start-page' : 'close'));
+}
+
 /** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. */
 function closeTab(id, { remember = true } = {}) {
   if (!tabs.has(id)) return;
@@ -997,7 +1033,8 @@ function closeTab(id, { remember = true } = {}) {
   updateSuspenderStats();
 
   if (tabs.size === 0) {
-    createTab();
+    // A person closing the last tab ends the window (their choice, below); a tab closed by the browser itself never does
+    if (remember) lastTabClosed(); else createTab();
   } else if (activeTabId === id) {
     const remaining = Array.from(tabs.keys());
     switchTab(remaining[remaining.length - 1]);
@@ -1017,7 +1054,7 @@ function onTabNavigated(id, newUrl) {
   const isStart = newUrl.includes('startpage.html');
   const faviconEl = tab.tabEl.querySelector('.tab-favicon');
   if (faviconEl) {
-    const icon = isStart ? '⚡' : (tab.isEphemeral ? '🔥' : (tab.containerObj && tab.containerObj.id !== 'default' ? tab.containerObj.icon : '🌐'));
+    const icon = isStart && !tab.isEphemeral ? '⚡' : (tab.isEphemeral ? '🔥' : (tab.containerObj && tab.containerObj.id !== 'default' ? tab.containerObj.icon : '🌐'));
     faviconEl.textContent = icon;
   }
 
@@ -1061,9 +1098,9 @@ function updateOmnibar(url) {
   } else if (url.includes('gemini-viewer.html')) {
     try {
       const u = new URL(url);
-      omnibar.value = u.searchParams.get('url') || 'gemini://geminispace.info';
+      omnibar.value = u.searchParams.get('url') || geminiHome();
     } catch {
-      omnibar.value = 'gemini://geminispace.info';
+      omnibar.value = geminiHome();
     }
     btnReaderView.style.display = 'none';
     btnReadAloud.style.display = 'none';
@@ -1128,7 +1165,7 @@ omnibar.addEventListener('keydown', async (e) => {
     if (input.toLowerCase() === 'recon://history' || input.toLowerCase() === 'about:history' || input.toLowerCase() === 'history') {
       targetUrl = getHistoryPageURL();
     } else if (input.toLowerCase() === 'recon://start' || input.toLowerCase() === 'about:start') {
-      targetUrl = getStartPageURL();
+      targetUrl = getStartPageURL(tabs.get(activeTabId)?.isEphemeral);
     } else if (input.toLowerCase().startsWith('gemini://')) {
       targetUrl = getGeminiViewerURL(input);
     } else if (input.toLowerCase().startsWith('ipfs://') || input.toLowerCase().startsWith('ipns://')) {
@@ -1159,11 +1196,27 @@ omnibar.addEventListener('keydown', async (e) => {
       if (activeTab.webviewEl) {
         if (isAddress && await warnBeforeTyped(activeTab, input, targetUrl)) return;
         setWarning(activeTab, null);
-        navigate(activeTab.webviewEl, targetUrl);
+        goInTab(activeTab, targetUrl);
       }
     }
   }
 });
+
+/** Takes a tab to an address the person chose. A site kept for another container opens in a tab there instead. */
+function goInTab(tab, url) {
+  const home = tab.isEphemeral ? tab.containerId : containerFor(url, tab.containerId);
+  if (home === tab.containerId) return navigate(tab.webviewEl, url);
+  openInAssigned(tab, url, home);
+}
+
+function openInAssigned(from, url, containerId) {
+  const name = activeContainers.find(c => c.id === containerId)?.name || 'its container';
+  // A Start page left behind has nothing to keep
+  const spare = from && !from.isEphemeral && String(from.url || '').includes('startpage.html');
+  createTab(url, true, containerId, false);
+  if (spare) closeTab(from.id, { remember: false });
+  showToast(`Opened in ${name}, where this site is kept`);
+}
 
 // Navigation Controls
 btnBack.addEventListener('click', () => {
@@ -1197,7 +1250,7 @@ btnHome.addEventListener('click', () => {
   let targetUrl = 'https://recontowers.com';
 
   if (homeDest === 'startpage') {
-    targetUrl = getStartPageURL();
+    targetUrl = getStartPageURL(activeTab.isEphemeral);
   } else if (homeDest === 'custom') {
     targetUrl = localStorage.getItem('recon_home_custom_url') || 'https://recontowers.com';
   }
@@ -1207,9 +1260,26 @@ btnHome.addEventListener('click', () => {
 
 btnNewTab.addEventListener('click', () => createTab());
 
+// The arrow beside "+": a normal tab, an ephemeral tab, or a tab in one of the person's containers
+const newTabMenu = window.newTabMenu.createNewTabMenu({
+  plus: btnNewTab,
+  arrow: document.getElementById('btn-new-tab-menu'),
+  menu: document.getElementById('new-tab-menu'),
+  containers: () => (activeContainers.length ? activeContainers : DEFAULT_CONTAINERS_CLIENT),
+  actions: {
+    newTab: () => createTab(),
+    newEphemeral: () => createTab(null, true, 'ephemeral', true),
+    newContainer: (id) => createTab(null, true, id, false),
+    manage: () => openSettingsModal('containers')
+  }
+});
+
 // ==========================================================================
 // Shields Popover & Settings Modal Controls
 // ==========================================================================
+shieldsWidget.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shieldsWidget.click(); }
+});
 shieldsWidget.addEventListener('click', (e) => {
   e.stopPropagation();
   closeSettingsModal();
@@ -1241,17 +1311,7 @@ function openSettingsModal(tabId = 'appearance') {
 
   switchSettingsTab(tabId);
 
-  if (tabId === 'about') {
-    loadAboutSettingsInfo();
-  } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-    loadAndRenderHistory();
-  } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
-    loadAndRenderVault();
-  } else if (tabId === 'containers' && typeof loadAndRenderContainersSettings === 'function') {
-    loadAndRenderContainersSettings();
-  } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
-    checkDefaultBrowserStatus();
-  }
+  loadSettingsTab(tabId);
 
   if (settingsModal && !settingsModal.open) {
     settingsModal.showModal();
@@ -1266,7 +1326,10 @@ function closeSettingsModal() {
 
 function switchSettingsTab(tabId) {
   maskAllPasswords();
-  if (tabId === 'applink') checkAppVersions();
+  if (tabId === 'applink') {
+    refreshAppLinkStatus();
+    checkAppVersions();
+  }
   if (tabId === 'claudelink') localControl.openSettings();
   else localControl.closeSettings();
   const navBtns = document.querySelectorAll('.settings-nav-btn');
@@ -1286,31 +1349,55 @@ if (btnCloseSettingsModalFooter) {
   btnCloseSettingsModalFooter.addEventListener('click', closeSettingsModal);
 }
 
+// What the Password Vault page says about how the file is protected, for this system
+async function drawVaultProtection() {
+  const title = document.getElementById('vault-protection-title');
+  if (!title) return;
+  try {
+    const p = await ipcRenderer.invoke('vault:protection');
+    title.textContent = p.title;
+    document.getElementById('vault-protection-text').textContent = p.text;
+    document.getElementById('vault-protection-icon').textContent = p.level === 'ok' ? '🔒' : '⚠️';
+    document.getElementById('vault-protection').dataset.level = p.level;
+  } catch { title.textContent = 'Could not check how the vault is protected.'; }
+}
+
+// What a Settings page needs loaded, however it was opened: the list at the side,
+// a menu, or Spotlight.
+function loadSettingsTab(tabId) {
+  if (tabId === 'about') {
+    loadAboutSettingsInfo();
+  } else if (tabId === 'history') {
+    loadHistorySettings();
+  } else if (tabId === 'downloads') {
+    loadDownloadSettings();
+  } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
+    loadAndRenderVault();
+    drawVaultProtection();
+  } else if (tabId === 'containers') {
+    containersSettings.load().catch(err => console.error('[Containers] The list could not be read:', err));
+  } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
+    loadSyncSettings();
+  } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
+    loadAndRenderArchives();
+  } else if (tabId === 'privacy' && typeof loadShields2Settings === 'function') {
+    loadShields2Settings();
+  } else if (tabId === 'studio' && typeof loadStudioSettings === 'function') {
+    loadStudioSettings();
+  } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
+    checkDefaultBrowserStatus();
+  } else if (tabId === 'gateway' && typeof loadGatewaySettings === 'function') {
+    loadGatewaySettings();
+  } else if (tabId === 'workspaces' && typeof loadWorkspacesSettings === 'function') {
+    loadWorkspacesSettings();
+  }
+}
+
 settingsNavBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     const tabId = btn.getAttribute('data-tab');
     switchSettingsTab(tabId);
-    if (tabId === 'about') {
-      loadAboutSettingsInfo();
-    } else if (tabId === 'history' && typeof loadAndRenderHistory === 'function') {
-      loadAndRenderHistory();
-    } else if (tabId === 'vault' && typeof loadAndRenderVault === 'function') {
-      loadAndRenderVault();
-    } else if (tabId === 'sync' && typeof loadSyncSettings === 'function') {
-      loadSyncSettings();
-    } else if (tabId === 'archive' && typeof loadAndRenderArchives === 'function') {
-      loadAndRenderArchives();
-    } else if (tabId === 'privacy' && typeof loadShields2Settings === 'function') {
-      loadShields2Settings();
-    } else if (tabId === 'studio' && typeof loadStudioSettings === 'function') {
-      loadStudioSettings();
-    } else if (tabId === 'interface' && typeof checkDefaultBrowserStatus === 'function') {
-      checkDefaultBrowserStatus();
-    } else if (tabId === 'gateway' && typeof loadGatewaySettings === 'function') {
-      loadGatewaySettings();
-    } else if (tabId === 'workspaces' && typeof loadWorkspacesSettings === 'function') {
-      loadWorkspacesSettings();
-    }
+    loadSettingsTab(tabId);
   });
 });
 
@@ -1395,16 +1482,71 @@ async function loadAboutSettingsInfo() {
     const standaloneVerEl = document.getElementById('about-version');
     const standaloneTechEl = document.getElementById('about-tech');
     if (verEl) verEl.textContent = `Version ${info.version}`;
-    if (techEl) techEl.textContent = `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node} · ${info.os}`;
+    if (techEl) techEl.textContent = `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node} · ${info.osName || info.os}${info.theme ? ` · Theme ${info.theme}` : ''}`;
+    const licenceList = document.getElementById('settings-about-licences');
+    if (licenceList && Array.isArray(info.licences) && !licenceList.childElementCount) {
+      for (const item of info.licences) {
+        const li = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = '#';
+        link.className = 'ext-link';
+        link.textContent = item.name;
+        link.addEventListener('click', (e) => { e.preventDefault(); ipcRenderer.send('open-external-url', item.url); });
+        li.append(link, ` — ${item.licence}`);
+        licenceList.append(li);
+      }
+    }
     if (standaloneVerEl) standaloneVerEl.textContent = `Version ${info.version}`;
     if (standaloneTechEl) standaloneTechEl.textContent = `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node} · ${info.os}`;
   } catch (err) {}
 }
 loadAboutSettingsInfo();
 
+// The answer to Check for Updates is written on the page, with when it was asked
+function showUpdateAnswer(result) {
+  const box = document.getElementById('settings-about-update');
+  if (!box) return;
+  box.textContent = '';
+  const line = (text) => { const d = document.createElement('div'); d.textContent = text; box.append(d); return d; };
+  const button = (label, onClick) => {
+    const b = document.createElement('button');
+    b.className = 'btn-secondary tb-btn';
+    b.style.cssText = 'font-size: 12px; margin: 4px 6px 0 0;';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    box.append(b);
+  };
+  const at = new Date(result.checkedAt || Date.now()).toLocaleTimeString();
+  if (result.state === 'current') line(`You are up to date (${result.version || result.current}).`);
+  else if (result.state === 'available') {
+    line(`Version ${result.version} is available. This copy cannot update itself, so download it from the release page.`);
+    button('Open the download page', () => ipcRenderer.send('update:open-page'));
+    button('Release notes', () => document.getElementById('settings-about-notes')?.click());
+  } else if (result.state === 'downloading') line(`Version ${result.version} is downloading. You will be asked to restart when it is ready.`);
+  else if (result.state === 'ready') {
+    line(`Version ${result.version} is ready to install.`);
+    button('Restart to update', () => ipcRenderer.send('install-update-now'));
+  } else line(`The check did not work: ${result.message || 'the update server did not answer'}. Check your internet connection and try again.`);
+  const when = line(`Last checked at ${at}.`);
+  when.style.opacity = '0.7';
+}
+
 if (btnSettingsCheckUpdates) {
-  btnSettingsCheckUpdates.addEventListener('click', () => {
-    ipcRenderer.send('check-updates-manual');
+  btnSettingsCheckUpdates.addEventListener('click', async () => {
+    btnSettingsCheckUpdates.disabled = true;
+    const box = document.getElementById('settings-about-update');
+    if (box) box.textContent = 'Checking…';
+    try { showUpdateAnswer(await ipcRenderer.invoke('update:check')); }
+    catch { showUpdateAnswer({ state: 'error', message: 'something went wrong' }); }
+    btnSettingsCheckUpdates.disabled = false;
+  });
+}
+
+const settingsAboutNotices = document.getElementById('settings-about-notices');
+if (settingsAboutNotices) {
+  settingsAboutNotices.addEventListener('click', async () => {
+    const answer = await ipcRenderer.invoke('about:open-notices');
+    if (answer.error) showToast(answer.error);
   });
 }
 
@@ -1414,7 +1556,9 @@ if (settingsAboutCopy) {
     const details = [
       `Recon Browser ${info.version}`,
       `Electron ${info.electron} · Chromium ${info.chrome} · Node ${info.node}`,
-      `${info.os}`
+      `System: ${info.osName || info.os}`,
+      `Shared theme: ${info.theme || 'unknown'}`,
+      `Shared code: ${info.core || 'unknown'}`
     ].join('\n');
     ipcRenderer.send('copy-to-clipboard', details);
     showToast('Version details copied to clipboard');
@@ -1450,7 +1594,13 @@ const toolbarMenus = createMenus([
   displayMenu('bookmarks', 'bookmarks-dropdown', 'btn-bookmarks-toggle'),
   displayMenu('vault', 'vault-dropdown', 'btn-vault-toggle'),
   displayMenu('containers', 'container-picker-menu', 'omnibar-container-badge'),
-  displayMenu('workspaces', 'workspace-dropdown-menu', 'workspace-pill')
+  displayMenu('workspaces', 'workspace-dropdown-menu', 'workspace-pill'),
+  {
+    name: 'newtab',
+    parts: () => [document.getElementById('new-tab-menu'), document.getElementById('btn-new-tab-menu'), btnNewTab],
+    isOpen: () => newTabMenu.isOpen(),
+    close: () => newTabMenu.close()
+  }
 ]);
 
 // Seen on the way down, before any button's own handler, so that opening one menu
@@ -1485,6 +1635,7 @@ function updateShieldsPopoverDisplay() {
   document.getElementById('site-protection-state').textContent = !isPaused ? 'Active protection enabled' : 'Shields paused for this site';
   document.getElementById('site-protection-state').style.color = !isPaused ? 'var(--accent-green)' : 'var(--accent-red)';
 
+  const sayShields = (words) => { shieldsWidget.title = words; shieldsWidget.setAttribute('aria-label', words); };
   if (isPaused) {
     shieldStatus.textContent = shieldsGlobalActive ? 'PAUSED' : 'OFF';
     shieldStatus.style.color = 'var(--accent-red)';
@@ -1493,12 +1644,14 @@ function updateShieldsPopoverDisplay() {
     blockedCountEl.textContent = '0';
     popoverStatCount.textContent = '0';
     blockedCountEl.classList.remove('has-blocked');
+    sayShields(shieldsGlobalActive ? 'Shields: paused for this site. Click for this site\'s shield controls' : 'Shields: off. Click for this site\'s shield controls');
   } else {
     shieldStatus.textContent = 'ON';
     shieldStatus.style.color = 'var(--accent-green)';
     shieldsWidget.classList.remove('shields-paused');
     popoverProtectionsList.classList.remove('protections-disabled');
     const count = activeTab.blockedCount || 0;
+    sayShields(`Shields: on, ${count} blocked on this page. Click for this site's shield controls`);
     popoverStatCount.textContent = count;
     blockedCountEl.textContent = count;
     if (count > 0) {
@@ -1609,22 +1762,59 @@ sendPrivacyOptions();
 const themeList = window.reconThemes;
 
 /** The theme and finish to show: those asked for, else the saved ones. */
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
 function currentLook(theme = null, aspect = null) {
-  const entry = themeChoice.findTheme(themeList,
-    theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME);
+  const saved = theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME;
+  const entry = themeChoice.findTheme(themeList, themeChoice.resolve(saved, systemDark.matches));
   const finish = themeChoice.validAspect(aspect || localStorage.getItem('recon_aspect'));
-  return { entry, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
+  const choice = saved === themeChoice.AUTO ? saved : entry.id;
+  return { entry, choice, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
 }
 
-/** The picker: every theme in the list, one heading for each of its groups. */
-function fillThemePicker() {
-  selectTheme.replaceChildren(...themeList.groups.map(group => {
-    const heading = document.createElement('optgroup');
-    heading.label = group.label;
-    heading.append(...themeList.themes.filter(t => t.group === group.id).map(t =>
-      new Option(t.id === themeChoice.DEFAULT_THEME ? `${t.label} (default)` : t.label, t.id)));
-    return heading;
-  }));
+// ---- The appearance picker (recon-theme v0.7.0): colours, look and typeface, each chosen on its own ----
+const appearance = { picker: null, userFonts: null };
+const savedCrystal = () => localStorage.getItem('recon_crystal') === 'true';
+const savedFont = () => localStorage.getItem('recon_font') || 'theme';
+
+/** What the picker shows: the colours (or Auto), the look that is really drawn, Crystal's blue version, the typeface. */
+function savedChoice(look = currentLook()) {
+  return { theme: look.choice, look: look.surface, crystal: savedCrystal(), font: savedFont() };
+}
+
+/** Crystal's blue version (only under Crystal) and the typeface, put on the page. A font a person added waits until it is loaded. */
+function applyCrystalAndTypeface(surface) {
+  const page = document.documentElement;
+  if (surface === 'crystal' && savedCrystal()) page.dataset.crystal = 'sapphire'; else delete page.dataset.crystal;
+  const font = savedFont();
+  if (font.startsWith('user:')) {
+    if (!appearance.userFonts?.use(font.slice(5))) delete page.dataset.font;
+  } else {
+    appearance.userFonts?.use(null);
+    if (font === 'theme') delete page.dataset.font; else page.dataset.font = font;
+  }
+}
+
+function mountAppearancePicker() {
+  const lists = window.reconThemeLists;
+  Promise.all([import('./shared/theme/picker.js'), import('./shared/theme/fonts-user.js')]).then(async ([pickerModule, fontsModule]) => {
+    appearance.userFonts = fontsModule.createUserFonts({ storage: window.reconFonts });
+    appearance.picker = pickerModule.mountPicker(document.getElementById('theme-picker'), {
+      themes: themeList, looks: lists.looks, fonts: lists.fonts, userFonts: appearance.userFonts,
+      auto: { id: themeChoice.AUTO, label: 'Auto' },
+      text: { fontsHint: 'The typeface for the browser and for Reader View. The first ones come with your computer; the others come with the app.' },
+      choice: savedChoice(),
+      onChange: (c) => {
+        localStorage.setItem('recon_crystal', String(!!c.crystal));
+        localStorage.setItem('recon_font', c.font);
+        applyThemeAndAspect(c.theme, c.look);
+      }
+    });
+    // The fonts a person added are loaded before they are shown, then the saved choice goes on the page again
+    await appearance.userFonts.loadAll().catch(() => {});
+    applyCrystalAndTypeface(currentLook().surface);
+    await appearance.picker.refreshFonts();
+  }).catch((err) => console.warn('The appearance picker did not load:', err));
 }
 
 function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
@@ -1637,21 +1827,33 @@ function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
   page.dataset.barTone = getComputedStyle(document.getElementById('recon-navbar')).colorScheme;
 
   if (persist) {
-    localStorage.setItem('recon_theme', look.entry.id);
+    localStorage.setItem('recon_theme', look.choice);
     localStorage.setItem('recon_aspect', look.aspect);
   }
 
-  if (selectTheme) selectTheme.value = look.entry.id;
-  if (selectAspect) {
-    selectAspect.value = look.surface;
-    selectAspect.disabled = look.entry.flat;
-    document.getElementById('aspect-note').hidden = !look.entry.flat;
-  }
+  applyCrystalAndTypeface(look.surface);
+  appearance.picker?.update(savedChoice(look));
 
   // Broadcast to all active webviews
   tabs.forEach(tab => {
     syncThemeToWebview(tab, look.entry.id, look.aspect);
   });
+}
+
+/** What the Start page shows besides the search box: the sites visited and the bookmarks (as tiles), and the state of the shields and
+ *  secure DNS, each only as it is right now. Handed in as plain data; the page builds its own elements from it. */
+async function pushStartPageData(webviewEl, shieldsActive, dohActive) {
+  if (!internalPageName(webviewAddress(webviewEl), window.location.href)?.startsWith('startpage')) return;
+  let sites = { enabled: false, recent: [], top: [] };
+  try {
+    sites = await ipcRenderer.invoke('history:start-tiles');
+  } catch {}
+  const bookmarkTiles = loadBookmarks().filter(b => b && typeof b.url === 'string' && /^https?:\/\//.test(b.url)).slice(0, 8)
+    .map(b => ({ title: String(b.title || b.url).slice(0, 80), url: b.url, host: siteOf(b.url) || '' }));
+  const data = { shields: { on: shieldsActive, blocked: totalBlockedCount }, doh: { on: dohActive }, history: sites, bookmarks: bookmarkTiles };
+  try {
+    await webviewEl.executeJavaScript(`if (typeof window.applyReconStartData === 'function') window.applyReconStartData(${JSON.stringify(data)});`);
+  } catch {}
 }
 
 function syncThemeToWebview(target, theme = null, aspect = null) {
@@ -1681,6 +1883,8 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   const shieldsActive = !isPaused;
   const dohActive = localStorage.getItem('recon_doh_enabled') !== 'false';
 
+  pushStartPageData(webviewEl, shieldsActive, dohActive);
+
   try {
     webviewEl.executeJavaScript(`
       if (typeof window.applyReconTheme === 'function') {
@@ -1702,14 +1906,11 @@ function syncThemeToWebview(target, theme = null, aspect = null) {
   } catch (err) {}
 }
 
-fillThemePicker();
+mountAppearancePicker();
 
-selectTheme.addEventListener('change', (e) => {
-  applyThemeAndAspect(e.target.value, null);
-});
-
-selectAspect.addEventListener('change', (e) => {
-  applyThemeAndAspect(null, e.target.value);
+// Auto changes with the computer, while the browser is open
+systemDark.addEventListener('change', () => {
+  if (localStorage.getItem('recon_theme') === themeChoice.AUTO) applyThemeAndAspect(null, null, { persist: false });
 });
 
 // ==========================================================================
@@ -2110,6 +2311,12 @@ async function startReadAloud() {
   ttsIndex = 0;
   ttsSpeaking = true;
   ttsPaused = false;
+  readHalt();
+  const plan = await ipcRenderer.invoke('voice:begin', ttsSentences).catch(() => ({ natural: false }));
+  readNatural = Boolean(plan.natural);
+  if (!readNatural && plan.voice) {
+    showToast('The natural voice can\u2019t read this page (not downloaded, or another language): reading with your computer\u2019s voice.', 5000);
+  }
 
   readAloudBar.classList.remove('speech-bar-hidden');
   btnReadAloud.classList.add('active');
@@ -2118,57 +2325,128 @@ async function startReadAloud() {
   speakCurrentSentence();
 }
 
-function speakCurrentSentence() {
-  if (ttsIndex >= ttsSentences.length) {
-    stopReadAloud();
+// What is read: the natural voice (made by the main process, one sentence at a time, two ahead) when it is chosen and
+// downloaded, otherwise the computer's own voice. readGen changes whenever a reading stops or moves, so a sound that
+// finishes late is ignored.
+let readGen = 0;
+let readNatural = false;
+const readAudio = new Map();    // sentence index -> Promise of { samples, sampleRate } or { error }
+let readPlayer = null;          // { ended, stop } of the sentence being heard
+let readContext = null;
+
+function readSpeed() { return parseFloat(selectSpeechSpeed.value) || 1.0; }
+
+function readPlay(samples, sampleRate) {
+  if (window.__reconAudio) return window.__reconAudio.play(samples, sampleRate);   // tests listen here instead
+  if (!readContext) readContext = new AudioContext();
+  if (readContext.state === 'suspended' && !ttsPaused) readContext.resume();
+  const buffer = readContext.createBuffer(1, samples.length, sampleRate);
+  buffer.copyToChannel(samples instanceof Float32Array ? samples : Float32Array.from(samples), 0);
+  const source = readContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(readContext.destination);
+  let done;
+  const ended = new Promise((resolve) => { done = resolve; });
+  source.onended = () => done();
+  source.start();
+  return { ended, stop: () => { try { source.stop(); } catch { /* not started */ } done(); } };
+}
+
+function readAsk(i, fresh = false) {
+  if (i >= ttsSentences.length || readAudio.has(i)) return readAudio.get(i);
+  const job = ipcRenderer.invoke('voice:speak', { i, fresh, speed: readSpeed() });
+  readAudio.set(i, job);
+  return job;
+}
+
+function readHalt() {
+  readGen++;
+  readAudio.clear();
+  try { readPlayer?.stop(); } catch { /* already finished */ }
+  readPlayer = null;
+  if (readNatural) ipcRenderer.invoke('voice:cancel').catch(() => {});
+  window.speechSynthesis.cancel();
+}
+
+async function speakNatural(gen, fresh) {
+  const i = ttsIndex;
+  speechStatus.textContent = `Reading ${i + 1}/${ttsSentences.length}`;
+  const res = await readAsk(i, fresh);
+  if (gen !== readGen || !ttsSpeaking) return;
+  if (res?.error === 'cancelled') { readAudio.delete(i); speakNatural(gen, fresh); return; }
+  if (!res || res.error || !res.samples) {
+    // The natural voice failed: carry on with the computer's own voice rather than stopping.
+    showToast(`The natural voice stopped${res?.error ? ` (${res.error})` : ''}. Reading on with your computer\u2019s voice.`, 5000);
+    readNatural = false;
+    speakSystem(gen);
     return;
   }
+  readAsk(i + 1);
+  readAsk(i + 2);
+  const heard = readPlay(res.samples, res.sampleRate);
+  readPlayer = heard;
+  await heard.ended;
+  readAudio.delete(i);
+  if (gen === readGen && ttsSpeaking && readPlayer === heard) {
+    ttsIndex++;
+    speakCurrentSentence();
+  }
+}
 
-  window.speechSynthesis.cancel();
+function speakSystem(gen) {
   const text = ttsSentences[ttsIndex];
   speechStatus.textContent = `Reading ${ttsIndex + 1}/${ttsSentences.length}`;
-
   const utterance = new SpeechSynthesisUtterance(text);
-  const speed = parseFloat(selectSpeechSpeed.value) || 1.0;
-  utterance.rate = speed;
-
+  utterance.rate = readSpeed();
   utterance.onend = () => {
-    if (ttsSpeaking && !ttsPaused) {
+    if (gen === readGen && ttsSpeaking && !ttsPaused) {
       ttsIndex++;
       speakCurrentSentence();
     }
   };
-
-  utterance.onerror = () => {
+  utterance.onerror = (e) => {
+    if (e.error === 'canceled' || e.error === 'interrupted') return;
     stopReadAloud();
   };
-
+  window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }
 
-function pauseReadAloud() {
-  if (window.speechSynthesis.speaking) {
-    window.speechSynthesis.pause();
-    ttsPaused = true;
-    btnSpeechPause.textContent = '▶';
-    speechStatus.textContent = 'Paused';
+function speakCurrentSentence(fresh = false) {
+  if (ttsIndex >= ttsSentences.length) {
+    stopReadAloud();
+    return;
   }
+  const gen = readGen;
+  if (readNatural) speakNatural(gen, fresh);
+  else speakSystem(gen);
+}
+
+function pauseReadAloud() {
+  if (!ttsSpeaking || ttsPaused) return;
+  ttsPaused = true;
+  if (readNatural) readContext?.suspend();
+  else window.speechSynthesis.pause();
+  btnSpeechPause.textContent = '\u25B6';
+  speechStatus.textContent = 'Paused';
 }
 
 function resumeReadAloud() {
-  if (ttsPaused) {
-    window.speechSynthesis.resume();
-    ttsPaused = false;
-    btnSpeechPause.textContent = '⏸';
-    speechStatus.textContent = `Reading ${ttsIndex + 1}/${ttsSentences.length}`;
-  }
+  if (!ttsPaused) return;
+  ttsPaused = false;
+  if (readNatural) readContext?.resume();
+  else window.speechSynthesis.resume();
+  btnSpeechPause.textContent = '\u23F8';
+  speechStatus.textContent = `Reading ${ttsIndex + 1}/${ttsSentences.length}`;
 }
 
 function stopReadAloud() {
-  window.speechSynthesis.cancel();
+  readHalt();
+  readNatural = false;
   ttsSpeaking = false;
   ttsPaused = false;
   ttsIndex = 0;
+  readContext?.resume().catch(() => {});
   readAloudBar.classList.add('speech-bar-hidden');
   btnReadAloud.classList.remove('active');
 }
@@ -2188,16 +2466,115 @@ btnSpeechPause.addEventListener('click', () => {
 btnSpeechStop.addEventListener('click', () => stopReadAloud());
 btnSpeechClose.addEventListener('click', () => stopReadAloud());
 
+// A new speed starts the sentence again at that speed.
 selectSpeechSpeed.addEventListener('change', () => {
   if (ttsSpeaking && !ttsPaused) {
-    speakCurrentSentence();
+    readHalt();
+    speakCurrentSentence(true);
   }
 });
 
 selectVoiceSpeed.addEventListener('change', (e) => {
   const val = e.target.value;
   selectSpeechSpeed.value = val;
+  ipcRenderer.invoke('voice:set-settings', { speed: Number(val) });
+  if (ttsSpeaking && !ttsPaused) {
+    readHalt();
+    speakCurrentSentence(true);
+  }
 });
+
+// ---- Read Aloud settings: the voice, the download, and how it is read
+const rv = {
+  voice: document.getElementById('rv-voice'),
+  status: document.getElementById('rv-status'),
+  progress: document.getElementById('rv-progress'),
+  download: document.getElementById('rv-download'),
+  cancel: document.getElementById('rv-cancel'),
+  remove: document.getElementById('rv-remove'),
+  pace: document.getElementById('rv-pace'),
+  quality: document.getElementById('rv-quality'),
+  warmth: document.getElementById('rv-warmth'),
+  breathing: document.getElementById('rv-breathing'),
+  say: document.getElementById('rv-say')
+};
+let voiceInfo = null;
+
+function nearestOption(select, value) {
+  const want = Number(value);
+  return [...select.options].reduce((best, o) => (Math.abs(Number(o.value) - want) < Math.abs(Number(best.value) - want) ? o : best)).value;
+}
+
+function drawVoiceSettings(info) {
+  voiceInfo = info;
+  const s = info.settings;
+  const system = new Option('This computer\u2019s voice', '');
+  const group = document.createElement('optgroup');
+  group.label = info.installed ? 'Natural voices (offline)' : 'Natural voices (download them first)';
+  for (const id of info.voices) {
+    const o = new Option(info.labels[id] || id, id);
+    o.disabled = !info.installed;
+    group.append(o);
+  }
+  rv.voice.replaceChildren(system, group);
+  rv.voice.value = info.installed && info.voices.includes(s.voice) ? s.voice : '';
+  const total = Math.round(info.total / 1e6 / 10) * 10;
+  const percent = Math.floor((100 * info.done) / (info.total || 1));
+  rv.status.textContent = info.installed ? 'Natural voices are ready.'
+    : info.downloading ? `Downloading the natural voices\u2026 ${percent}%`
+      : info.error ? `The download did not finish: ${info.error}` : `Not downloaded yet (about ${total} MB). Your computer\u2019s voice reads until then.`;
+  rv.progress.hidden = !info.downloading;
+  rv.progress.value = percent;
+  rv.download.hidden = info.installed || info.downloading;
+  rv.download.textContent = info.error ? 'Try again\u2026' : 'Download\u2026';
+  rv.cancel.hidden = !info.downloading;
+  rv.remove.hidden = !info.installed;
+  rv.pace.value = nearestOption(rv.pace, s.reading.pace);
+  rv.quality.value = s.reading.quality;
+  rv.warmth.value = nearestOption(rv.warmth, s.reading.warmth);
+  rv.breathing.value = s.reading.breathing === 'off' ? 'off' : 'reading';
+  if (document.activeElement !== rv.say) rv.say.value = s.say.map((r) => `${r.word} = ${r.say}`).join('\n');
+  selectVoiceSpeed.value = nearestOption(selectVoiceSpeed, s.speed);
+  selectSpeechSpeed.value = selectVoiceSpeed.value;
+  toggleTtsHighlight.checked = s.highlight;
+}
+
+async function refreshVoiceSettings() {
+  try { drawVoiceSettings(await ipcRenderer.invoke('voice:status')); } catch { rv.status.textContent = 'The natural voices could not be checked.'; }
+}
+
+const saveVoice = (patch) => ipcRenderer.invoke('voice:set-settings', patch).then(refreshVoiceSettings);
+rv.voice.addEventListener('change', () => saveVoice({ voice: rv.voice.value }));
+rv.pace.addEventListener('change', () => saveVoice({ reading: { pace: Number(rv.pace.value) } }));
+rv.quality.addEventListener('change', () => saveVoice({ reading: { quality: rv.quality.value } }));
+rv.warmth.addEventListener('change', () => saveVoice({ reading: { warmth: Number(rv.warmth.value) } }));
+rv.breathing.addEventListener('change', () => saveVoice({ reading: { breathing: rv.breathing.value } }));
+rv.say.addEventListener('change', () => {
+  const say = rv.say.value.split(/\r?\n/).map((line) => {
+    const at = line.indexOf('=');
+    return at > 0 ? { word: line.slice(0, at).trim(), say: line.slice(at + 1).trim() } : null;
+  }).filter((r) => r && r.word && r.say);
+  saveVoice({ say });
+});
+toggleTtsHighlight.addEventListener('change', () => ipcRenderer.invoke('voice:set-settings', { highlight: toggleTtsHighlight.checked }));
+rv.download.addEventListener('click', async () => {
+  rv.download.hidden = true;
+  const info = await ipcRenderer.invoke('voice:install');
+  // Once they are in, the first voice is chosen for the person (Clara), who can change it.
+  if (info.installed && !info.settings.voice) await ipcRenderer.invoke('voice:set-settings', { voice: info.voices[0] });
+  refreshVoiceSettings();
+});
+rv.cancel.addEventListener('click', () => ipcRenderer.invoke('voice:cancel-download').then(drawVoiceSettings));
+rv.remove.addEventListener('click', async () => {
+  const info = await ipcRenderer.invoke('voice:remove');
+  if (!info.installed) await ipcRenderer.invoke('voice:set-settings', { voice: '' });
+  refreshVoiceSettings();
+});
+ipcRenderer.on('voice-progress', (_event, status) => {
+  if (!voiceInfo || (voiceInfo.installed && !status.installed)) return;     // an old message that arrives after the download's answer
+  drawVoiceSettings({ ...voiceInfo, ...status, settings: voiceInfo?.settings, labels: voiceInfo?.labels });
+});
+refreshVoiceSettings();
 
 // ==========================================================================
 // About Modal (Modeled directly on RT Markdown Reader)
@@ -2307,29 +2684,16 @@ ipcRenderer.on('menu-open-settings', () => {
 // ==========================================================================
 // Update Message
 // ==========================================================================
-// Only an update that can be acted on is shown. Checking, downloading, "up to
-// date" and failures are quiet here; a manual check reports those in a dialog.
-const updateBanner = document.getElementById('update-banner');
-const updateBannerText = document.getElementById('update-banner-text');
-const btnUpdateAction = document.getElementById('btn-update-action');
-let shownUpdate = null;
-let dismissedUpdate = null;
-
-function showUpdate(status) {
-  if (!updateBanner || (status?.state !== 'ready' && status?.state !== 'available')) return;
-  shownUpdate = `${status.state}:${status.version}`;
-  if (shownUpdate === dismissedUpdate) return;
-  const ready = status.state === 'ready';
-  updateBannerText.textContent = ready ? `Version ${status.version} is ready to install.` : `Version ${status.version} is available.`;
-  btnUpdateAction.textContent = ready ? 'Restart to update' : 'Download';
-  btnUpdateAction.onclick = () => ipcRenderer.send(ready ? 'install-update-now' : 'update:open-page');
-  updateBanner.hidden = false;
-}
-
-document.getElementById('btn-update-dismiss')?.addEventListener('click', () => {
-  dismissedUpdate = shownUpdate;
-  updateBanner.hidden = true;
+// The shared update card (recon-core update-notice): a card at the bottom centre, only for an update that can be
+// acted on. Checking, downloading, "up to date" and failures are quiet here; a manual check reports those in a
+// dialog. Later hides it until the next start or a newer version, and leaves a dot on the Settings button.
+const updateNotice = window.ReconUpdateNotice.createUpdateNotice({
+  document,
+  dotTarget: '#btn-settings-toggle',
+  onRestart: () => ipcRenderer.send('install-update-now'),
+  onDownload: () => ipcRenderer.send('update:open-page')
 });
+const showUpdate = (status) => updateNotice.update(status);
 ipcRenderer.on('updater-status', (event, status) => showUpdate(status));
 ipcRenderer.invoke('update:get-status').then(showUpdate).catch(() => {});
 
@@ -2731,10 +3095,6 @@ ipcRenderer.on('copy-clip-as-markdown', async (event, data) => {
   showToast('✓ Research clip copied to clipboard as Markdown');
 });
 
-btnSettingsToggle.addEventListener('click', () => {
-  refreshAppLinkStatus();
-});
-
 // Global Keyboard Shortcuts
 document.addEventListener('keydown', (e) => {
   // Handle Spotlight open key navigation
@@ -2819,11 +3179,6 @@ document.addEventListener('keydown', (e) => {
     }
     if (audioGrabberDrawer && audioGrabberDrawer.classList.contains('inspector-drawer-visible')) {
       closeAudioGrabberDrawer();
-    }
-    const aiDrawer = document.getElementById('recon-ai-drawer');
-    if (aiDrawer && aiDrawer.classList.contains('inspector-drawer-visible')) {
-      aiDrawer.classList.add('inspector-drawer-hidden');
-      aiDrawer.classList.remove('inspector-drawer-visible');
     }
     const activeTab = tabs.get(activeTabId);
     if (activeTab && activeTab.readerActive) {
@@ -3156,6 +3511,16 @@ function renderBookmarks() {
       </div>
     `).join('');
 
+    if (!bms.length && localStorage.getItem('recon_bookmarks_hint') !== 'dismissed') {
+      const key = navigator.platform.startsWith('Mac') ? 'Cmd+D' : 'Ctrl+D';
+      bookmarksBar.innerHTML = `<span class="bookmarks-hint">Your bookmarks show here. Press ${key} to add the page you are on.</span>`
+        + '<button type="button" class="bookmarks-hint-close" aria-label="Dismiss this hint">×</button>';
+      bookmarksBar.querySelector('.bookmarks-hint-close').addEventListener('click', () => {
+        localStorage.setItem('recon_bookmarks_hint', 'dismissed');
+        renderBookmarks();
+      });
+    }
+
     bookmarksBar.querySelectorAll('.bookmark-bar-item').forEach(el => {
       el.addEventListener('click', (e) => {
         const url = el.getAttribute('data-url');
@@ -3191,8 +3556,8 @@ async function bookmarkTarget(url) {
 async function openBookmark(url) {
   const target = await bookmarkTarget(url);
   const activeTab = tabs.get(activeTabId);
-  if (activeTab && activeTab.webviewEl) navigate(activeTab.webviewEl, target);
-  else createTab(target, true);
+  if (activeTab && activeTab.webviewEl) goInTab(activeTab, target);
+  else createTab(target, true, containerFor(target, 'default'));
 }
 
 /** In a new tab like the one showing: the same container, and private if it is private. */
@@ -3280,18 +3645,18 @@ ipcRenderer.on('bookmark-link', (event, { url, title }) => {
 });
 
 /** A tab like the one a link was on: same container, so the same proxy; private stays private. */
-function openLinkLike(tab, url) {
-  return createTab(url, true, tab.containerId, tab.isEphemeral);
+function openLinkLike(tab, url, activate = true) {
+  return createTab(url, activate, tab.isEphemeral ? tab.containerId : containerFor(url, tab.containerId), tab.isEphemeral);
 }
 
-ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
+ipcRenderer.on('open-link-new-tab', (event, { url, contentsId, background }) => {
   if (!url) return;
   if (contentsId === undefined) {
     createTab(url, true); // a link in the browser window itself
     return;
   }
   const from = tabByWebContentsId(contentsId);
-  if (from) openLinkLike(from, url);
+  if (from) openLinkLike(from, url, !background);
 });
 
 // Links and files the system asked the browser to open
@@ -3299,7 +3664,7 @@ ipcRenderer.on('open-external-links', (_event, { urls, replaceStartTab }) => {
   // A window opened only for these doesn't also need its untouched start tab
   const [first] = tabs.values();
   const spare = replaceStartTab && tabs.size === 1 && first.url.includes('startpage.html') ? first : null;
-  for (const url of urls) createTab(url, true);
+  for (const url of urls) createTab(url, true, containerFor(url, 'default'));
   if (spare && urls.length) closeTab(spare.id, { remember: false });
 });
 
@@ -3351,135 +3716,149 @@ ipcRenderer.on('media-detected-update', () => {
 // Browsing History Tracking System (v1.4.0)
 // ==========================================================================
 const btnHistoryToggle = document.getElementById('btn-history-toggle');
-const inputHistorySearch = document.getElementById('input-history-search');
-const selectClearHistoryRange = document.getElementById('select-clear-history-range');
-const btnClearHistory = document.getElementById('btn-clear-history');
-const toggleHistoryClearOnQuit = document.getElementById('toggle-history-clear-on-quit');
-const historyGroupsContainer = document.getElementById('history-groups-container');
+// Settings > History: the settings themselves. The list of pages is the History tab.
+const historyField = (name) => document.getElementById(`history-${name}`);
 
-async function loadAndRenderHistory(query = '') {
-  if (!historyGroupsContainer) return;
+async function loadHistorySettings() {
+  const [settings, usage] = await Promise.all([ipcRenderer.invoke('history:get-settings'), ipcRenderer.invoke('history:usage')]);
+  historyField('enabled').checked = settings.enabled;
+  historyField('searches').checked = settings.searches;
+  historyField('keep').value = String(settings.keepDays);
+  historyField('max').value = String(settings.maxEntries);
+  historyField('exceptions').value = settings.exceptions.join('\n');
+  for (const kind of ['history', 'cookies', 'cache']) historyField(`exit-${kind}`).checked = settings.exit[kind];
+  const size = usage.bytes < 1024 * 1024 ? `${Math.ceil(usage.bytes / 1024)} KB` : `${(usage.bytes / 1024 / 1024).toFixed(1)} MB`;
+  historyField('usage').textContent = usage.entries
+    ? `${usage.entries.toLocaleString()} ${usage.entries === 1 ? 'page' : 'pages'}, ${size} on this computer.`
+    : 'Nothing is saved just now.';
+}
+
+async function saveHistorySettings(patch) {
   try {
-    const groups = await ipcRenderer.invoke('history:get-grouped', query);
-    if (!groups || groups.length === 0) {
-      historyGroupsContainer.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); padding: 32px 16px; font-size: 12px;">
-          ${query ? 'No history matching your search.' : 'No browsing history recorded yet.'}
-        </div>`;
-      return;
-    }
-
-    historyGroupsContainer.innerHTML = groups.map(group => {
-      const itemsHtml = group.items.map(item => {
-        const d = new Date(item.timestamp);
-        const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `
-          <div class="history-item-row" data-url="${escapeHtml(item.url)}">
-            <span class="history-time">${timeStr}</span>
-            <div class="history-item-info">
-              <span class="history-item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span>
-              <span class="history-item-url" title="${escapeHtml(item.url)}">${escapeHtml(item.url)}</span>
-            </div>
-            <button class="history-item-del" data-id="${item.id}" title="Remove from history">×</button>
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div class="history-day-card">
-          <div class="history-day-header">
-            <div class="history-day-left">
-              <span class="day-toggle-arrow">▼</span>
-              <span class="day-title">${escapeHtml(group.label)}</span>
-            </div>
-            <span class="day-count">${group.items.length} ${group.items.length === 1 ? 'page' : 'pages'}</span>
-          </div>
-          <div class="history-items-list">
-            ${itemsHtml}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    // Wire day card collapsible toggle
-    historyGroupsContainer.querySelectorAll('.history-day-header').forEach(hdr => {
-      hdr.addEventListener('click', () => {
-        const card = hdr.closest('.history-day-card');
-        if (card) card.classList.toggle('collapsed');
-      });
-    });
-
-    // Wire click to navigate and delete
-    historyGroupsContainer.querySelectorAll('.history-item-row').forEach(row => {
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.history-item-del')) {
-          e.stopPropagation();
-          const delId = e.target.closest('.history-item-del').getAttribute('data-id');
-          if (delId) deleteHistoryItem(delId);
-          return;
-        }
-        const url = row.getAttribute('data-url');
-        if (url) {
-          closeSettingsModal();
-          const activeTab = tabs.get(activeTabId);
-          if (activeTab && activeTab.webviewEl) {
-            navigate(activeTab.webviewEl, url);
-          } else {
-            createTab(url, true);
-          }
-        }
-      });
-    });
+    await ipcRenderer.invoke('history:set-settings', patch);
   } catch (err) {
-    console.error('[Recon History] Failed to load history:', err);
-    historyGroupsContainer.innerHTML = `<div style="text-align: center; color: var(--accent-red); padding: 20px;">Failed to load history</div>`;
+    showToast('That setting could not be saved');
+  }
+  loadHistorySettings();
+}
+
+historyField('enabled').addEventListener('change', (e) => saveHistorySettings({ enabled: e.target.checked }));
+historyField('searches').addEventListener('change', (e) => saveHistorySettings({ searches: e.target.checked }));
+historyField('keep').addEventListener('change', (e) => {
+  const keepDays = Number(e.target.value);
+  if (keepDays > 0 && !confirm(`History older than ${keepDays} days will be deleted now. Carry on?`)) return loadHistorySettings();
+  saveHistorySettings({ keepDays });
+});
+historyField('max').addEventListener('change', (e) => saveHistorySettings({ maxEntries: Number(e.target.value) }));
+historyField('exceptions').addEventListener('change', (e) => saveHistorySettings({ exceptions: e.target.value.split('\n') }));
+for (const kind of ['history', 'cookies', 'cache']) {
+  historyField(`exit-${kind}`).addEventListener('change', (e) => saveHistorySettings({ exit: { [kind]: e.target.checked } }));
+}
+
+historyField('now-clear').addEventListener('click', async () => {
+  const kinds = { history: historyField('now-history').checked, cookies: historyField('now-cookies').checked, cache: historyField('now-cache').checked };
+  const range = historyField('now-range');
+  const going = [
+    kinds.history && `your history from ${range.selectedOptions[0].text}`,
+    kinds.cookies && 'all cookies and site data (you will be signed out of websites)',
+    kinds.cache && 'the whole cache'
+  ].filter(Boolean);
+  if (!going.length) return showToast('Tick what to clear first');
+  if (!confirm(`This deletes:\n\n• ${going.join('\n• ')}\n\nIt cannot be undone.`)) return;
+  try {
+    await ipcRenderer.invoke('history:clear-data', { range: range.value, kinds });
+    showToast('Cleared');
+  } catch (err) {
+    showToast('That could not all be cleared');
+  }
+  loadHistorySettings();
+});
+
+// "Clear on browser exit" used to be kept by the window. It is carried over once.
+if (localStorage.getItem('recon_history_clear_on_quit') !== null) {
+  const was = localStorage.getItem('recon_history_clear_on_quit') === 'true';
+  ipcRenderer.invoke('history:set-clear-on-quit', was).then(() => localStorage.removeItem('recon_history_clear_on_quit'));
+}
+
+// ==========================================================================
+// Downloads: the toolbar button and its panel, and the Downloads tab
+// ==========================================================================
+const downloadsAnchor = document.getElementById('downloads-anchor');
+const downloadsButton = document.getElementById('btn-downloads');
+const downloadsPanel = document.getElementById('downloads-panel');
+let downloadsList = [];
+let downloadsAlways = false;
+
+const isDownloadsPage = (tab) => Boolean(tab && tab.webviewEl && internalPageName(webviewAddress(tab.webviewEl), window.location.href) === 'downloads.html');
+
+function renderDownloads() {
+  const running = downloadsList.filter(d => d.state === 'progressing' || d.state === 'paused');
+  const unseen = downloadsList.some(d => !d.seen && (d.state === 'completed' || d.state === 'interrupted'));
+  const total = running.reduce((sum, d) => sum + d.total, 0);
+  const received = running.reduce((sum, d) => sum + d.received, 0);
+  downloadsButton.dataset.state = running.length ? 'running' : unseen ? 'unseen' : '';
+  downloadsButton.style.setProperty('--dl', total ? String(Math.round(100 * received / total)) : '15');
+  downloadsAnchor.hidden = !(downloadsAlways || running.length || unseen || !downloadsPanel.hidden || isDownloadsPage(tabs.get(activeTabId)));
+  if (!downloadsPanel.hidden) downloadRows.draw(document.getElementById('downloads-list'), downloadsList.slice(0, 8), 'Nothing downloaded yet.');
+  for (const tab of tabs.values()) {
+    if (isDownloadsPage(tab)) replyToPage(tab.webviewEl, 'downloads.html', `if (typeof window.renderDownloads === 'function') window.renderDownloads(${JSON.stringify(downloadsList)});`);
   }
 }
 
-async function deleteHistoryItem(id) {
-  try {
-    await ipcRenderer.invoke('history:delete', id);
-    const q = inputHistorySearch ? inputHistorySearch.value.trim() : '';
-    await loadAndRenderHistory(q);
-    showToast('Entry removed from history');
-  } catch (err) {
-    showToast('Failed to delete history entry');
+async function refreshDownloads() {
+  [downloadsList, { alwaysShowButton: downloadsAlways }] = await Promise.all([ipcRenderer.invoke('downloads:list'), ipcRenderer.invoke('downloads:get-settings')]);
+  renderDownloads();
+}
+
+function setDownloadsPanel(open) {
+  if (downloadsPanel.hidden !== open) return;
+  downloadsPanel.hidden = !open;
+  downloadsButton.setAttribute('aria-expanded', String(open));
+  // Looking at the list is what makes a finished download seen
+  if (!open) ipcRenderer.invoke('downloads:act', { action: 'seen' });
+  renderDownloads();
+}
+
+function openDownloadsTab() {
+  setDownloadsPanel(false);
+  for (const [id, tab] of tabs.entries()) {
+    if (isDownloadsPage(tab)) return switchTab(id);
   }
+  createTab(pageURL('downloads.html'), true);
 }
 
-if (btnClearHistory) {
-  btnClearHistory.addEventListener('click', async () => {
-    const range = selectClearHistoryRange ? selectClearHistoryRange.value : '24h';
-    const rangeLabels = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days', 'all': 'all time' };
-    try {
-      await ipcRenderer.invoke('history:clear', range);
-      await loadAndRenderHistory();
-      showToast(`Browsing history cleared (${rangeLabels[range] || range})`);
-    } catch (err) {
-      showToast('Failed to clear history');
-    }
-  });
-}
+downloadsButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setDownloadsPanel(downloadsPanel.hidden);
+});
+downloadsPanel.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const button = e.target.closest('[data-dl-action]');
+  if (button) ipcRenderer.invoke('downloads:act', { action: button.dataset.dlAction, id: button.dataset.dlId });
+});
+document.getElementById('btn-downloads-close').addEventListener('click', () => setDownloadsPanel(false));
+document.getElementById('btn-downloads-all').addEventListener('click', openDownloadsTab);
+document.addEventListener('click', () => setDownloadsPanel(false));
+window.addEventListener('blur', () => setDownloadsPanel(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') setDownloadsPanel(false);
+});
+ipcRenderer.on('menu-open-downloads', () => setDownloadsPanel(true));
+ipcRenderer.on('downloads-changed', refreshDownloads);
 
-let historySearchTimer = null;
-if (inputHistorySearch) {
-  inputHistorySearch.addEventListener('input', (e) => {
-    clearTimeout(historySearchTimer);
-    historySearchTimer = setTimeout(() => {
-      loadAndRenderHistory(e.target.value.trim());
-    }, 200);
-  });
+async function loadDownloadSettings() {
+  const settings = await ipcRenderer.invoke('downloads:get-settings');
+  document.getElementById('downloads-folder').textContent = settings.folderShown;
+  document.getElementById('btn-downloads-folder-reset').hidden = !settings.folder;
+  document.getElementById('downloads-ask').checked = settings.ask;
+  document.getElementById('downloads-always').checked = settings.alwaysShowButton;
 }
-
-if (toggleHistoryClearOnQuit) {
-  const savedVal = localStorage.getItem('recon_history_clear_on_quit') === 'true';
-  toggleHistoryClearOnQuit.checked = savedVal;
-  ipcRenderer.invoke('history:set-clear-on-quit', savedVal);
-  toggleHistoryClearOnQuit.addEventListener('change', (e) => {
-    localStorage.setItem('recon_history_clear_on_quit', String(e.target.checked));
-    ipcRenderer.invoke('history:set-clear-on-quit', e.target.checked);
-  });
-}
+const saveDownloadSettings = (patch) => ipcRenderer.invoke('downloads:set-settings', patch).then(loadDownloadSettings);
+document.getElementById('btn-downloads-folder').addEventListener('click', () => ipcRenderer.invoke('downloads:choose-folder').then(loadDownloadSettings));
+document.getElementById('btn-downloads-folder-reset').addEventListener('click', () => saveDownloadSettings({ folder: null }));
+document.getElementById('downloads-ask').addEventListener('change', (e) => saveDownloadSettings({ ask: e.target.checked }));
+document.getElementById('downloads-always').addEventListener('change', (e) => saveDownloadSettings({ alwaysShowButton: e.target.checked }));
+refreshDownloads();
 
 if (btnHistoryToggle) {
   btnHistoryToggle.addEventListener('click', (e) => {
@@ -4111,6 +4490,8 @@ async function executeFolderSyncNow() {
       settings: {
         ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
+        crystal: localStorage.getItem('recon_crystal'),
+        font: localStorage.getItem('recon_font'),
         engine: localStorage.getItem('recon_default_engine')
       }
     };
@@ -4144,6 +4525,8 @@ function applySyncedData(data = {}, mode = 'restore') {
   saveFolderState(result.state);
   const settings = data.settings || {};
   const theme = themeChoice.fromSettings(themeList, settings);
+  if (settings.crystal === 'true' || settings.crystal === 'false') localStorage.setItem('recon_crystal', settings.crystal);
+  if (typeof settings.font === 'string' && settings.font && !settings.font.startsWith('user:')) localStorage.setItem('recon_font', settings.font);
   if (theme || settings.aspect) applyThemeAndAspect(theme, settings.aspect);
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
@@ -4266,6 +4649,8 @@ async function createSystemBackup() {
       settings: {
         ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
         aspect: localStorage.getItem('recon_aspect'),
+        crystal: localStorage.getItem('recon_crystal'),
+        font: localStorage.getItem('recon_font'),
         engine: localStorage.getItem('recon_default_engine')
       }
     };
@@ -5443,10 +5828,6 @@ const containerPickerMenu = document.getElementById('container-picker-menu');
 const btnPickerNewEphemeral = document.getElementById('btn-picker-new-ephemeral');
 const btnPickerManage = document.getElementById('btn-picker-manage');
 
-const btnShowAddContainer = document.getElementById('btn-show-add-container');
-const btnCancelContainerForm = document.getElementById('btn-cancel-container-form');
-const btnSaveContainer = document.getElementById('btn-save-container');
-const btnPresetTorProxy = document.getElementById('btn-preset-tor-proxy');
 const btnQuickNewEphemeral = document.getElementById('btn-quick-new-ephemeral');
 
 function updateOmnibarContainerBadge(container) {
@@ -5465,12 +5846,12 @@ function updateOmnibarContainerBadge(container) {
     badgeEl.classList.add('badge-ephemeral');
     badgeEl.style.borderColor = 'var(--accent-red)';
     badgeEl.style.color = 'var(--accent-red)';
-    badgeEl.title = 'Ephemeral Tab (Volatile RAM only · Burn on Close)';
+    badgeEl.title = 'Ephemeral tab: its cookies and site data are wiped when you close it';
   } else {
     badgeEl.classList.remove('badge-ephemeral');
     badgeEl.style.borderColor = `${container.color}66`;
     badgeEl.style.color = 'var(--text-main)';
-    badgeEl.title = container.hint || `Container: ${container.name} · Click to switch persona or manage jars`;
+    badgeEl.title = container.hint || `Container: ${container.name}. Click to move this tab to another, or to manage containers.`;
   }
 }
 
@@ -5509,12 +5890,12 @@ function renderContainerPickerItems() {
 
     item.innerHTML = `
       <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="font-size: 14px;">${c.icon}</span>
-        <span style="font-weight: 500;">${c.name}</span>
+        <span style="font-size: 14px;">${escapeHtml(c.icon)}</span>
+        <span style="font-weight: 500;">${escapeHtml(c.name)}</span>
       </div>
       <div style="display: flex; align-items: center; gap: 6px;">
         ${proxyNotice}
-        <button class="picker-open-btn" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-muted); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; cursor: pointer;" title="Open new tab in this container">+ Tab</button>
+        <button class="picker-open-btn" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-muted); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; cursor: pointer;" title="Open a new tab in this container">+ Tab</button>
       </div>
     `;
 
@@ -5541,135 +5922,8 @@ function reopenActiveTabInContainer(targetContainerId, isEphemeral = false) {
 
   createTab(currentUrl, true, targetContainerId, isEphemeral);
   closeTab(oldTabId, { remember: false });
-  showToast(`Switched tab to ${isEphemeral ? '🔥 Ephemeral' : targetContainerId} container`);
-}
-
-async function loadAndRenderContainersSettings() {
-  const listEl = document.getElementById('containers-settings-list');
-  if (!listEl) return;
-
-  try {
-    activeContainers = await ipcRenderer.invoke('containers:get-all');
-  } catch (err) {
-    console.error('Failed to load containers:', err);
-    activeContainers = DEFAULT_CONTAINERS_CLIENT;
-  }
-
-  listEl.innerHTML = '';
-  activeContainers.forEach(c => {
-    const row = document.createElement('div');
-    row.className = 'container-setting-row';
-
-    const proxyBadge = c.proxy
-      ? `<span class="container-proxy-badge" title="${c.proxy}">⚡ ${c.proxy}</span>`
-      : `<span style="font-size: 11px; color: var(--text-muted);">Direct Connection</span>`;
-
-    const deleteBtn = !c.isDefault
-      ? `<button class="btn-delete-container" data-id="${c.id}" style="background: transparent; border: 1px solid rgba(239, 68, 68, 0.4); color: var(--accent-red); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Delete</button>`
-      : '';
-
-    row.innerHTML = `
-      <div class="container-setting-info">
-        <span class="container-color-dot" style="background-color: ${c.color};"></span>
-        <span style="font-size: 16px;">${c.icon}</span>
-        <div>
-          <strong style="font-size: 12.5px; color: var(--text-main);">${c.name}</strong>
-          ${c.isDefault ? '<span style="font-size: 10px; background: rgba(124, 58, 237, 0.2); color: var(--accent-ink); padding: 1px 5px; border-radius: 3px; margin-left: 6px;">Default</span>' : ''}
-          <div style="margin-top: 2px;">${proxyBadge}</div>
-        </div>
-      </div>
-      <div style="display: flex; gap: 6px;">
-        <button class="btn-clear-container-data" data-id="${c.id}" data-name="${c.name}" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-main); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;" title="Clear cookies, storage and cache for this jar">🧹 Clear Data</button>
-        <button class="btn-edit-container" data-id="${c.id}" style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-main); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Edit</button>
-        ${deleteBtn}
-      </div>
-    `;
-
-    row.querySelector('.btn-clear-container-data').addEventListener('click', async () => {
-      if (confirm(`Clear all cookies, cache, and local storage for container "${c.name}"?`)) {
-        await ipcRenderer.invoke('containers:clear-data', c.id);
-        showToast(`Cleared storage for container: ${c.name}`);
-      }
-    });
-
-    row.querySelector('.btn-edit-container').addEventListener('click', () => {
-      showContainerForm(c);
-    });
-
-    const delBtnEl = row.querySelector('.btn-delete-container');
-    if (delBtnEl) {
-      delBtnEl.addEventListener('click', async () => {
-        if (confirm(`Delete container "${c.name}" and erase its data?`)) {
-          await ipcRenderer.invoke('containers:delete', c.id);
-          showToast(`Deleted container: ${c.name}`);
-          loadAndRenderContainersSettings();
-        }
-      });
-    }
-
-    listEl.appendChild(row);
-  });
-}
-
-function showContainerForm(container = null) {
-  const card = document.getElementById('container-form-card');
-  const title = document.getElementById('container-form-title');
-  const inputId = document.getElementById('input-container-id');
-  const inputName = document.getElementById('input-container-name');
-  const inputIcon = document.getElementById('input-container-icon');
-  const inputColor = document.getElementById('input-container-color');
-  const inputProxy = document.getElementById('input-container-proxy');
-  if (!card) return;
-
-  if (container) {
-    title.textContent = `Edit Container: ${container.name}`;
-    inputId.value = container.id || '';
-    inputName.value = container.name || '';
-    inputIcon.value = container.icon || '📦';
-    inputColor.value = container.color || '#7c3aed';
-    inputProxy.value = container.proxy || '';
-  } else {
-    title.textContent = 'Create New Container';
-    inputId.value = '';
-    inputName.value = '';
-    inputIcon.value = '📦';
-    inputColor.value = '#06b6d4';
-    inputProxy.value = '';
-  }
-  card.style.display = 'block';
-  inputName.focus();
-}
-
-function hideContainerForm() {
-  const card = document.getElementById('container-form-card');
-  if (card) card.style.display = 'none';
-}
-
-async function saveContainerFromForm() {
-  const inputId = document.getElementById('input-container-id');
-  const inputName = document.getElementById('input-container-name');
-  const inputIcon = document.getElementById('input-container-icon');
-  const inputColor = document.getElementById('input-container-color');
-  const inputProxy = document.getElementById('input-container-proxy');
-
-  const name = inputName.value.trim();
-  if (!name) {
-    showToast('Please enter a container name');
-    return;
-  }
-
-  const payload = {
-    id: inputId.value || undefined,
-    name,
-    icon: inputIcon.value.trim() || '📦',
-    color: inputColor.value || '#7c3aed',
-    proxy: inputProxy.value.trim()
-  };
-
-  await ipcRenderer.invoke('containers:save', payload);
-  showToast(`Container "${name}" saved`);
-  hideContainerForm();
-  loadAndRenderContainersSettings();
+  const name = isEphemeral ? 'an ephemeral tab' : (activeContainers.find(c => c.id === targetContainerId)?.name || 'the chosen container');
+  showToast(`Reopened this page in ${name}`);
 }
 
 if (omnibarContainerBadge) {
@@ -5693,25 +5947,6 @@ if (btnPickerManage) {
   });
 }
 
-if (btnShowAddContainer) {
-  btnShowAddContainer.addEventListener('click', () => showContainerForm());
-}
-
-if (btnCancelContainerForm) {
-  btnCancelContainerForm.addEventListener('click', hideContainerForm);
-}
-
-if (btnSaveContainer) {
-  btnSaveContainer.addEventListener('click', saveContainerFromForm);
-}
-
-if (btnPresetTorProxy) {
-  btnPresetTorProxy.addEventListener('click', () => {
-    const inputProxy = document.getElementById('input-container-proxy');
-    if (inputProxy) inputProxy.value = 'socks5://127.0.0.1:9050';
-  });
-}
-
 if (btnQuickNewEphemeral) {
   btnQuickNewEphemeral.addEventListener('click', () => {
     closeSettingsModal();
@@ -5719,16 +5954,49 @@ if (btnQuickNewEphemeral) {
   });
 }
 
+/** Takes in the saved list: the menus, the badge and the open tabs follow a change of name, colour or icon. */
+function useContainers(list) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  activeContainers = list;
+  containersLoaded = true;
+  tabs.forEach(tab => {
+    const saved = list.find(c => c.id === tab.containerId);
+    if (!saved || tab.isEphemeral) return;
+    tab.containerObj = saved;
+    tab.tabEl.style.setProperty('--tab-container-color', saved.color);
+    const strip = tab.tabEl.querySelector('.tab-container-strip');
+    if (strip) strip.style.backgroundColor = saved.color;
+  });
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab && activeTab.containerObj) updateOmnibarContainerBadge(activeTab.containerObj);
+}
+
+const containersSettings = window.containersPage.createContainersPage({
+  doc: document,
+  rules: window.containerRules,
+  invoke: ipcRenderer.invoke,
+  toast: (message) => showToast(message),
+  confirm: (message) => confirm(message),
+  loaded: useContainers
+});
+
+const reloadContainers = () => ipcRenderer.invoke('containers:get-all').then(useContainers).catch(() => {});
+ipcRenderer.on('containers-changed', reloadContainers);
+
+// A deleted container's tabs close before its data is erased, and none of them can be reopened into it
+ipcRenderer.on('container-removed', (event, { id }) => {
+  const gone = [...tabs.values()].filter(tab => tab.containerId === id && !tab.isEphemeral);
+  if (gone.length && gone.length === tabs.size) createTab();
+  for (const tab of gone) closeTab(tab.id, { remember: false });
+  closedTabs = closedTabs.filter(tab => tab.containerId !== id);
+});
+
+ipcRenderer.on('open-in-assigned-container', (event, { url, containerId, contentsId }) => {
+  openInAssigned(tabByWebContentsId(contentsId), url, containerId);
+});
+
 // Initial container list load
-ipcRenderer.invoke('containers:get-all').then(res => {
-  if (Array.isArray(res) && res.length > 0) {
-    activeContainers = res;
-    const activeTab = tabs.get(activeTabId);
-    if (activeTab && activeTab.containerObj) {
-      updateOmnibarContainerBadge(activeTab.containerObj);
-    }
-  }
-}).catch(() => {});
+reloadContainers();
 
 // ==========================================================================
 // Initialization
@@ -5746,9 +6014,8 @@ if (popoverOptAdblock) popoverOptAdblock.checked = shieldsGlobalActive;
 ipcRenderer.send('toggle-shields', shieldsGlobalActive);
 updateShieldsPopoverDisplay();
 
-// Initial Bookmarks, App Link & Default Browser Check
+// Initial Bookmarks & Default Browser Check. App Link is read when its Settings section opens: that can need the key store.
 renderBookmarks();
-refreshAppLinkStatus();
 checkDefaultBrowserStatus();
 
 // Initialize password generator
@@ -5758,310 +6025,6 @@ generatePasswordWithOptions();
 wireRightClickMenus();
 createTab(getStartPageURL());
 
-
-// =============================================================================
-// v1.8.0: Recon AI — Local Intelligence Bridge
-// =============================================================================
-
-(function () {
-  const reconAiDrawer = document.getElementById('recon-ai-drawer');
-  const btnReconAi = document.getElementById('btn-recon-ai');
-  const btnCloseReconAi = document.getElementById('btn-close-recon-ai');
-  const aiModelSelect = document.getElementById('ai-model-select');
-  const aiStatusPill = document.getElementById('ai-status-pill');
-  const aiSpinner = document.getElementById('ai-spinner');
-
-  if (!reconAiDrawer) return;
-
-  // ── Drawer open/close ──────────────────────────────────────────────────────
-  function openReconAiDrawer() {
-    reconAiDrawer.classList.remove('inspector-drawer-hidden');
-    reconAiDrawer.classList.add('inspector-drawer-visible');
-    // Auto-fill selected text in all text inputs
-    const activeWv = document.querySelector('.tab-webview.active-webview') ||
-                     document.querySelector('webview');
-    if (activeWv) {
-      activeWv.executeJavaScript('window.getSelection().toString()')
-        .then((sel) => {
-          if (sel && sel.trim()) {
-            const fields = ['ai-summarize-input', 'ai-claims-input', 'ai-rewrite-input', 'ai-ask-context'];
-            fields.forEach(id => {
-              const el = document.getElementById(id);
-              if (el && !el.value) el.value = sel.trim();
-            });
-          }
-        })
-        .catch(() => {});
-    }
-  }
-
-  function closeReconAiDrawer() {
-    reconAiDrawer.classList.add('inspector-drawer-hidden');
-    reconAiDrawer.classList.remove('inspector-drawer-visible');
-  }
-
-  if (btnReconAi) btnReconAi.addEventListener('click', () => {
-    if (reconAiDrawer.classList.contains('inspector-drawer-visible')) {
-      closeReconAiDrawer();
-    } else {
-      openReconAiDrawer();
-    }
-  });
-  if (btnCloseReconAi) btnCloseReconAi.addEventListener('click', closeReconAiDrawer);
-
-  // Keyboard shortcut Ctrl+Shift+I
-  document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.shiftKey && e.key === 'I') {
-      e.preventDefault();
-      if (reconAiDrawer.classList.contains('inspector-drawer-visible')) {
-        closeReconAiDrawer();
-      } else {
-        openReconAiDrawer();
-      }
-    }
-  });
-
-  // ── Status & model loading ─────────────────────────────────────────────────
-  async function loadOllamaStatus() {
-    try {
-      const result = await ipcRenderer.invoke('ollama:check');
-      if (result.connected) {
-        aiStatusPill.textContent = `🟢 Ollama Connected — ${result.models.length} model${result.models.length === 1 ? '' : 's'} available`;
-        aiStatusPill.style.background = 'rgba(34,197,94,0.15)';
-        aiStatusPill.style.color = 'var(--accent-green)';
-        aiStatusPill.style.borderColor = 'rgba(34,197,94,0.3)';
-
-        // Populate model selects
-        const selects = document.querySelectorAll('#ai-model-select');
-        selects.forEach(sel => {
-          sel.innerHTML = '';
-          result.models.forEach((m) => {
-            const opt = document.createElement('option');
-            opt.value = m.name;
-            opt.textContent = m.name;
-            sel.appendChild(opt);
-          });
-        });
-
-        // Update settings panel
-        const settingsStatus = document.getElementById('ai-settings-status');
-        if (settingsStatus) {
-          settingsStatus.textContent = `🟢 Connected — ${result.models.length} model(s)`;
-          settingsStatus.style.color = 'var(--accent-green)';
-        }
-        const settingsModelList = document.getElementById('ai-settings-model-list');
-        if (settingsModelList) {
-          settingsModelList.innerHTML = result.models.map(m => `<div style="font-size:11.5px;padding:2px 0;">• ${m.name}</div>`).join('') || '<em>No models installed.</em>';
-          settingsModelList.style.color = 'var(--text-main)';
-          settingsModelList.style.fontStyle = 'normal';
-        }
-      } else {
-        aiStatusPill.textContent = '🔴 Ollama Offline';
-        aiStatusPill.style.background = 'rgba(239,68,68,0.15)';
-        aiStatusPill.style.color = 'var(--accent-red)';
-        aiStatusPill.style.borderColor = 'rgba(239,68,68,0.3)';
-
-        const settingsStatus = document.getElementById('ai-settings-status');
-        if (settingsStatus) {
-          settingsStatus.textContent = `🔴 Offline — ${result.error || 'Cannot reach Ollama'}`;
-          settingsStatus.style.color = 'var(--accent-red)';
-        }
-      }
-    } catch (err) {
-      aiStatusPill.textContent = '🔴 Ollama Offline';
-    }
-  }
-
-  loadOllamaStatus();
-
-  // ── Tab switching ──────────────────────────────────────────────────────────
-  document.querySelectorAll('[data-ai-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('[data-ai-tab]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const tab = btn.dataset.aiTab;
-      document.querySelectorAll('.ai-tab-panel').forEach(p => { p.style.display = 'none'; });
-      const panel = document.getElementById(`ai-tab-${tab}`);
-      if (panel) panel.style.display = 'flex';
-    });
-  });
-
-  // ── Spinner helpers ────────────────────────────────────────────────────────
-  function showSpinner() {
-    aiSpinner.style.display = 'block';
-    document.querySelectorAll('.ai-tab-panel').forEach(p => { p.style.display = 'none'; });
-  }
-  function hideSpinner() {
-    aiSpinner.style.display = 'none';
-    // Re-show active tab
-    const activeTab = document.querySelector('[data-ai-tab].active');
-    if (activeTab) {
-      const panel = document.getElementById(`ai-tab-${activeTab.dataset.aiTab}`);
-      if (panel) panel.style.display = 'flex';
-    } else {
-      const first = document.getElementById('ai-tab-summarize');
-      if (first) first.style.display = 'flex';
-    }
-  }
-
-  function showError(outputId, msg) {
-    const output = document.getElementById(outputId);
-    const result = document.getElementById(outputId.replace('-output', '-result'));
-    if (output && result) {
-      result.textContent = `⚠️ Error: ${msg}`;
-      result.style.color = 'var(--accent-red)';
-      output.style.display = 'block';
-    }
-  }
-
-  function showResult(outputId, text) {
-    const output = document.getElementById(outputId);
-    const result = document.getElementById(outputId.replace('-output', '-result'));
-    if (output && result) {
-      result.textContent = text;
-      result.style.color = '';
-      output.style.display = 'block';
-    }
-  }
-
-  function getSelectedModel() {
-    return aiModelSelect ? aiModelSelect.value : '';
-  }
-
-  // ── Summarize ──────────────────────────────────────────────────────────────
-  const btnSummarize = document.getElementById('btn-ai-summarize');
-  if (btnSummarize) {
-    btnSummarize.addEventListener('click', async () => {
-      const text = document.getElementById('ai-summarize-input').value.trim();
-      const maxWords = parseInt(document.getElementById('ai-summarize-words').value, 10) || 100;
-      const model = getSelectedModel();
-      if (!text) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:summarize', { text, model, maxWords });
-        hideSpinner();
-        showResult('ai-summarize-output', res.summary);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-summarize-output', err.message);
-      }
-    });
-  }
-
-  // ── Extract Claims ─────────────────────────────────────────────────────────
-  const btnClaims = document.getElementById('btn-ai-claims');
-  if (btnClaims) {
-    btnClaims.addEventListener('click', async () => {
-      const text = document.getElementById('ai-claims-input').value.trim();
-      const model = getSelectedModel();
-      if (!text) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:extract-claims', { text, model });
-        hideSpinner();
-        showResult('ai-claims-output', res.claims);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-claims-output', err.message);
-      }
-    });
-  }
-
-  // ── Ask AI ─────────────────────────────────────────────────────────────────
-  const btnAsk = document.getElementById('btn-ai-ask');
-  if (btnAsk) {
-    btnAsk.addEventListener('click', async () => {
-      const context = document.getElementById('ai-ask-context').value.trim();
-      const question = document.getElementById('ai-ask-question').value.trim();
-      const model = getSelectedModel();
-      if (!question) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:ask', { question, context, model });
-        hideSpinner();
-        showResult('ai-ask-output', res.answer);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-ask-output', err.message);
-      }
-    });
-  }
-
-  // ── Rewrite ────────────────────────────────────────────────────────────────
-  const btnRewrite = document.getElementById('btn-ai-rewrite');
-  if (btnRewrite) {
-    btnRewrite.addEventListener('click', async () => {
-      const text = document.getElementById('ai-rewrite-input').value.trim();
-      const instruction = document.getElementById('ai-rewrite-instruction').value.trim();
-      const model = getSelectedModel();
-      if (!text || !instruction) return;
-      showSpinner();
-      try {
-        const res = await ipcRenderer.invoke('ollama:rewrite', { text, instruction, model });
-        hideSpinner();
-        showResult('ai-rewrite-output', res.result);
-      } catch (err) {
-        hideSpinner();
-        showError('ai-rewrite-output', err.message);
-      }
-    });
-  }
-
-  // ── Preset buttons ─────────────────────────────────────────────────────────
-  document.querySelectorAll('.ai-preset-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const instructionInput = document.getElementById('ai-rewrite-instruction');
-      if (instructionInput) instructionInput.value = btn.dataset.preset;
-    });
-  });
-
-  // ── Copy buttons ───────────────────────────────────────────────────────────
-  document.querySelectorAll('.ai-copy-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const src = document.getElementById(btn.dataset.source);
-      if (src) {
-        ipcRenderer.send('copy-to-clipboard', src.textContent);
-      }
-    });
-  });
-
-  // ── Send to Companion Rail ─────────────────────────────────────────────────
-  document.querySelectorAll('.ai-send-rail-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const src = document.getElementById(btn.dataset.source);
-      if (!src || !src.textContent.trim()) return;
-      const railInput = document.getElementById('companion-input') ||
-                        document.getElementById('rail-editor') ||
-                        document.querySelector('.companion-rail textarea') ||
-                        document.querySelector('#companion-rail textarea');
-      if (railInput) {
-        railInput.value = (railInput.value ? railInput.value + '\n\n' : '') + src.textContent.trim();
-        // Open companion rail if not already open
-        const rail = document.getElementById('companion-rail');
-        if (rail && rail.classList.contains('companion-rail-hidden')) {
-          const toggleBtn = document.getElementById('btn-toggle-companion-rail');
-          if (toggleBtn) toggleBtn.click();
-        }
-      }
-    });
-  });
-
-  // ── Settings panel buttons ─────────────────────────────────────────────────
-  const btnTestSettings = document.getElementById('btn-ai-settings-test');
-  if (btnTestSettings) {
-    btnTestSettings.addEventListener('click', loadOllamaStatus);
-  }
-
-  const btnOpenFromSettings = document.getElementById('btn-open-recon-ai-from-settings');
-  if (btnOpenFromSettings) {
-    btnOpenFromSettings.addEventListener('click', () => {
-      // Close settings modal if open
-      const settingsModal = document.getElementById('settings-modal');
-      if (settingsModal) settingsModal.style.display = 'none';
-      openReconAiDrawer();
-    });
-  }
-})();
 
 // ==========================================================================
 // Decentralized Gateway & Generation 1 Memory Suspender (v1.9.0)
@@ -6126,12 +6089,20 @@ async function loadGatewaySettings() {
     });
   }
 
+  const inputGeminiHome = document.getElementById('input-gemini-home');
+  if (inputGeminiHome) {
+    inputGeminiHome.value = geminiHome();
+    inputGeminiHome.addEventListener('change', () => {
+      localStorage.setItem('recon_gemini_home', inputGeminiHome.value.trim());
+      inputGeminiHome.value = geminiHome();
+    });
+  }
+
   const btnOpenGemini = document.getElementById('btn-open-gemini-home');
   if (btnOpenGemini) {
     btnOpenGemini.addEventListener('click', () => {
-      const home = (document.getElementById('input-gemini-home') && document.getElementById('input-gemini-home').value) || 'gemini://geminispace.info';
       closeSettingsModal();
-      openGeminiTab(home);
+      openGeminiTab();
     });
   }
 
@@ -6298,7 +6269,7 @@ async function loadWorkspacesSettings() {
             </div>
           </div>
           <div style="display: flex; gap: 6px;">
-            ${!isDefault ? `<button class="btn-subtle tb-btn btn-del-workspace" data-id="${escapeHtml(ws.id)}" style="font-size: 11px; color: var(--accent-red); padding: 3px 8px;">Delete</button>` : ''}
+            ${!isDefault ? `<button class="btn-danger-quiet btn-del-workspace" data-id="${escapeHtml(ws.id)}">Delete</button>` : ''}
           </div>
         </div>
       `;
@@ -6464,9 +6435,6 @@ function executeCommandAction(action) {
     case 'new-container-tab':
       toggleContainerPicker();
       break;
-    case 'open-ai':
-      openReconAiDrawer();
-      break;
     case 'open-history':
       openHistoryTab();
       break;
@@ -6497,7 +6465,7 @@ function executeCommandAction(action) {
       openSettingsModal('gateway');
       break;
     case 'launch-gemini':
-      openGeminiTab('gemini://geminispace.info');
+      openGeminiTab();
       break;
     case 'open-settings':
       openSettingsModal('appearance');
@@ -6648,6 +6616,8 @@ const showOnly = { persist: false };
 const sharedSettingAppliers = {
   recon_theme: () => applyThemeAndAspect(null, null, showOnly),
   recon_aspect: () => applyThemeAndAspect(null, null, showOnly),
+  recon_crystal: () => applyThemeAndAspect(null, null, showOnly),
+  recon_font: () => applyThemeAndAspect(null, null, showOnly),
   recon_default_engine: (value) => setEngine(value || 'duckduckgo', showOnly),
   recon_shields_active: (value) => {
     // The main process already has the new value; only this window's UI is stale
@@ -6708,3 +6678,18 @@ window.addEventListener('beforeunload', () => {
     }
   }
 });
+
+// The container badge sits inside the address bar and is as wide as its name, so
+// the text starts where the badge ends. In a narrow window only its icon shows.
+(() => {
+  const badge = document.getElementById('omnibar-container-badge');
+  const fit = () => {
+    const narrow = omnibar.offsetWidth < 620;
+    badge.classList.toggle('badge-compact', narrow);
+    omnibar.classList.toggle('omnibar-narrow', narrow);
+    if (badge.offsetWidth) omnibar.style.paddingLeft = `${badge.offsetLeft + badge.offsetWidth + 8}px`;
+  };
+  const watcher = new ResizeObserver(fit);
+  watcher.observe(badge);
+  watcher.observe(omnibar);
+})();

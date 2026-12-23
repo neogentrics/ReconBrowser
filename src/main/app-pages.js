@@ -22,17 +22,30 @@ const SCHEME_PRIVILEGES = { scheme: SCHEME, privileges: { standard: true, secure
 
 const APP_ROOT = path.join(__dirname, '..', '..');
 // What a tab may load. The browser window may load these and its own files.
-const TAB_PAGES = ['startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html'];
+const TAB_PAGES = ['startpage.html', 'ephemeral-startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html', 'downloads.html'];
 // The one shared theme file the pages load. The other copies are never served.
 const SHARED_STYLES = '/renderer/shared/theme/theme.css';
 // The browser window also loads the shared Crystal look and buttons (recon-theme 0.5.0). A tab's pages don't.
-const WINDOW_SHARED_STYLES = ['/renderer/shared/theme/metallic.css', '/renderer/shared/theme/glass.css', '/renderer/shared/theme/crystal.css', '/renderer/shared/theme/neon.css', '/renderer/shared/theme/matte.css', '/renderer/shared/theme/retro.css', '/renderer/shared/theme/holographic.css', '/renderer/shared/theme/carbon.css', '/renderer/shared/theme/buttons.css'];
+const WINDOW_SHARED_STYLES = ['/renderer/shared/theme/metallic.css', '/renderer/shared/theme/glass.css', '/renderer/shared/theme/crystal.css', '/renderer/shared/theme/neon.css', '/renderer/shared/theme/matte.css', '/renderer/shared/theme/retro.css', '/renderer/shared/theme/holographic.css', '/renderer/shared/theme/carbon.css', '/renderer/shared/theme/buttons.css', '/renderer/shared/theme/backdrop.css', '/renderer/shared/theme/picker.css', '/renderer/shared/theme/fonts.css'];
+// The picker and the code that keeps the fonts a person adds (recon-theme 0.7.0): the window only
+const WINDOW_SHARED_SCRIPTS = ['/renderer/shared/theme/picker.js', '/renderer/shared/theme/fonts-user.js'];
+// A family's own folder: its stylesheet and its font files, by plain names; the licence text stays in the folder and is not served
+const FONT_FILE = /^\/renderer\/shared\/theme\/fonts\/[a-z0-9-]+\/[A-Za-z0-9][\w.-]*\.(?:css|woff2)$/;
+
+// The shared update card (recon-core update-notice). Its code is plain DOM written as a Node module, so it is
+// served wrapped, and the window finds it as ReconUpdateNotice.
+const CORE_FILES = {
+  '/renderer/core/update-notice.js': ['src', 'main', 'core', 'update-notice', 'update-notice.js'],
+  '/renderer/core/update-notice.css': ['src', 'main', 'core', 'update-notice', 'update-notice.css']
+};
+const wrapCore = (text) => `(function () {\nvar module = { exports: {} };\n${text}\n;window.ReconUpdateNotice = module.exports;\n})();\n`;
 
 const PAGE_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.woff2': 'font/woff2'
 };
 const SOUND_TYPES = {
   '.aac': 'audio/aac', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg',
@@ -44,7 +57,9 @@ const isAppAddress = (address) => String(address || '').toLowerCase().startsWith
 /** The file behind an address, or null. Nothing outside the list can be named. */
 function pageFile(pathname, { forWindow, root = APP_ROOT }) {
   if (forWindow && pathname === '/build/icon.png') return path.join(root, 'build', 'icon.png');
-  if (pathname === SHARED_STYLES || (forWindow && WINDOW_SHARED_STYLES.includes(pathname))) return path.join(root, 'src', ...pathname.slice(1).split('/'));
+  if (forWindow && CORE_FILES[pathname]) return path.join(root, ...CORE_FILES[pathname]);
+  if (forWindow && FONT_FILE.test(pathname) && !pathname.includes('..')) return path.join(root, 'src', ...pathname.slice(1).split('/'));
+  if (pathname === SHARED_STYLES || (forWindow && (WINDOW_SHARED_STYLES.includes(pathname) || WINDOW_SHARED_SCRIPTS.includes(pathname)))) return path.join(root, 'src', ...pathname.slice(1).split('/'));
   const name = /^\/renderer\/([a-z0-9-]+\.(?:html|js|css))$/.exec(pathname)?.[1];
   if (!name || (!forWindow && !TAB_PAGES.includes(name))) return null;
   return path.join(root, 'src', 'renderer', name);
@@ -129,7 +144,9 @@ function pageHandler({ forWindow = false, clips = null, root = APP_ROOT } = {}) 
     if (!file) return answer(404);
     try {
       // Reading with fs works inside the packaged app file
-      return answer(200, await fs.promises.readFile(file), { 'Content-Type': PAGE_TYPES[path.extname(file)] });
+      const bytes = await fs.promises.readFile(file);
+      const body = url.pathname === '/renderer/core/update-notice.js' ? wrapCore(bytes.toString('utf8')) : bytes;
+      return answer(200, body, { 'Content-Type': PAGE_TYPES[path.extname(file)] });
     } catch {
       return answer(404);
     }

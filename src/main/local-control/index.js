@@ -128,8 +128,9 @@ function createLocalControl({
       connected: server.connected().map(c => c.name),
       tabs: shared.forWindow(windowKey),
       shared: shared.summary().map(({ windowKey: key, ...rest }) => ({ ...rest, here: key === windowKey })),
-      connections: connections.list(),
-      keysKept: connections.persistent,
+      // The list is only on screen while the link is on; off, the saved keys are not read
+      connections: on ? connections.list() : [],
+      keysKept: on && (connections.count || connections.unreadable) ? connections.persistent : true,
       installNote: installNote()
     };
   }

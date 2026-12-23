@@ -41,6 +41,8 @@ function lockWebviewPreferences(webPreferences) {
   Object.assign(webPreferences, LOCKED_DOWN);
   delete webPreferences.preload;
   delete webPreferences.preloadURL;
+  // Not see-through: a page that sets no background gets its own, white or dark, and not the window behind it
+  webPreferences.transparent = false;
   return webPreferences;
 }
 
@@ -55,10 +57,44 @@ function popupDecision({ url }, openerUrl) {
     : { action: 'deny' };
 }
 
-/** For a tab or popup, and every window it goes on to open. */
-function controlPopups(contents) {
-  contents.setWindowOpenHandler((details) => popupDecision(details, contents.getURL()));
-  contents.on('did-create-window', (child) => controlPopups(child.webContents));
+/**
+ * Whether a request for a new window is really a new tab: a website, with no window
+ * size asked for. A sized window (a sign-in popup) stays a window, and so does a form
+ * being sent, because a tab could not carry what it sends.
+ */
+function wantsTab({ url, disposition, features, postBody }) {
+  if (!isWebLink(url) || postBody) return false;
+  return disposition === 'foreground-tab' || disposition === 'background-tab' || (disposition === 'new-window' && !features);
 }
 
-module.exports = { lockBrowserWindow, lockWebviewPreferences, popupDecision, controlPopups, isWebLink };
+/** A popup has no address bar, so its title always starts with the site it is showing. */
+function nameTheSite(win) {
+  if (!win.on) return;
+  win.on('page-title-updated', (event, text) => {
+    event.preventDefault();
+    let host = '';
+    try {
+      host = new URL(win.webContents.getURL()).host;
+    } catch {}
+    win.setTitle(host ? `${host} — ${text}` : text);
+  });
+}
+
+/**
+ * For a tab or popup, and every window it goes on to open. `openInTab(url, background)`
+ * answers false when there is no tab to open it beside, and it then stays a window.
+ */
+function controlPopups(contents, openInTab) {
+  contents.setWindowOpenHandler((details) => {
+    if (openInTab && wantsTab(details) && openInTab(details.url, details.disposition === 'background-tab')) {
+      return { action: 'deny' };
+    }
+    return popupDecision(details, contents.getURL());
+  });
+  contents.on('did-create-window', (child) => {
+    nameTheSite(child);
+    controlPopups(child.webContents, openInTab);
+  });
+}
+
+module.exports = { lockBrowserWindow, lockWebviewPreferences, popupDecision, wantsTab, controlPopups, isWebLink };

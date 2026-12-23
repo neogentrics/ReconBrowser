@@ -302,8 +302,7 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  color: var(--text-muted);
-  opacity: 0.98;
+  color: var(--text-main);
   text-align: center;
 }
 
@@ -350,3 +349,6 @@ body {
   color: var(--text-muted);
   opacity: 0.95;
 }
+
+.apps-section[hidden] { display: none; }
+.site-tile .app-icon { font-weight: 700; }

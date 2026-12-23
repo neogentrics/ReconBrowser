@@ -57,7 +57,7 @@ jobs:
   packaged:
     name: Packaged app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    timeout-minutes: 130
     strategy:
       fail-fast: false
       matrix:

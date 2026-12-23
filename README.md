@@ -25,7 +25,7 @@
 
 ## Downloads
 
-The latest version is **v1.12.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
+The latest version is **v1.13.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
 
 | Platform | Download Package | Description |
 | :--- | :--- | :--- |
@@ -33,6 +33,7 @@ The latest version is **v1.12.0**. Download it from [GitHub Releases](https://gi
 | **Windows** | [**ReconBrowser-`<version>`-Portable.exe**](https://github.com/neogentrics/ReconBrowser/releases/latest) | Nothing to install. Runs from wherever you put it |
 | **Linux** | [**ReconBrowser-`<version>`-linux-x86_64.AppImage**](https://github.com/neogentrics/ReconBrowser/releases/latest) | Runs on most distributions (Ubuntu, Fedora, Arch and others). Updates itself |
 | **Linux** | [**ReconBrowser-`<version>`-linux-amd64.deb**](https://github.com/neogentrics/ReconBrowser/releases/latest) | Debian, Ubuntu and Mint package |
+| **Linux** | [**ReconBrowser-`<version>`-linux-x86_64.rpm**](https://github.com/neogentrics/ReconBrowser/releases/latest) | Fedora package |
 | **macOS** | [**ReconBrowser-`<version>`-mac-arm64.dmg**](https://github.com/neogentrics/ReconBrowser/releases/latest) | Apple silicon (M1 and later) |
 | **macOS** | [**ReconBrowser-`<version>`-mac-x64.dmg**](https://github.com/neogentrics/ReconBrowser/releases/latest) | Intel Macs |
 
@@ -40,9 +41,9 @@ The latest version is **v1.12.0**. Download it from [GitHub Releases](https://gi
 
 - **Windows:** the builds aren't code-signed yet, so SmartScreen may say "Windows protected your PC". Choose *More info*, then *Run anyway*.
 - **macOS:** the first time you open it, macOS blocks it. Go to *System Settings → Privacy & Security* and choose *Open Anyway*.
-- **Linux:** on Ubuntu and Debian, install the package with `sudo apt install ./ReconBrowser-<version>-linux-amd64.deb`. For the AppImage, make it executable first. Ubuntu 24.04 needs `libfuse2t64` to run an AppImage.
+- **Linux:** on Ubuntu and Debian, install the package with `sudo apt install ./ReconBrowser-<version>-linux-amd64.deb`. On Fedora, use `sudo dnf install ./ReconBrowser-<version>-linux-x86_64.rpm`. For the AppImage, make it executable first.
 
-**Updates.** Windows installs and the Linux AppImage download new versions themselves. Portable, macOS and `.deb` copies check GitHub and tell you when a new version is out, with a link to it. There's also a *Check for Updates* command in the Help menu.
+**Updates.** Windows installs and the Linux AppImage download new versions themselves. Portable, macOS, `.deb` and `.rpm` copies check GitHub and tell you when a new version is out, with a link to it. There's also a *Check for Updates* command in the Help menu.
 
 When it starts, and when you open the App Link panel in Settings, Recon Browser also reads `https://recontowers.com/apps/versions.json` to see whether your other Recon Towers apps have newer versions. It is a plain download of that one file, with no cookies, ids or list of your apps, and the answer is kept for a day (an hour if the site can't be reached). Refresh in that panel asks again.
 

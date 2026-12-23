@@ -369,6 +369,11 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     draggedTabEl = null;
   });
 
+  // Going from the tab's title to its close button enters a new element, which has to accept the drag too
+  tabEl.addEventListener('dragenter', (e) => {
+    if (draggedTabEl) e.preventDefault();
+  });
+
   tabEl.addEventListener('dragover', (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';

@@ -3641,18 +3641,18 @@ ipcRenderer.on('bookmark-link', (event, { url, title }) => {
 });
 
 /** A tab like the one a link was on: same container, so the same proxy; private stays private. */
-function openLinkLike(tab, url) {
-  return createTab(url, true, tab.isEphemeral ? tab.containerId : containerFor(url, tab.containerId), tab.isEphemeral);
+function openLinkLike(tab, url, activate = true) {
+  return createTab(url, activate, tab.isEphemeral ? tab.containerId : containerFor(url, tab.containerId), tab.isEphemeral);
 }
 
-ipcRenderer.on('open-link-new-tab', (event, { url, contentsId }) => {
+ipcRenderer.on('open-link-new-tab', (event, { url, contentsId, background }) => {
   if (!url) return;
   if (contentsId === undefined) {
     createTab(url, true); // a link in the browser window itself
     return;
   }
   const from = tabByWebContentsId(contentsId);
-  if (from) openLinkLike(from, url);
+  if (from) openLinkLike(from, url, !background);
 });
 
 // Links and files the system asked the browser to open

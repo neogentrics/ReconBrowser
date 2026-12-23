@@ -170,7 +170,8 @@ await check('the arrow beside “+” opens a normal, an ephemeral or a containe
   await open();
   assert.deepEqual(await run(`[...document.querySelectorAll('#new-tab-menu > [role="menuitem"]')].map(el => el.dataset.kind).join()`), 'normal,ephemeral,container');
   const text = await run(`document.getElementById('new-tab-menu').innerText`);
-  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', 'Ctrl+T', 'Ctrl+Shift+N']) assert.ok(text.includes(words), words);
+  const mod = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
+  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', `${mod}+T`, `${mod}+Shift+N`]) assert.ok(text.includes(words), words);
   assert.equal(await run(`document.getElementById('btn-new-tab-menu').getAttribute('aria-expanded')`), 'true');
 
   // New ephemeral tab
@@ -456,6 +457,27 @@ await check('Claude link: off in a new profile; once on, the shipped adapter wor
   await browser.quit(run);
   assert.equal(fs.existsSync(path.join(folder, 'endpoint.json')), false, 'quitting left the endpoint file');
   return note;
+});
+
+await check('a new-tab link opens a tab, and a sized window stays a window named by its site', async () => {
+  const userData = tempFolder('profile');
+  const browser = launch(app, { userData });
+  const run = await browser.window();
+  await run(`createTab('${origin}/opener'), true`);
+  await until('the page with the link', async () => (await browser.targets()).find(t => t.type === 'webview' && t.url.endsWith('/opener')));
+  const before = await run('tabs.size');
+  const opener = await run('activeTabId');
+  const inPage = (code) => run(`tabs.get(${opener}).webviewEl.executeJavaScript(${JSON.stringify(code + '; true')}, true)`);
+  const windowsOfPages = async () => (await browser.targets()).filter(t => t.type === 'page' && t.url.startsWith(origin));
+  await until('the page to be loaded', () => inPage('document.readyState'));
+  await inPage(`const a = document.createElement('a'); a.href = '/linked'; a.target = '_blank'; document.body.append(a); a.click()`);
+  await until('the link to open a tab', async () => (await run('tabs.size')) === before + 1);
+  await until('the tab to load', async () => (await browser.targets()).some(t => t.type === 'webview' && t.url.endsWith('/linked')));
+  assert.equal((await windowsOfPages()).length, 0, 'the link also opened a bare window');
+  await inPage(`window.open('/sized', '', 'width=420,height=500')`);
+  await until('the sized window', async () => (await windowsOfPages()).some(t => t.url.endsWith('/sized')));
+  assert.equal(await run('tabs.size'), before + 1, 'a sized window became a tab');
+  await browser.quit(run);
 });
 
 await check('only the app file is loaded: a folder of code is ignored, though it runs with that fuse off', async () => {

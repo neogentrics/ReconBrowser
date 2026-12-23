@@ -385,7 +385,7 @@ function buildMenu() {
         {
           label: 'Close Tab',
           accelerator: 'CmdOrCtrl+W',
-          click: (_item, win) => windows.send(win, 'menu-close-tab')
+          click: windows.onPage('menu-close-tab', (popup) => popup.close())
         },
         { type: 'separator' },
         { role: 'close', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W' },
@@ -421,12 +421,12 @@ function buildMenu() {
         {
           label: 'Reload',
           accelerator: 'CmdOrCtrl+R',
-          click: (_item, win) => windows.send(win, 'menu-reload')
+          click: windows.onPage('menu-reload', (popup) => popup.webContents.reload())
         },
         {
           label: 'Force Reload',
           accelerator: 'CmdOrCtrl+Shift+R',
-          click: (_item, win) => windows.send(win, 'menu-reload')
+          click: windows.onPage('menu-reload', (popup) => popup.webContents.reloadIgnoringCache())
         },
         { type: 'separator' },
         {
@@ -1636,8 +1636,12 @@ ipcMain.handle('menu:show', (event, request) => {
 // Context menu & history logging on web contents
 app.on('web-contents-created', (event, contents) => {
   if (contents.getType() === 'webview') {
-    controlPopups(contents);
     const contentsId = contents.id;
+    controlPopups(contents, (url, background) => {
+      // Once the tab is closed there is nothing to open beside, and no container to take
+      if (contents.isDestroyed()) return false;
+      return windows.send(windows.windowFor(contents), 'open-link-new-tab', { url, contentsId, background });
+    });
     contents.once('destroyed', () => downloads.forget(contentsId));
 
     // A site kept for one container opens there when a tab outside it goes to it

@@ -152,6 +152,34 @@ class HistoryManager {
     return all.length - kept.length;
   }
 
+  /** Whether what is visited is still there after the browser closes. Tabs are only reopened when it is. */
+  keepsBetweenRuns() {
+    return this.settings.enabled && !this.clearsOnExit();
+  }
+
+  /**
+   * An address as it may be kept to reopen next time, or null when History is set to leave
+   * it out. The browser's own pages are kept, so a Start page or a viewer comes back.
+   */
+  keptAddress(address) {
+    let url;
+    try {
+      url = new URL(address);
+    } catch {
+      return null;
+    }
+    if (url.protocol === 'recon-app:') {
+      const inner = url.searchParams.get('url');
+      return inner && !this.keptAddress(inner) ? null : address;
+    }
+    if (!['http:', 'https:', 'file:', 'ipfs:', 'ipns:', 'gemini:'].includes(url.protocol)) return null;
+    if (!this.settings.searches && isSearch(address)) return null;
+    const site = siteName(address);
+    if (site && this.settings.exceptions.some(name => site === name || site.endsWith(`.${name}`))) return null;
+    if (url.protocol === 'http:' || url.protocol === 'https:') return recordableAddress(address)?.url ?? null;
+    return address;
+  }
+
   /** Whether what is kept should go when the browser closes. */
   clearsOnExit() {
     return this.settings.exit.history || this.settings.keepDays === -1;

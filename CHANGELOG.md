@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pages that set no background of their own, plain text files among them, showed black text on the dark window. They have a white background again, or a dark one when the page asks for dark.
 - The Start page gives RT Markdown Reader and RT Story Tracker their full names.
 - With the system’s password store locked (Linux with automatic login), the window could stay black for over a minute. The store is now only asked when something is saved in it.
 - Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.

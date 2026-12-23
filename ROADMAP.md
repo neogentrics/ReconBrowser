@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.12.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.12.0).
+The latest release is [v1.13.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.13.0).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes
@@ -26,6 +26,7 @@ The latest release is [v1.12.0](https://github.com/neogentrics/ReconBrowser/rele
 - Signing in to Google works again: a tab on Google sign-in names itself and sends no client hints (1.11.2)
 - Metallic, Glass and Crystal reach the whole browser, through the shared looks (1.11.3)
 - A simpler Start page, clearer Containers page, shared read-aloud voices, readable text in every look, and fixes from testing, among them links, pop-ups, tab reordering and a start-up stall with a locked password store (1.12.0)
+- Windows and tabs come back next time, closing asks before unsent text, a form or a download is lost, notes save themselves, and a Fedora package (1.13.0)
 
 ## In progress
 

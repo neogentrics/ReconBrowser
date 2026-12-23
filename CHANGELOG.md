@@ -7,24 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-23
+
 ### Added
 
+- A Fedora package (.rpm) beside the .deb. Like the .deb, it does not update itself.
 - Closing asks first when something would be lost. Text you typed into a web page and have not sent: the tab, the window or quitting asks, and offers “Close anyway”. The text is never saved. A tab holding it is not put to sleep. Quitting with downloads running asks before stopping them.
 - In the browser’s own forms (saved logins, bookmarks, folder names, research clips, containers), Esc and Cancel ask before throwing away what you typed.
 - The switches under Settings > Sync save as you switch them.
 - Your windows and tabs come back the next time you start the browser, pinned, muted and in their containers and workspaces. A tab loads when you first look at it. Settings > Interface > Tabs has “Reopen my tabs when the browser starts”, on to begin with; it keeps the addresses and titles of open tabs on this computer. Private tabs and Claude tabs are never kept, nor is anything History is set to leave out, and nothing is kept while History is off or cleared when the browser closes.
+
+### Changed
+
+- The Linux AppImage no longer needs libfuse2 installed by hand. It now keeps the browser sandbox on wherever the system allows it; before, opening it from the desktop menu turned the sandbox off.
 
 ### Fixed
 
 - The updater uses a newer version of the semver library, which closes a security advisory.
 - Author Desk notes save themselves. Text that had not been saved with the button was lost by hiding the panel, choosing another note or closing the window. If a note cannot be saved, the window stays open and says so.
 
+### Not tried
+
+- On Windows, the question asked when you sign out or shut down with something unsent is written but has not been tried.
+- On Linux, signing out does not wait for the browser, so there is no question there. Notes save themselves; text typed into a web page and not sent, or into a dialog and not saved, is lost.
+
 ## [1.12.0] - 2026-12-23
 
 ### Changed
 
-- Linux: a Fedora package (.rpm) is built beside the .deb. Like the .deb, it does not update itself.
-- Linux: the AppImage no longer needs libfuse2 installed by hand. It now keeps the browser sandbox on wherever the system allows it; before, opening it from the desktop menu turned the sandbox off.
 - The Containers page is rewritten in plain words, and says what containers keep apart and what they share. A proxy is now set with type, host and port, with a button that tests it. Four starter containers are offered when there are none.
 - A container can keep sites: going to one of them from another tab opens it in that container. Private and Claude tabs are never moved.
 - Deleting a container closes its open tabs first.

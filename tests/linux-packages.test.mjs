@@ -16,3 +16,8 @@ test("the Linux build makes an AppImage with the static runtime, a .deb and an .
   assert.match(release, /release\/\*\.rpm/);
   assert.match(release, /apt-get install -y rpm/);
 });
+
+test("the script the release runs asks for every Linux target (naming targets overrides the list above)", () => {
+  const { build, scripts } = JSON.parse(read("package.json"));
+  assert.ok(scripts["dist:linux"].includes("--linux " + build.linux.target.join(" ") + " "), scripts["dist:linux"]);
+});

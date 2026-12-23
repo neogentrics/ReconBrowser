@@ -24,7 +24,7 @@ describe('#59: what the menus offer', () => {
   const all = { canCloseOthers: true, canCloseRight: true, canReopen: true };
 
   it('has the tab items in order, with Pin/Unpin and Mute/Unmute following the tab', () => {
-    assert.deepEqual(labels(menuTemplate('tab', all)), ['New tab', 'Duplicate', 'Pin', 'Mute', '—',
+    assert.deepEqual(labels(menuTemplate('tab', all)), ['New tab', 'Duplicate', 'Pin', 'Mute', 'Move to new window', '—',
       'Close', 'Close other tabs', 'Close tabs to the right', '—', 'Reopen closed tab']);
     const on = labels(menuTemplate('tab', { pinned: true, muted: true }));
     assert.ok(on.includes('Unpin') && on.includes('Unmute'));

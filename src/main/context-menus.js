@@ -10,6 +10,7 @@
 
 const SEPARATOR = { type: 'separator' };
 const MOST_FOLDERS = 200;
+const MOST_TABS = 500;
 
 // In a menu label "&" marks a shortcut letter, so a real one is doubled
 const plain = (text) => String(text).replace(/&/g, '&&');
@@ -20,6 +21,7 @@ const MENUS = {
     item('duplicate', 'Duplicate'),
     item('pin', state.pinned ? 'Unpin' : 'Pin'),
     item('mute', state.muted ? 'Unmute' : 'Mute'),
+    item('move-window', 'Move to new window', { enabled: state.canMove === true }),
     SEPARATOR,
     item('close', 'Close'),
     item('close-others', 'Close other tabs', { enabled: state.canCloseOthers === true }),
@@ -27,6 +29,11 @@ const MENUS = {
     SEPARATOR,
     item('reopen', 'Reopen closed tab', { enabled: state.canReopen === true })
   ],
+  // Every tab in the window, for when they do not all fit in the strip. The one on screen is ticked.
+  'all-tabs': (state, item) => (Array.isArray(state.tabs) ? state.tabs : [])
+    .filter(tab => tab && Number.isInteger(tab.id))
+    .slice(0, MOST_TABS)
+    .map(tab => item('show', plain(String(tab.title || 'Tab').slice(0, 80)), { type: 'checkbox', checked: tab.active === true }, tab.id)),
   bookmark: (state, item) => {
     const folders = (Array.isArray(state.folders) ? state.folders : [])
       .filter(name => typeof name === 'string' && name)

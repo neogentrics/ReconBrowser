@@ -29,6 +29,7 @@ const INVOKE = [
   'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
   'reader:load-pictures',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',
+  'tab-move:detach', 'tab-move:take',
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'about:open-notices', 'update:check',
   'sync:get-config', 'sync:import-bookmarks-html', 'sync:import-vault-csv', 'sync:restore-backup',
@@ -44,12 +45,13 @@ const INVOKE = [
 const SEND = [
   'check-updates-manual', 'copy-to-clipboard', 'install-update-now', 'open-external-url',
   'set-privacy-options', 'set-site-shields', 'toggle-doh', 'toggle-shields', 'update:open-page',
+  'tab-move:end', 'tab-move:offer',
   'local-control:active-tab', 'local-control:claude-tab', 'local-control:tab-asleep',
   'local-control:tab-awake', 'local-control:tab-closed'
 ];
 
 const RECEIVE = [
-  'container-removed', 'containers-changed', 'open-in-assigned-container',
+  'adopt-tab', 'container-removed', 'containers-changed', 'open-in-assigned-container', 'tab-moved-away',
   'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
   'copy-clip-as-markdown', 'dns-changed', 'local-control-changed', 'local-control-refused',

@@ -5,6 +5,19 @@ All notable changes to **Recon Browser** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Next release]
+
+### Added
+
+- With more tabs than fit, an “All tabs” button lists them.
+- A tab can be dragged out to a window of its own, or onto another window’s tabs, and its menu has “Move to new window”. The page loads again where it lands, so Back history and anything typed but not sent are lost.
+
+### Fixed
+
+- With many tabs, the mouse wheel now scrolls the tab strip, and the tab you switch to is brought into view.
+- A tab can be dragged to the empty space after the last tab, or past the edge of the strip, which scrolls.
+- Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.
+
 ## [Unreleased]
 
 ### Changed

@@ -114,6 +114,7 @@ async function showTabMenu(tab, at) {
   const choice = await pickFromMenu('tab', {
     pinned: Boolean(tab.pinned),
     muted: Boolean(tab.muted),
+    canMove: tabs.size > 1,
     canCloseOthers: tabOrder.tabsToClose('close-others', shown, tab, isPinnedTab).length > 0,
     canCloseRight: tabOrder.tabsToClose('close-right', shown, tab, isPinnedTab).length > 0,
     canReopen: Boolean(tabOrder.lastClosedIn(closedTabs, currentActiveWorkspaceId))
@@ -124,6 +125,7 @@ async function showTabMenu(tab, at) {
     'duplicate': () => duplicateTab(tab),
     'pin': () => setTabPinned(tab, !tab.pinned),
     'mute': () => setTabMuted(tab, !tab.muted),
+    'move-window': () => moveTabToNewWindow(offerTab(tab)),
     'close': () => closeTab(tab.id),
     'close-others': () => closeSeveralTabs(tabOrder.tabsToClose('close-others', shownTabs(), tab, isPinnedTab), tab),
     'close-right': () => closeSeveralTabs(tabOrder.tabsToClose('close-right', shownTabs(), tab, isPinnedTab), tab),

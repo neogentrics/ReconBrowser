@@ -56,6 +56,7 @@ const { createLookalike, loadTopSites } = require('./lookalike');
 const { BadSites } = require('./bad-sites');
 const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
 const { moveWindowStorage, electronStorage } = require('./storage-move');
+const { TabMoves } = require('./tab-move');
 const { themeMenuItems } = require('./theme-menu');
 // The shared theme list. The Themes menu and the window's picker are built from it.
 const THEMES = require('../renderer/shared/theme/themes.json');
@@ -1623,6 +1624,48 @@ ipcMain.handle('workspaces:delete', (event, { id }) => {
 });
 ipcMain.handle('workspaces:set-active', (event, { id }) => {
   return workspaceManager.setActive(id);
+});
+
+// A tab dragged, or sent from its menu, to another window. Only browser windows may ask.
+const tabMoves = new TabMoves();
+const askingWindow = (event) => {
+  const win = windows.windowFor(event.sender);
+  return win && win.webContents === event.sender ? win : null;
+};
+/** The window the tab left drops it, once another has it. */
+const leaveBehind = (offer) => {
+  if (!offer.from.isDestroyed()) offer.from.webContents.send('tab-moved-away', { tabId: offer.tab.tabId });
+};
+ipcMain.on('tab-move:offer', (event, { token, tab } = {}) => {
+  const win = askingWindow(event);
+  if (win) tabMoves.offer(win, token, tab);
+});
+// The drag is over. A drop in another window may still be asking, so it has a moment.
+ipcMain.on('tab-move:end', (event, { token } = {}) => {
+  if (askingWindow(event)) setTimeout(() => tabMoves.end(token), 1000);
+});
+ipcMain.handle('tab-move:take', (event, { token } = {}) => {
+  const win = askingWindow(event);
+  const offer = win && tabMoves.take(token, win);
+  if (!offer) return null;
+  leaveBehind(offer);
+  return offer.tab;
+});
+// Into a window of its own: dropped away from every tab strip, or chosen in the tab's menu
+ipcMain.handle('tab-move:detach', async (event, { token, at } = {}) => {
+  const source = askingWindow(event);
+  if (!source) return false;
+  await new Promise(resolve => setTimeout(resolve, 200)); // a drop in another window wins
+  const offer = tabMoves.take(token);
+  if (!offer || offer.from !== source) return false;
+  const win = openWindow();
+  if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) win.setPosition(Math.round(at.x - 120), Math.round(at.y - 20));
+  win.webContents.once('did-finish-load', () => {
+    if (win.isDestroyed()) return;
+    win.webContents.send('adopt-tab', offer.tab);
+    leaveBehind(offer);
+  });
+  return true;
 });
 
 // Right-click menus on the window's tabs and bookmarks. Only a browser window may ask.

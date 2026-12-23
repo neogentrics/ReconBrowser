@@ -159,6 +159,30 @@ body {
   display: none;
 }
 
+/* Shown when the tabs do not all fit */
+.all-tabs-button {
+  flex: none;
+  align-self: flex-end;
+  height: 26px;
+  margin-bottom: 2px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.all-tabs-button[hidden] {
+  display: none;
+}
+
+.all-tabs-button:hover {
+  background: var(--bg-hover);
+}
+
 .tab {
   height: 30px;
   background-color: var(--bg-secondary);

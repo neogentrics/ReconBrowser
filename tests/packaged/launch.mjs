@@ -849,6 +849,9 @@ const answer = async (run, which) => {
   await run(`document.querySelector('#confirm-dlg [data-confirm-dialog="${which}"]').click(), true`).catch(() => {});
   await wait(300);
 };
+// A dialog's close event comes with the next frame. One opened again before that frame
+// takes the old event for its own, so wait for two frames, not for a length of time.
+const settled = (run) => run('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
 // The way the title bar closes it: window.close() in the page would skip the question
 const closeWindow = (run) => run('setTimeout(() => window.recon.send("close:window"), 50), true');
 
@@ -933,21 +936,33 @@ await check('unsent text in a web page: the tab, the window and quitting ask fir
 });
 
 await check('quitting with a download running asks before stopping it', async () => {
-  const browser = launch(app, { userData: tempFolder('profile') });
-  const run = await browser.window();
-  const folder = tempFolder('downloads');
-  await run(`window.recon.invoke('downloads:set-settings', { ask: false, folder: ${JSON.stringify(folder)} })`);
-  await run(`createTab('${origin}/slow'), true`);
-  await until('the download to start', () => run(`window.recon.invoke('downloads:list').then(list => list.some(d => d.state === 'progressing'))`));
-  // On a Mac closing the window leaves the browser and its downloads running
-  const leave = async () => { if (process.platform === 'darwin') browser.child.kill('SIGTERM'); else await closeWindow(run); };
+  const downloading = async () => {
+    const browser = launch(app, { userData: tempFolder('profile') });
+    const run = await browser.window();
+    const folder = tempFolder('downloads');
+    await run(`window.recon.invoke('downloads:set-settings', { ask: false, folder: ${JSON.stringify(folder)} })`);
+    await run(`createTab('${origin}/slow'), true`);
+    await until('the download to start', () => run(`window.recon.invoke('downloads:list').then(list => list.some(d => d.state === 'progressing'))`));
+    // On a Mac closing the window leaves the browser and its downloads running
+    const leave = async () => {
+      if (process.platform === 'darwin') browser.child.kill('SIGTERM');
+      else await closeWindow(run);
+      await asks(run, 'Stop the downloads?');
+    };
+    return { browser, run, leave };
+  };
+  let { browser, run, leave } = await downloading();
   await leave();
-  await asks(run, 'Stop the downloads?');
   await answer(run, 'cancel');
   await wait(1000);
   assert.equal(browser.gone(), false, 'still running');
+  // A second SIGTERM would end a Mac's process outright, without asking anything
+  if (process.platform === 'darwin') {
+    browser.kill();
+    await browser.exited;
+    ({ browser, run, leave } = await downloading());
+  }
   await leave();
-  await asks(run, 'Stop the downloads?');
   await answer(run, 'confirm');
   assert.ok(await Promise.race([browser.exited, wait(20000).then(() => null)]), 'stopped and closed');
 });
@@ -964,6 +979,7 @@ await check('Esc and Cancel ask before a form throws away what was typed', async
   await askName();
   await pressEscape(browser);
   await until('an untouched dialog to close on Esc', async () => !(await open('input-dlg')));
+  await settled(run);
   await askName();
   await type('input-dlg-field', 'half a name');
   await pressEscape(browser);
@@ -971,7 +987,7 @@ await check('Esc and Cancel ask before a form throws away what was typed', async
   assert.equal(await open('input-dlg'), true);
   await pressEscape(browser); // keep editing
   await until('the question to go', async () => !(await open('confirm-dlg')));
-  await wait(300);
+  await settled(run);
   assert.equal(await open('input-dlg'), true, 'still there');
   await click('[data-input-dialog="cancel"]');
   await asks(run, DISCARD);

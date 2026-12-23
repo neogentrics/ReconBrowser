@@ -87,6 +87,8 @@ if (window.location.protocol === 'recon-app:' && window.location.host === 'app' 
     // The tabs to reopen: asked for before the first tab, and saved as the window goes
     takeSession: () => ipcRenderer.sendSync('session:take'),
     saveSessionNow: (tabs) => ipcRenderer.sendSync('session:save-now', tabs),
+    // Answered before it returns, for a window that is closing: nothing else waits like this
+    saveNoteNow: (note) => ipcRenderer.sendSync('companion:save-note-sync', note),
     on: (channel, listener) => {
       // The real event is not passed on: it would hand over ipcRenderer itself
       ipcRenderer.on(check(RECEIVE, channel), (_event, ...args) => listener(null, ...args));

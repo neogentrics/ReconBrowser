@@ -1387,6 +1387,12 @@ ipcMain.handle('zapper:remove-rule', (event, { domain, selector }) => shieldsMan
 // ==========================================================================
 ipcMain.handle('companion:get-notes', () => companionRailManager.getAllNotes());
 ipcMain.handle('companion:save-note', (event, note) => companionRailManager.saveNote(note));
+ipcMain.on('companion:save-note-sync', (event, note) => {
+  const saved = Boolean(windows.all().some(w => w.webContents === event.sender) && companionRailManager.saveNote(note));
+  // A window that stays open takes back a chosen "Restart to update"
+  if (!saved) updater?.cancelRestart();
+  event.returnValue = saved;
+});
 ipcMain.handle('companion:delete-note', (event, id) => companionRailManager.deleteNote(id));
 ipcMain.handle('companion:append-snippet', (event, { noteId, data }) => companionRailManager.appendSnippet(noteId, data));
 ipcMain.handle('companion:export-note-md', async (event, { title, content }) => {

@@ -50,6 +50,8 @@ class CompanionRailManager {
       }
     } catch (err) {
       console.error('[Companion Rail] Failed to parse companion_notes.json:', err);
+      // The next save writes over the file, so what could not be read is kept beside it
+      try { fs.copyFileSync(this.notesPath, `${this.notesPath}.unreadable-${Date.now()}`); } catch {}
       this.memoryNotes = [];
     }
     return this.memoryNotes;
@@ -90,8 +92,7 @@ class CompanionRailManager {
         list[idx].content = content || '';
         list[idx].tags = Array.isArray(tags) ? tags : [];
         list[idx].updatedAt = now;
-        this.saveAll(list);
-        return list[idx];
+        return this.saveAll(list) ? list[idx] : null;
       }
     }
 
@@ -104,8 +105,7 @@ class CompanionRailManager {
       updatedAt: now
     };
     list.unshift(newNote);
-    this.saveAll(list);
-    return newNote;
+    return this.saveAll(list) ? newNote : null;
   }
 
   deleteNote(id) {

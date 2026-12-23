@@ -170,7 +170,8 @@ await check('the arrow beside “+” opens a normal, an ephemeral or a containe
   await open();
   assert.deepEqual(await run(`[...document.querySelectorAll('#new-tab-menu > [role="menuitem"]')].map(el => el.dataset.kind).join()`), 'normal,ephemeral,container');
   const text = await run(`document.getElementById('new-tab-menu').innerText`);
-  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', 'Ctrl+T', 'Ctrl+Shift+N']) assert.ok(text.includes(words), words);
+  const mod = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
+  for (const words of ['New tab', 'New ephemeral tab (burns when closed)', 'New container tab', `${mod}+T`, `${mod}+Shift+N`]) assert.ok(text.includes(words), words);
   assert.equal(await run(`document.getElementById('btn-new-tab-menu').getAttribute('aria-expanded')`), 'true');
 
   // New ephemeral tab

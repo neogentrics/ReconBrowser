@@ -564,6 +564,8 @@ await check('cookies saved by an unencrypted build are still sent', async () => 
     const run = await browser.window();
     const sent = [];
     for (const step of steps) sent.push(await visit(run, `${origin}/${step}`));
+    // A reopened tab would load its page again, and the page would set its cookie again
+    await run(`window.recon?.invoke('session:set-reopen', false)`);
     await wait(1000);
     await browser.quit(run);
     running.delete(browser);
@@ -631,6 +633,128 @@ await check('a container’s proxy is used from the first time, and again after 
     proxy.closeAllConnections();
     proxy.close();
   }
+});
+
+/** What the file of tabs to reopen holds, as each window's addresses. */
+function keptTabs(profile) {
+  try {
+    const file = JSON.parse(fs.readFileSync(path.join(profile, 'recon_session.json'), 'utf8'));
+    return file.windows.map(win => win.tabs.map(tab => tab.url));
+  } catch {
+    return null;
+  }
+}
+const keptAs = (profile, expected) => until(`the kept tabs to be ${JSON.stringify(expected)}`,
+  () => JSON.stringify(keptTabs(profile)) === JSON.stringify(expected)).catch(() => assert.deepEqual(keptTabs(profile), expected));
+const asked = (at) => seen.filter(r => r.path === at).length;
+
+await check('tabs come back next time, asleep until shown, unless private, switched off, or History keeps nothing', async () => {
+  const profile = tempFolder('profile');
+  const [one, two] = [`${origin}/reopen-one`, `${origin}/reopen-two`];
+  let browser = launch(app, { userData: profile });
+  let run = await browser.window();
+  await run(`(() => {
+    const start = tabs.keys().next().value;
+    createTab('${one}');
+    const second = createTab('${two}');
+    createTab('${origin}/reopen-private', true, 'ephemeral', true);
+    closeTab(start, { remember: false });
+    setTabPinned(tabs.get(second), true);
+    switchTab([...tabs.values()].find(tab => tab.url === '${one}').id);
+    return true;
+  })()`);
+  await until('both pages', () => asked('/reopen-one') && asked('/reopen-two'));
+  await keptAs(profile, [[two, one]]);
+  await browser.quit(run);
+  running.delete(browser);
+  assert.deepEqual(keptTabs(profile), [[two, one]], 'kept through the quit');
+
+  const state = `JSON.stringify([...tabsContainer.querySelectorAll('.tab')].map(el => {
+    const tab = tabs.get(Number(el.dataset.tabId));
+    return [currentTabAddress(tab), tab.pinned === true, tab.id === activeTabId, tab.isSleeping];
+  }))`;
+  const before = asked('/reopen-two');
+  const loaded = asked('/reopen-one');
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  assert.deepEqual(JSON.parse(await run(state)), [[two, true, false, true], [one, false, true, false]]);
+  await until('the shown tab to load', () => asked('/reopen-one') > loaded);
+  await wait(1500);
+  assert.equal(asked('/reopen-two'), before, 'a tab not yet shown loads nothing');
+  await run('switchTab([...tabs.values()].find(tab => tab.isSleeping).id), true');
+  await until('the other tab to load when shown', () => asked('/reopen-two') > before);
+
+  // Ended without any goodbye, as by a crash or a sign-out: what was written is enough
+  await wait(1500);
+  browser.kill();
+  await browser.exited;
+  running.delete(browser);
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  assert.equal(await run('tabs.size'), 2, 'back after being killed');
+
+  await run(`window.recon.invoke('history:set-settings', { enabled: false })`);
+  await keptAs(profile, []);
+  await run(`openSettingsModal('interface'), true`);
+  await until('the switch to say why it is off', () => run(`document.getElementById('toggle-reopen-tabs').disabled
+    && !document.getElementById('toggle-reopen-tabs').checked
+    && document.getElementById('reopen-tabs-unavailable').textContent === 'Not available while History is off.'`));
+  await browser.quit(run);
+  running.delete(browser);
+
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  assert.equal(await run('tabs.size'), 1, 'nothing reopens with History off');
+  await run(`window.recon.invoke('history:set-settings', { enabled: true })`);
+  await run(`createTab('${one}'), openSettingsModal('interface'), true`);
+  await until('the switch to be usable and on', () => run(`(() => {
+    const box = document.getElementById('toggle-reopen-tabs');
+    return !box.disabled && box.checked;
+  })()`));
+  await run(`document.getElementById('toggle-reopen-tabs').click(), true`);
+  await keptAs(profile, []);
+  await browser.quit(run);
+  running.delete(browser);
+
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  assert.equal(await run('tabs.size'), 1, 'nothing reopens when switched off');
+  assert.equal(await run(`window.recon.invoke('session:get-setting').then(s => s.reopen)`), false, 'the choice is remembered');
+  await browser.quit(run);
+});
+
+await check('every window comes back after quitting, and a window closed by itself does not', async () => {
+  const profile = tempFolder('profile');
+  const marked = `${origin}/reopen-window`;
+  const startPage = (list) => list.length === 1 && list[0].endsWith('/startpage.html');
+  const two = () => keptTabs(profile)?.length === 2;
+  let browser = launch(app, { userData: profile });
+  let run = await browser.window();
+  await run(`createTab('${marked}'), true`);
+  await until('the marked tab to be kept', () => JSON.stringify(keptTabs(profile)).includes(marked));
+  // Starting the app again while it runs opens a second window
+  const again = launch(app, { userData: profile });
+  await again.exited;
+  running.delete(again);
+  await until('a second window to be kept', two);
+
+  // Quit with both open (on Windows: ended where it stands)
+  if (process.platform === 'win32') browser.kill(); else browser.child.kill('SIGTERM');
+  await browser.exited;
+  running.delete(browser);
+  assert.equal(keptTabs(profile).length, 2, 'both kept');
+
+  browser = launch(app, { userData: profile });
+  await until('both windows to reopen', async () => (await browser.windows()).length === 2);
+  run = await browser.window();
+  await wait(2000);
+  assert.equal(keptTabs(profile).length, 2);
+  // Close one by itself: whichever answered
+  const own = JSON.parse(await run('JSON.stringify(openTabsNow().map(tab => tab.url))'));
+  await run('setTimeout(() => window.close(), 50), true');
+  await until('that window to be forgotten', () => keptTabs(profile)?.length === 1);
+  const [left] = keptTabs(profile);
+  assert.ok(own.includes(marked) ? startPage(left) : left.includes(marked), JSON.stringify({ own, left }));
 });
 
 site.close();

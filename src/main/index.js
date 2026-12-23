@@ -19,6 +19,7 @@ const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
 const { PasswordVault, withoutPasswords } = require('./vault');
 const { HistoryManager } = require('./history');
+const { SessionStore } = require('./session');
 const { DownloadManager } = require('./downloads');
 const { SyncManager } = require('./sync');
 const { ArchiveManager, tabToArchive } = require('./archive');
@@ -79,6 +80,12 @@ let updater = null;
 const vault = new PasswordVault();
 const historyManager = new HistoryManager({
   internalDirs: [path.join(__dirname, '../renderer'), app.getPath('userData')]
+});
+// The tabs to reopen next time, kept only while History keeps what is visited
+const sessionStore = new SessionStore({
+  file: path.join(app.getPath('userData'), 'recon_session.json'),
+  allowed: () => historyManager.keepsBetweenRuns(),
+  address: (url) => historyManager.keptAddress(url)
 });
 const syncManager = new SyncManager();
 const archiveManager = new ArchiveManager();
@@ -598,7 +605,12 @@ function createWindow() {
 
   let bounds = { width: 1280, height: 840 };
   const source = windows.active();
-  if (source) {
+  // A window that was open last time comes back where it was, if that is still on a screen
+  const kept = sessionStore.waiting;
+  const keptPlace = kept?.bounds && onScreen(kept.bounds) ? kept.bounds : null;
+  if (keptPlace) {
+    bounds = keptPlace;
+  } else if (source) {
     const { screen } = require('electron'); // only usable after app 'ready'
     bounds = cascadeBounds(source.getNormalBounds(), screen.getDisplayMatching(source.getBounds()).workArea, {
       taken: windows.all().map(w => w.getNormalBounds())
@@ -622,12 +634,68 @@ function createWindow() {
   });
 
   windows.add(win);
+  keepTabsOf(win);
+  if (kept?.maximized) win.maximize();
   localControl.windowOpened(win);
   lockBrowserWindow(win.webContents, (url) => windows.send(win, 'open-link-new-tab', { url }));
   win.webContents.on('will-attach-webview', (_event, webPreferences) => lockWebviewPreferences(webPreferences));
   win.loadURL(WINDOW_PAGE);
   return win;
 }
+
+function onScreen(bounds) {
+  const { screen } = require('electron');
+  if (!['x', 'y', 'width', 'height'].every(side => Number.isFinite(bounds[side]))) return false;
+  const area = screen.getDisplayMatching(bounds).workArea;
+  return bounds.x < area.x + area.width - 100 && bounds.x + bounds.width > area.x + 100
+    && bounds.y >= area.y - 10 && bounds.y < area.y + area.height - 100;
+}
+
+const placeOf = (win) => (win ? { bounds: win.getNormalBounds(), maximized: win.isMaximized() } : {});
+
+/** What this window has open is kept as it changes, and dealt with when it closes. */
+function keepTabsOf(win) {
+  const key = win.webContents.id;
+  sessionStore.claim(key);
+  win.on('close', () => sessionStore.place(key, placeOf(win)));
+  win.on('closed', () => sessionStore.closed(key, { last: windows.count === 0 }));
+  // A window that stays open after all means the browser is not quitting
+  win.webContents.on('will-prevent-unload', () => { sessionStore.quitting = false; });
+}
+
+app.on('before-quit', () => { sessionStore.quitting = true; });
+
+function keepTabs(event, tabs) {
+  if (!isBrowserUi(event.sender)) return;
+  sessionStore.update(event.sender.id, tabs, placeOf(BrowserWindow.fromWebContents(event.sender)));
+}
+ipcMain.on('session:update', keepTabs);
+// Asked for as the window goes, so the last change is not lost
+ipcMain.on('session:save-now', (event, tabs) => {
+  keepTabs(event, tabs);
+  event.returnValue = true;
+});
+// The window asks as it starts, before it opens a first tab
+ipcMain.on('session:take', (event) => {
+  if (!isBrowserUi(event.sender)) {
+    event.returnValue = [];
+    return;
+  }
+  const containers = new Set(['default', ...containerManager.getAll().map(c => c.id)]);
+  const spaces = new Set(workspaceManager.getAll().map(w => w.id));
+  event.returnValue = sessionStore.tabsFor(event.sender.id)
+    // A deleted container's tabs stay gone, as they do from the reopen list
+    .filter(tab => containers.has(tab.containerId))
+    .map(tab => (spaces.has(tab.workspaceId) ? tab : { ...tab, workspaceId: 'default' }));
+});
+ipcMain.handle('session:get-setting', () => {
+  const settings = historyManager.getSettings();
+  let unavailable = '';
+  if (!settings.enabled) unavailable = 'Not available while History is off.';
+  else if (!historyManager.keepsBetweenRuns()) unavailable = 'Not available while History is cleared when the browser closes.';
+  return { reopen: sessionStore.reopen, unavailable };
+});
+ipcMain.handle('session:set-reopen', (event, on) => (isBrowserUi(event.sender) ? sessionStore.setReopen(on) : sessionStore.reopen));
 
 function openWindow() {
   const win = createWindow();
@@ -1074,7 +1142,11 @@ async function clearSiteData({ cookies = false, cache = false }) {
   ]));
 }
 ipcMain.handle('history:get-settings', () => historyManager.getSettings());
-ipcMain.handle('history:set-settings', (event, patch) => historyManager.setSettings(patch));
+ipcMain.handle('history:set-settings', (event, patch) => {
+  const settings = historyManager.setSettings(patch);
+  sessionStore.refresh();
+  return settings;
+});
 ipcMain.handle('history:usage', () => historyManager.usage());
 ipcMain.handle('history:clear-data', async (event, { range, kinds = {} }) => {
   if (kinds.history) historyManager.clear(range);
@@ -1088,7 +1160,9 @@ ipcMain.handle('history:add', (event, item) => historyManager.add(item));
 ipcMain.handle('history:delete', (event, id) => historyManager.delete(id));
 ipcMain.handle('history:clear', (event, range) => historyManager.clear(range));
 ipcMain.handle('history:set-clear-on-quit', (event, val) => {
-  return historyManager.setSettings({ exit: { history: Boolean(val) } }).exit.history;
+  const clear = historyManager.setSettings({ exit: { history: Boolean(val) } }).exit.history;
+  sessionStore.refresh();
+  return clear;
 });
 
 // ==========================================================================
@@ -1947,6 +2021,8 @@ const startup = app.whenReady().then(async () => {
   await localControl.start();
   buildMenu();
   const first = createWindow();
+  while (sessionStore.waiting) createWindow(); // the other windows that were open
+  sessionStore.start();
   starting = false;
   // A link or an HTML file the system started the browser with
   const asked = launchTargets(process.argv);
@@ -1969,6 +2045,7 @@ app.on('second-instance', (_event, argv, cwd) => {
 
 app.on('will-quit', async () => {
   localControl.shutdown(); // first and at once: its socket must not outlive the app
+  sessionStore.write();
   if (historyManager.clearsOnExit()) {
     try {
       historyManager.clear('all');

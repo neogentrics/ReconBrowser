@@ -362,7 +362,7 @@ describe('#59: the keyboard', () => {
     for (const script of ['bookmark-edits.js', 'tab-order.js', 'right-click.js']) {
       assert.ok(html.indexOf(`src="${script}"`) < html.indexOf('src="renderer.js"'), script);
     }
-    assert.match(renderer, /wireRightClickMenus\(\);\ncreateTab\(getStartPageURL\(\)\);/);
+    assert.match(renderer, /wireRightClickMenus\(\);\nif \(!reopenKeptTabs\(\)\) createTab\(getStartPageURL\(\)\);/);
     assert.match(html, /id="bookmark-dlg"/);
   });
 });

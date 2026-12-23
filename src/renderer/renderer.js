@@ -288,7 +288,8 @@ function containerFor(url, containerId) {
   return window.containerRules.assignedContainer(activeContainers, url) || containerId;
 }
 
-function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false) {
+/** `kept` is a tab from last time: it starts asleep and loads when it is first shown. */
+function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false, kept = null) {
   const id = nextTabId++;
   const url = upToDate(initialUrl || getStartPageURL(isEphemeral || containerId === 'ephemeral'), window.location.href);
   const isStart = url.includes('startpage.html');
@@ -450,12 +451,16 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     tabEl.style.display = 'none';
   }
 
-  siteWarning.headingTo(tabData, url); // its first page, which may report starting late
-  wireWebviewEvents(tabData, webviewEl);
-  browserContainer.appendChild(webviewEl);
+  if (kept) {
+    asleepFromLastTime(tabData, kept);
+  } else {
+    siteWarning.headingTo(tabData, url); // its first page, which may report starting late
+    wireWebviewEvents(tabData, webviewEl);
+    browserContainer.appendChild(webviewEl);
+  }
   tabs.set(id, tabData);
 
-  if (activate || tabs.size === 1) {
+  if (!kept && (activate || tabs.size === 1)) {
     switchTab(id);
   }
 
@@ -964,6 +969,90 @@ function switchTab(id) {
   }
 }
 
+// ---- Reopening tabs next time (Settings > Interface > Tabs) ----
+function asleepFromLastTime(tab, kept) {
+  tab.webviewEl = null;
+  tab.isSleeping = true;
+  tab.savedUrl = tab.url;
+  tab.title = kept.title || tab.title;
+  tab.workspaceId = kept.workspaceId;
+  tab.tabEl.classList.add('tab-sleeping');
+  const titleEl = tab.tabEl.querySelector('.tab-title');
+  titleEl.textContent = tab.title;
+  const badge = document.createElement('span');
+  badge.className = 'tab-sleep-badge';
+  badge.textContent = '💤';
+  badge.title = 'Not loaded yet. Click to load.';
+  titleEl.prepend(badge);
+}
+
+/** This window's tabs as they are to come back: in strip order, without private and Claude ones. */
+function openTabsNow() {
+  return [...tabsContainer.querySelectorAll('.tab')].map(el => {
+    const id = Number(el.getAttribute('data-tab-id'));
+    const tab = tabs.get(id);
+    if (!tab || tab.isEphemeral || tab.containerId === claudeLink.CONTAINER.id) return null;
+    return {
+      url: currentTabAddress(tab),
+      title: tab.title,
+      containerId: tab.containerId,
+      workspaceId: tab.workspaceId || 'default',
+      pinned: Boolean(tab.pinned),
+      muted: Boolean(tab.muted),
+      active: id === activeTabId
+    };
+  }).filter(Boolean);
+}
+
+let sessionTimer = null;
+let sessionRead = false; // until last time's tabs are open, what is kept is left alone
+function noteSession() {
+  if (sessionTimer) return;
+  sessionTimer = setTimeout(() => {
+    sessionTimer = null;
+    if (sessionRead) ipcRenderer.send('session:update', openTabsNow());
+  }, 500);
+}
+
+/** Opens what this window had last time. False when there is nothing to open. */
+function reopenKeptTabs() {
+  const kept = ipcRenderer.takeSession();
+  if (!kept.length) return false;
+  const opened = kept.map(saved => {
+    const id = createTab(saved.url, false, saved.containerId, false, saved);
+    const tab = tabs.get(id);
+    if (saved.pinned) setTabPinned(tab, true);
+    if (saved.muted) setTabMuted(tab, true);
+    return { id, tab, active: saved.active };
+  });
+  const here = opened.filter(({ tab }) => tab.workspaceId === currentActiveWorkspaceId);
+  opened.forEach(({ tab }) => { tab.tabEl.style.display = tab.workspaceId === currentActiveWorkspaceId ? 'flex' : 'none'; });
+  const show = here.find(entry => entry.active) || here[0];
+  if (show) switchTab(show.id);
+  else createTab(getStartPageURL());
+  return true;
+}
+
+window.addEventListener('beforeunload', () => { if (sessionRead) ipcRenderer.saveSessionNow(openTabsNow()); });
+// Opening, closing, moving, pinning, naming and switching tabs all change the strip
+new MutationObserver(noteSession).observe(tabsContainer, {
+  childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'aria-selected']
+});
+
+/** The switch in Settings, and why it cannot be used when History does not keep what is visited. */
+async function loadReopenSetting() {
+  const box = document.getElementById('toggle-reopen-tabs');
+  if (!box) return;
+  const { reopen, unavailable } = await ipcRenderer.invoke('session:get-setting');
+  box.disabled = Boolean(unavailable);
+  box.checked = reopen && !unavailable;
+  document.getElementById('reopen-tabs-unavailable').textContent = unavailable;
+}
+document.getElementById('toggle-reopen-tabs')?.addEventListener('change', async (e) => {
+  await ipcRenderer.invoke('session:set-reopen', e.target.checked);
+  loadReopenSetting();
+});
+
 // ---- Closing the last tab: close the window (the default), or open a new Start page ----
 const lastTabChoice = () => (localStorage.getItem('recon_last_tab') === 'start-page' ? 'start-page' : 'close');
 const CLOSED_TABS_KEY = 'recon_closed_tabs';
@@ -1045,6 +1134,7 @@ function onTabNavigated(id, newUrl) {
   if (!tabs.has(id)) return;
   const tab = tabs.get(id);
   tab.url = newUrl;
+  noteSession();
   tab.readerActive = false;
   if (id === activeTabId) {
     readerOverlay.classList.add('reader-overlay-hidden');
@@ -1326,6 +1416,7 @@ function closeSettingsModal() {
 
 function switchSettingsTab(tabId) {
   maskAllPasswords();
+  if (tabId === 'interface') loadReopenSetting();
   if (tabId === 'applink') {
     refreshAppLinkStatus();
     checkAppVersions();
@@ -6023,7 +6114,9 @@ generatePasswordWithOptions();
 
 // Create First Tab
 wireRightClickMenus();
-createTab(getStartPageURL());
+if (!reopenKeptTabs()) createTab(getStartPageURL());
+sessionRead = true;
+noteSession();
 
 
 // ==========================================================================

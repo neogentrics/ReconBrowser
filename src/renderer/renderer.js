@@ -4648,6 +4648,10 @@ if (btnSyncTogglePassphrase && inputSyncPassphrase) {
 if (btnSyncSaveConfig) {
   btnSyncSaveConfig.addEventListener('click', saveSyncSettings);
 }
+// Saved as they are switched, as elsewhere in Settings: closing it loses nothing
+for (const toggle of [toggleSyncEnabled, syncOptBookmarks, syncOptVault, syncOptSettings, syncOptHistory]) {
+  toggle?.addEventListener('change', saveSyncSettings);
+}
 
 if (btnSyncExecuteNow) {
   btnSyncExecuteNow.addEventListener('click', executeFolderSyncNow);

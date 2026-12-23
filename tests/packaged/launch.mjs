@@ -1017,6 +1017,16 @@ await check('Esc and Cancel ask before a form throws away what was typed', async
   await browser.quit(run);
 });
 
+await check('a sync switch is saved as it is switched', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  await run(`openSettingsModal('sync'), true`);
+  await wait(500);
+  await run(`document.getElementById('sync-opt-history').click(), true`);
+  await until('the switch to be saved', () => run(`window.recon.invoke('sync:get-config').then(c => c.syncHistory === true)`));
+  await browser.quit(run);
+});
+
 await check('a note survives the browser being ended with no warning, as at a Linux sign-out', async () => {
   const profile = tempFolder('profile');
   const browser = launch(app, { userData: profile });

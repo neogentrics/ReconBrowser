@@ -181,7 +181,7 @@ describe('Issue #75: a warning still goes when the tab really goes elsewhere', (
 
 describe('Issue #75: every tab notes its first page', () => {
   it('does so when a tab is opened and when a sleeping one wakes', () => {
-    assert.match(source('createTab'), /siteWarning\.headingTo\(tabData, url\);[^\n]*\n  wireWebviewEvents\(tabData, webviewEl\);/);
+    assert.match(source('createTab'), /siteWarning\.headingTo\(tabData, url\);[^\n]*\n\s*wireWebviewEvents\(tabData, webviewEl\);/);
     assert.match(source('wakeTab'), /siteWarning\.headingTo\(tab, wakeUrl\);\n  wireWebviewEvents\(tab, webviewEl\);/);
   });
 });

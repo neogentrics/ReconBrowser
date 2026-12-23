@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Your windows and tabs come back the next time you start the browser, pinned, muted and in their containers and workspaces. A tab loads when you first look at it. Settings > Interface > Tabs has “Reopen my tabs when the browser starts”, on to begin with; it keeps the addresses and titles of open tabs on this computer. Private tabs and Claude tabs are never kept, nor is anything History is set to leave out, and nothing is kept while History is off or cleared when the browser closes.
+
 ### Fixed
 
 - Author Desk notes save themselves. Text that had not been saved with the button was lost by hiding the panel, choosing another note or closing the window. If a note cannot be saved, the window stays open and says so.
@@ -37,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pages that set no background of their own, plain text files among them, showed black text on the dark window. They have a white background again, or a dark one when the page asks for dark.
+- The Start page gives RT Markdown Reader and RT Story Tracker their full names.
 - With the system’s password store locked (Linux with automatic login), the window could stay black for over a minute. The store is now only asked when something is saved in it.
 - Dropping a dragged tab on another tab’s title or close button did nothing, so tabs often would not reorder.
 - A link that asks for a new tab (such as “See more results” on a Bing search) now opens a tab. It opened a bare window with no address bar, Back or Shields button. A sign-in window with its own size is still a window, and its title now starts with the site it shows.

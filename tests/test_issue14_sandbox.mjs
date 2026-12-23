@@ -99,6 +99,7 @@ describe('Issue #14: the browser window has no Node', () => {
 describe('Issue #14: tabs and popups', () => {
   it('overrides whatever a webview asks for', () => {
     const prefs = lockWebviewPreferences({ nodeIntegration: true, contextIsolation: false, sandbox: false, preload: '/x.js', preloadURL: 'file:///x.js', nodeIntegrationInSubFrames: true, partition: 'p' });
+    assert.equal(prefs.transparent, false, 'a page with no background of its own is not see-through');
     assert.equal(prefs.nodeIntegration, false);
     assert.equal(prefs.contextIsolation, true);
     assert.equal(prefs.sandbox, true);

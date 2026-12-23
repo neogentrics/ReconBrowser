@@ -200,7 +200,7 @@ describe('Issue #12: wiring', () => {
 
   it('sends the switches before the first tab opens, and keeps windows in step', () => {
     const sent = renderer.indexOf('\nsendPrivacyOptions();');
-    assert.ok(sent > -1 && sent < renderer.indexOf('\ncreateTab(getStartPageURL());'));
+    assert.ok(sent > -1 && sent < renderer.indexOf('\nif (!reopenKeptTabs()) createTab(getStartPageURL());'));
     assert.match(renderer, /Object\.entries\(PRIVACY_SWITCHES\)\.map/);
   });
 });

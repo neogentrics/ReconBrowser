@@ -28,6 +28,7 @@ const INVOKE = [
   'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
   'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
   'reader:load-pictures',
+  'session:get-setting', 'session:set-reopen',
   'shields:get-subscriptions', 'shields:save-subscriptions', 'spotlight:search',
   'sync:create-backup', 'sync:execute-now', 'sync:export-bookmarks-html', 'sync:export-vault-csv',
   'about:open-notices', 'update:check',
@@ -43,7 +44,7 @@ const INVOKE = [
 
 const SEND = [
   'check-updates-manual', 'copy-to-clipboard', 'install-update-now', 'open-external-url',
-  'set-privacy-options', 'set-site-shields', 'toggle-doh', 'toggle-shields', 'update:open-page',
+  'session:update', 'set-privacy-options', 'set-site-shields', 'toggle-doh', 'toggle-shields', 'update:open-page',
   'local-control:active-tab', 'local-control:claude-tab', 'local-control:tab-asleep',
   'local-control:tab-awake', 'local-control:tab-closed'
 ];
@@ -83,6 +84,9 @@ if (window.location.protocol === 'recon-app:' && window.location.host === 'app' 
   contextBridge.exposeInMainWorld('recon', {
     invoke: (channel, ...args) => ipcRenderer.invoke(check(INVOKE, channel), ...args),
     send: (channel, ...args) => ipcRenderer.send(check(SEND, channel), ...args),
+    // The tabs to reopen: asked for before the first tab, and saved as the window goes
+    takeSession: () => ipcRenderer.sendSync('session:take'),
+    saveSessionNow: (tabs) => ipcRenderer.sendSync('session:save-now', tabs),
     // Answered before it returns, for a window that is closing: nothing else waits like this
     saveNoteNow: (note) => ipcRenderer.sendSync('companion:save-note-sync', note),
     on: (channel, listener) => {

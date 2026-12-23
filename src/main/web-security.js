@@ -41,6 +41,8 @@ function lockWebviewPreferences(webPreferences) {
   Object.assign(webPreferences, LOCKED_DOWN);
   delete webPreferences.preload;
   delete webPreferences.preloadURL;
+  // Not see-through: a page that sets no background gets its own, white or dark, and not the window behind it
+  webPreferences.transparent = false;
   return webPreferences;
 }
 

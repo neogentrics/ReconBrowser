@@ -136,7 +136,8 @@ await check('closing the last tab closes the window and the browser, unless told
   await visit(run, `${origin}/last-tab?n=1`);
   await run('closeTab(tabs.keys().next().value, { remember: false }), true');
   await until('only the visited page is open', async () => (await run('tabs.size')) === 1);
-  await run('closeTab(activeTabId), true');
+  // The window can be gone before it answers; what follows checks that it really closed
+  await run('closeTab(activeTabId), true').catch(() => {});
   if (process.platform === 'darwin') {
     await wait(2000);
     assert.equal(browser.gone(), false, 'on a Mac the app stays open');

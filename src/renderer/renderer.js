@@ -369,6 +369,11 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     draggedTabEl = null;
   });
 
+  // Going from the tab's title to its close button enters a new element, which has to accept the drag too
+  tabEl.addEventListener('dragenter', (e) => {
+    if (draggedTabEl) e.preventDefault();
+  });
+
   tabEl.addEventListener('dragover', (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
@@ -1321,7 +1326,10 @@ function closeSettingsModal() {
 
 function switchSettingsTab(tabId) {
   maskAllPasswords();
-  if (tabId === 'applink') checkAppVersions();
+  if (tabId === 'applink') {
+    refreshAppLinkStatus();
+    checkAppVersions();
+  }
   if (tabId === 'claudelink') localControl.openSettings();
   else localControl.closeSettings();
   const navBtns = document.querySelectorAll('.settings-nav-btn');
@@ -3085,10 +3093,6 @@ ipcRenderer.on('copy-clip-as-markdown', async (event, data) => {
   const formatted = await ipcRenderer.invoke('app-link:format-clip', clipOptions);
   await navigator.clipboard.writeText(formatted.markdown);
   showToast('✓ Research clip copied to clipboard as Markdown');
-});
-
-btnSettingsToggle.addEventListener('click', () => {
-  refreshAppLinkStatus();
 });
 
 // Global Keyboard Shortcuts
@@ -6010,9 +6014,8 @@ if (popoverOptAdblock) popoverOptAdblock.checked = shieldsGlobalActive;
 ipcRenderer.send('toggle-shields', shieldsGlobalActive);
 updateShieldsPopoverDisplay();
 
-// Initial Bookmarks, App Link & Default Browser Check
+// Initial Bookmarks & Default Browser Check. App Link is read when its Settings section opens: that can need the key store.
 renderBookmarks();
-refreshAppLinkStatus();
 checkDefaultBrowserStatus();
 
 // Initialize password generator

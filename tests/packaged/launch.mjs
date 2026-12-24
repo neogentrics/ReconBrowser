@@ -464,11 +464,11 @@ await check('bookmarks and settings saved by an earlier version come across, onc
     // (the picker is loaded a moment after the window, so give it time)
     let drawn = [];
     for (let tries = 0; tries < 20; tries++) {
-      drawn = await run(`[document.querySelectorAll('#theme-picker [data-sec="colours"] .rt-colour').length, window.reconThemes.themes.length, document.querySelectorAll('#theme-picker [data-sec="looks"] .rt-look').length, document.querySelectorAll('#theme-picker [data-sec="fonts"] .rt-font').length]`);
+      drawn = await run(`[document.querySelectorAll('#theme-picker [data-sec="colours"] .rt-colour').length, window.reconThemes.families.length, document.querySelectorAll('#theme-picker [data-sec="looks"] .rt-look').length, document.querySelectorAll('#theme-picker [data-sec="fonts"] .rt-font').length]`);
       if (drawn[0]) break;
       await wait(250);
     }
-    assert.deepEqual(drawn.slice(0, 2), [26, 26]);
+    assert.deepEqual(drawn.slice(0, 2), [14, 14]);
     assert.equal(drawn[2], 9, 'every look is offered');
     assert.ok(drawn[3] >= 9, 'the typefaces are offered');
     // As the bookmarks list reads them

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-24
+
+### In short
+
+- **Light, Dark or Auto is its own choice.** Auto follows your computer, whatever colours you pick.
+- **14 colour families.** Each has a light and a dark version. Nine themes that looked alike are gone; if you used one, the browser says once what took its place.
+- **The looks are drawn again.** Metallic, Neon Glow, Retro CRT, Holographic, Carbon and Matte look quite different, and corners are round.
+
+### Changed
+
+- The shared Recon Towers theme is now v0.12.0. High Contrast comes in light as well as dark.
+- View > Themes lists Light, Dark and Auto, then the colour families.
+- A theme you saved is kept: it becomes the same colours in its light or dark version.
+
 ## [1.18.0] - 2026-12-24
 
 ### In short

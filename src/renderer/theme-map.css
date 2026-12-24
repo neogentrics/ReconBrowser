@@ -28,8 +28,8 @@
 
 /* The two colour-blind themes show "on" without relying on green, as before.
    A theme added later needs nothing here. */
-:root[data-theme="colour-blind-blue-orange"] { --accent-green: light-dark(#14532d, #ffca55); }
-:root[data-theme="colour-blind-cyan-magenta"] { --accent-green: light-dark(#14532d, #f0e442); }
+:root[data-theme^="colour-blind-blue-orange"] { --accent-green: light-dark(#14532d, #ffca55); }
+:root[data-theme^="colour-blind-cyan-magenta"] { --accent-green: light-dark(#14532d, #f0e442); }
 
 /* The page, and menus that sit inside a bar but are drawn over the page */
 :root,
@@ -37,9 +37,10 @@
   /* A surface text can sit on. Some light themes' window colour is strong and
      meant to stay empty, so they use their quiet inner surface */
   --bg-primary: light-dark(var(--code-bg), var(--desk));
-  /* The shared bar colour is slightly see-through; the browser's bars are not */
-  --bg-secondary: rgb(from var(--chrome) r g b / 1);
-  --bg-hover: color-mix(in srgb, var(--page) 90%, var(--text));
+  /* A second surface under the page's words. Not the bar colour: since recon-theme
+     0.12.0 a light page can have a dark bar, with words of its own */
+  --bg-secondary: color-mix(in srgb, var(--page) 94%, var(--text));
+  --bg-hover: color-mix(in srgb, var(--page) 88%, var(--text));
   --card-bg: var(--page);
   --popover-bg: var(--page);
   --input-bg: var(--code-bg);

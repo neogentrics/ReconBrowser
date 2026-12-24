@@ -1916,12 +1916,12 @@ const themeList = window.reconThemes;
 /** The theme and finish to show: those asked for, else the saved ones. */
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
-function currentLook(theme = null, aspect = null) {
+// A theme named by the caller keeps its own light or dark, unless a mode comes with it; the saved one has the saved mode
+function currentLook(theme = null, aspect = null, mode = null) {
   const saved = theme || localStorage.getItem('recon_theme') || themeChoice.DEFAULT_THEME;
-  const entry = themeChoice.findTheme(themeList, themeChoice.resolve(saved, systemDark.matches));
+  const now = themeChoice.shown(themeList, saved, mode || (theme ? null : localStorage.getItem('recon_theme_mode')), systemDark.matches);
   const finish = themeChoice.validAspect(aspect || localStorage.getItem('recon_aspect'));
-  const choice = saved === themeChoice.AUTO ? saved : entry.id;
-  return { entry, choice, aspect: finish, surface: themeChoice.surfaceFor(entry, finish) };
+  return { entry: now.entry, mode: now.mode, aspect: finish, surface: themeChoice.surfaceFor(now.entry, finish) };
 }
 
 // ---- The appearance picker (recon-theme v0.7.0): colours, look and typeface, each chosen on its own ----
@@ -1929,9 +1929,9 @@ const appearance = { picker: null, userFonts: null };
 const savedCrystal = () => localStorage.getItem('recon_crystal') === 'true';
 const savedFont = () => localStorage.getItem('recon_font') || 'theme';
 
-/** What the picker shows: the colours (or Auto), the look that is really drawn, Crystal's blue version, the typeface. */
+/** What the picker shows: the colours, light, dark or auto, the look that is really drawn, Crystal's blue version, the typeface. */
 function savedChoice(look = currentLook()) {
-  return { theme: look.choice, look: look.surface, crystal: savedCrystal(), font: savedFont() };
+  return { theme: look.entry.id, mode: look.mode, look: look.surface, crystal: savedCrystal(), font: savedFont() };
 }
 
 /** Crystal's blue version (only under Crystal) and the typeface, put on the page. A font a person added waits until it is loaded. */
@@ -1953,13 +1953,12 @@ function mountAppearancePicker() {
     appearance.userFonts = fontsModule.createUserFonts({ storage: window.reconFonts });
     appearance.picker = pickerModule.mountPicker(document.getElementById('theme-picker'), {
       themes: themeList, looks: lists.looks, fonts: lists.fonts, userFonts: appearance.userFonts,
-      auto: { id: themeChoice.AUTO, label: 'Auto' },
       text: { fontsHint: 'The typeface for the browser and for Reader View. The first ones come with your computer; the others come with the app.' },
       choice: savedChoice(),
       onChange: (c) => {
         localStorage.setItem('recon_crystal', String(!!c.crystal));
         localStorage.setItem('recon_font', c.font);
-        applyThemeAndAspect(c.theme, c.look);
+        applyThemeAndAspect(c.theme, c.look, { mode: c.mode });
       }
     });
     // The fonts a person added are loaded before they are shown, then the saved choice goes on the page again
@@ -1969,8 +1968,8 @@ function mountAppearancePicker() {
   }).catch((err) => console.warn('The appearance picker did not load:', err));
 }
 
-function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
-  const look = currentLook(theme, aspect);
+function applyThemeAndAspect(theme, aspect, { persist = true, mode = null } = {}) {
+  const look = currentLook(theme, aspect, mode);
 
   const page = document.documentElement;
   Object.assign(page.dataset, { theme: look.entry.id, tone: look.entry.tone, surface: look.surface });
@@ -1979,7 +1978,8 @@ function applyThemeAndAspect(theme, aspect, { persist = true } = {}) {
   page.dataset.barTone = getComputedStyle(document.getElementById('recon-navbar')).colorScheme;
 
   if (persist) {
-    localStorage.setItem('recon_theme', look.choice);
+    localStorage.setItem('recon_theme', look.entry.id);
+    localStorage.setItem('recon_theme_mode', look.mode);
     localStorage.setItem('recon_aspect', look.aspect);
   }
 
@@ -2062,7 +2062,7 @@ mountAppearancePicker();
 
 // Auto changes with the computer, while the browser is open
 systemDark.addEventListener('change', () => {
-  if (localStorage.getItem('recon_theme') === themeChoice.AUTO) applyThemeAndAspect(null, null, { persist: false });
+  if (currentLook().mode === 'auto') applyThemeAndAspect(null, null, { persist: false });
 });
 
 // ==========================================================================
@@ -2790,9 +2790,15 @@ for (const [id, url] of Object.entries(externalLinks)) {
 
 // Menu IPC Events
 ipcRenderer.on('open-about-dialog', () => openSettingsModal('about'));
-ipcRenderer.on('menu-set-theme', (_, theme) => {
-  applyThemeAndAspect(theme, null);
-  showToast(`Theme switched to: ${theme}`);
+// From the View > Themes menu: 'mode:dark' keeps the colours, 'family:plum' keeps light, dark or auto
+ipcRenderer.on('menu-set-theme', (_, picked) => {
+  const [kind, id] = String(picked).split(':');
+  const now = currentLook();
+  const family = themeList.families.find(f => f.id === (kind === 'family' ? id : now.entry.family));
+  const mode = kind === 'mode' ? id : now.mode;
+  if (!family || !themeChoice.MODES.includes(mode)) return;
+  applyThemeAndAspect(family[mode === 'auto' ? (systemDark.matches ? 'dark' : 'light') : mode], null, { mode });
+  showToast(`Theme: ${family.label} (${mode})`);
 });
 ipcRenderer.on('menu-set-aspect', (_, aspect) => {
   applyThemeAndAspect(null, aspect);
@@ -4766,7 +4772,7 @@ async function executeFolderSyncNow() {
       bookmarkFoldersSynced: loadSyncedFolders(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
-        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
+        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme'), localStorage.getItem('recon_theme_mode')),
         aspect: localStorage.getItem('recon_aspect'),
         crystal: localStorage.getItem('recon_crystal'),
         font: localStorage.getItem('recon_font'),
@@ -4805,7 +4811,7 @@ function applySyncedData(data = {}, mode = 'restore') {
   const theme = themeChoice.fromSettings(themeList, settings);
   if (settings.crystal === 'true' || settings.crystal === 'false') localStorage.setItem('recon_crystal', settings.crystal);
   if (typeof settings.font === 'string' && settings.font && !settings.font.startsWith('user:')) localStorage.setItem('recon_font', settings.font);
-  if (theme || settings.aspect) applyThemeAndAspect(theme, settings.aspect);
+  if (theme || settings.aspect) applyThemeAndAspect(theme, settings.aspect, { mode: theme ? settings.themeMode : null });
   if (settings.engine) setEngine(settings.engine);
   if (typeof loadAndRenderVault === 'function') loadAndRenderVault();
   return { added: result.added, folderChanges: result.applied };
@@ -4925,7 +4931,7 @@ async function createSystemBackup() {
       bookmarkFolderChanges: loadFolderChanges(),
       history: await ipcRenderer.invoke('history:get-all'),
       settings: {
-        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme')),
+        ...themeChoice.toSettings(themeList, localStorage.getItem('recon_theme'), localStorage.getItem('recon_theme_mode')),
         aspect: localStorage.getItem('recon_aspect'),
         crystal: localStorage.getItem('recon_crystal'),
         font: localStorage.getItem('recon_font'),
@@ -6378,8 +6384,12 @@ reloadContainers();
 // Initialization
 // ==========================================================================
 // A theme saved by an earlier version may go by another name now
+// and one that was taken out of the shared list is replaced, which is said once.
+const themeSavedBefore = localStorage.getItem('recon_theme');
 themeChoice.migrate(localStorage, themeList);
 applyThemeAndAspect(null, null);
+const themeNotice = themeChoice.replacedNotice(themeList, themeSavedBefore);
+if (themeNotice) showToast(themeNotice, 8000);
 
 const savedEngine = localStorage.getItem('recon_default_engine') || 'duckduckgo';
 setEngine(savedEngine);
@@ -7002,6 +7012,7 @@ function executeCommandAction(action) {
 const showOnly = { persist: false };
 const sharedSettingAppliers = {
   recon_theme: () => applyThemeAndAspect(null, null, showOnly),
+  recon_theme_mode: () => applyThemeAndAspect(null, null, showOnly),
   recon_aspect: () => applyThemeAndAspect(null, null, showOnly),
   recon_crystal: () => applyThemeAndAspect(null, null, showOnly),
   recon_font: () => applyThemeAndAspect(null, null, showOnly),

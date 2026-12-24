@@ -51,12 +51,13 @@ test('the page puts the picker in Appearance and keeps the choice in the setting
   const order = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]);
   const at = (name) => order.indexOf(`shared/theme/${name}.css`);
   assert.ok(at('theme') < at('fonts') && at('fonts') < order.indexOf('style.css'), 'fonts.css comes right after the theme');
+  assert.ok(at('backdrop') < at('shape'), 'the rounded corners come after the looks');
   assert.ok(at('carbon') < at('backdrop') && at('backdrop') < at('picker') && at('picker') < at('buttons'), 'the backdrop and the picker come after the looks');
   assert.equal(order.at(-1), 'shared/theme/buttons.css', 'buttons.css is last');
   assert.match(html, /<div class="settings-modal-wrapper screen">/, 'the settings screen gets the look’s background');
   const renderer = read('src/renderer/renderer.js');
-  for (const key of ['recon_theme', 'recon_aspect', 'recon_crystal', 'recon_font']) assert.ok(renderer.includes(`'${key}'`), key);
-  assert.match(renderer, /auto: \{ id: themeChoice\.AUTO, label: 'Auto' \}/, 'Auto stays the first colour');
+  for (const key of ['recon_theme', 'recon_theme_mode', 'recon_aspect', 'recon_crystal', 'recon_font']) assert.ok(renderer.includes(`'${key}'`), key);
+  assert.match(renderer, /applyThemeAndAspect\(c\.theme, c\.look, \{ mode: c\.mode \}\)/, 'light, dark or auto is kept as picked');
   assert.match(renderer, /userFonts\.loadAll\(\)/, 'the fonts a person added load at start');
 });
 

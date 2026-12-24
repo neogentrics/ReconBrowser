@@ -25,7 +25,7 @@
 
 ## Downloads
 
-The latest version is **v1.18.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
+The latest version is **v1.19.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
 
 | Platform | Download Package | Description |
 | :--- | :--- | :--- |
@@ -235,7 +235,7 @@ Removed for now in v1.12.0. The code is kept on the `recon-ai-parked` branch.
 - **Reader View** (`Ctrl+Alt+R`): a distraction-free view of the article, with `A-` and `A+` for the text size. Press `Esc` to leave.
 - **Read Aloud** (`Ctrl+Shift+A`, stop with `Ctrl+Shift+X`): reads the page aloud with the voices already on your computer, highlighting the line being read, at 0.75x to 1.5x speed.
 - **Aspects:** Solid, Metallic, Glass, Crystal, Neon Glow, Matte, Retro CRT, Holographic or Carbon, on top of any theme.
-- **14 themes**, including Crimson Horizon, Amber Sunset, a High Contrast theme, and two colorblind-safe palettes (Blue-Orange and Cyan-Magenta).
+- **14 colour families**, each light and dark, with Auto to follow your computer; High Contrast and two colour-blind friendly ones among them.
 - **Your home page:** the Recon Towers site, the Recon Start Page, or any address you choose.
 - **Recon Apps:** the menu and start page launch an app that's installed on your computer instead of only opening a link.
 - A longer built-in tracker list.

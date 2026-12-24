@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-24
+
+### In short
+
+- **The start page wears your look.** Crystal, Neon, Matte, Retro, Holographic and Carbon now dress its cards and search box, not only the bars.
+
+### Fixed
+
+- The start page stayed flat under the newer looks.
+- So did the box for adding a login to the vault and the two panels along the bottom (network inspector, Audio Grabber).
+- The password vault’s help said “your Windows user account key” on Mac and Linux too.
+
 ## [1.17.0] - 2026-12-24
 
 ### In short

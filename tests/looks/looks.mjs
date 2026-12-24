@@ -346,6 +346,8 @@ const SCREENS = [
   ...['about-dlg', 'modal-research-clip', 'modal-add-login'].map(id => ({ name: id, roots: `#${id}`, open: `document.getElementById('${id}').showModal(); document.activeElement.blur()`, close: `document.getElementById('${id}').close()` })),
   { name: 'text dialog', roots: '#input-dlg', open: `void askForText(document.getElementById('input-dlg'), { title: 'Rename folder', label: 'Folder name', value: 'Reading' }); const field = document.getElementById('input-dlg-field'); field.setSelectionRange(0, 0); field.blur()`, close: `document.getElementById('input-dlg').close()` },
   { name: 'Claude link: new connection', roots: '#settings-modal', open: NEW_CONNECTION, close: DROP_CONNECTION },
+  { name: 'network inspector', roots: '#network-inspector-drawer', open: `openNetworkInspector()`, close: `closeNetworkInspector()` },
+  { name: 'Audio Grabber', roots: '#audio-grabber-drawer', open: `document.getElementById('btn-audio-grabber').click()`, close: `document.getElementById('btn-close-audio-drawer').click()` },
   { name: 'spotlight', roots: '#recon-spotlight-modal', open: `openSpotlight()`, close: `closeSpotlight()` },
   { name: 'what’s new', roots: '#whatsNew', open: `showWhatsNew(false).then(() => { document.getElementById('whatsNewMore').click(); document.activeElement.blur(); return null; })`, close: `document.getElementById('whatsNew').close()` },
   { name: 'toast', roots: '#toast', open: `toastEl.textContent = 'A short notice about something saved'; toastEl.classList.remove('toast-hidden')`, close: `document.getElementById('toast').classList.add('toast-hidden')` },

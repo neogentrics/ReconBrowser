@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.17.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.17.0).
+The latest release is [v1.17.1](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.17.1).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes

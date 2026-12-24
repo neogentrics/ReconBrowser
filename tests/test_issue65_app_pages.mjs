@@ -41,6 +41,8 @@ describe('#65: the build turns the extra file privileges off', () => {
   });
 });
 
+const TAB_LOOKS = ['crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon'].map(name => `shared/theme/${name}.css`);
+
 describe('#65: only the app’s own files are served', () => {
   const forWindow = pageHandler({ forWindow: true });
   const forTab = pageHandler();
@@ -62,12 +64,12 @@ describe('#65: only the app’s own files are served', () => {
       const answer = await get(forTab, `${ORIGIN}/renderer/${name}?url=gemini%3A%2F%2Fa#b`);
       assert.equal(answer.status, 200, name);
       for (const [, reference] of (await answer.text()).matchAll(/<(?:script src|link [^>]*href)="(?!https?:)([^"]+)"/g)) {
-        if (reference === SHARED_THEME) assert.equal((await get(forTab, `${ORIGIN}/renderer/${reference}`)).status, 200, reference);
+        if (reference === SHARED_THEME || TAB_LOOKS.includes(reference)) assert.equal((await get(forTab, `${ORIGIN}/renderer/${reference}`)).status, 200, reference);
         else assert.ok(TAB_PAGES.includes(reference), `${name} asks for ${reference}`);
       }
     }
-    // Of the shared theme's files, only the stylesheet the pages load is served
-    const otherShared = ['themes.json', 'glass.css', 'metallic.css', 'brand.js', 'buttons.css', 'crystal.css', 'neon.css', 'matte.css', 'retro.css', 'holographic.css', 'carbon.css', 'crystal.json', 'crystal-colors.json'].map(name => `renderer/shared/theme/${name}`);
+    // Of the shared theme's files, only the stylesheets the pages load are served
+    const otherShared = ['themes.json', 'glass.css', 'metallic.css', 'brand.js', 'buttons.css', 'crystal.json', 'crystal-colors.json'].map(name => `renderer/shared/theme/${name}`);
     for (const refused of ['renderer/index.html', 'renderer/renderer.js', 'build/icon.png', 'blank', 'clips/clip_1', ...otherShared]) {
       assert.equal((await get(forTab, `${ORIGIN}/${refused}`)).status, 404, refused);
     }

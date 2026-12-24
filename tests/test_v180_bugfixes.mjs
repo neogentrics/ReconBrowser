@@ -30,7 +30,7 @@ assert.ok(styleCss.includes('#audio-grabber-drawer'), 'style.css must style #aud
 assert.ok(styleCss.includes('.inspector-drawer-hidden'), 'style.css must define .inspector-drawer-hidden');
 
 const indexHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/index.html'), 'utf8');
-assert.ok(indexHtml.includes('id="audio-grabber-drawer" class="inspector-drawer-hidden" style="display: none;"'), 'audio-grabber-drawer must start with display:none in index.html');
+assert.ok(indexHtml.includes('id="audio-grabber-drawer" class="popover inspector-drawer-hidden" style="display: none;"'), 'audio-grabber-drawer must start with display:none in index.html');
 
 // 3. Settings Modal responsiveness
 assert.ok(styleCss.includes('width: min(1360px, 92vw);'), 'style.css must have responsive width for .settings-modal');

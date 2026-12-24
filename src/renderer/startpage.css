@@ -352,3 +352,16 @@ body {
 
 .apps-section[hidden] { display: none; }
 .site-tile .app-icon { font-weight: 700; }
+
+/* Under the newer looks the faint text sits on lighter, patterned surfaces: lean it towards the main text */
+:root[data-surface] body:not(.aspect-solid, .aspect-metallic, .aspect-glass) .app-desc {
+  color: color-mix(in srgb, var(--text-muted) 70%, var(--text-main));
+}
+:root[data-surface] body:not(.aspect-solid, .aspect-metallic, .aspect-glass) #start-search::placeholder {
+  color: color-mix(in srgb, var(--text-muted) 70%, var(--text-main)) !important;
+}
+
+/* The newer looks draw the cards themselves (shared/theme), so only the pointer's mark is added here */
+:root[data-surface] body:not(.aspect-solid, .aspect-metallic, .aspect-glass) :is(.stat-item.clickable, .app-card):hover {
+  border-color: var(--accent-purple);
+}

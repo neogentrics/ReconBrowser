@@ -874,6 +874,7 @@ function switchTab(id) {
   if (!tabs.has(id)) return;
   toolbarMenus.closeAll();
   queueMicrotask(() => { if (typeof downloadsList !== 'undefined') renderDownloads(); });
+  queueMicrotask(() => refreshAudioDetection()); // the sounds listed are the showing tab's
   activeTabId = id;
 
   const targetTab = tabs.get(id);
@@ -5930,13 +5931,17 @@ function renderDetectedAudioStreams(streams, from = { contentsId: null, canPrevi
         <div class="audio-stream-url" title="${escapeHtml(s.url)}">${escapeHtml(s.url)}</div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
           ${from.canPreview
-            ? `<audio controls src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>`
+            ? `<audio controls preload="none" src="${escapeHtml(s.url)}" style="height: 26px; max-width: 240px;"></audio>`
             : '<small class="audio-no-preview" title="A preview would play outside this tab’s proxy or private session">No preview for this tab</small>'}
           <button class="btn-primary big-btn btn-save-audio" data-url="${escapeHtml(s.url)}" data-title="${escapeHtml(s.title)}" style="font-size: 10.5px; padding: 3px 8px;">📥 Save to Audio Studio</button>
         </div>
       </div>
     `).join('');
 
+  // Left alone when nothing changed, so a preview that is playing keeps playing
+  const drawn = `${from.contentsId}\n${html}`;
+  if (audioStreamsList && audioStreamsList.drawnAs === drawn) return;
+  if (audioStreamsList) audioStreamsList.drawnAs = drawn;
   if (audioStreamsList) audioStreamsList.innerHTML = html;
   if (railAudioList) railAudioList.innerHTML = html;
 
@@ -5988,16 +5993,30 @@ async function loadSavedAudioClips() {
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
           <audio controls preload="metadata" src="/clips/${encodeURIComponent(c.id)}" style="height: 26px; max-width: 240px;"></audio>
           <div style="display: flex; gap: 4px;">
+            <button class="btn-subtle tb-btn btn-show-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;">Show in folder</button>
             <button class="btn-subtle tb-btn btn-delete-audio-clip" data-id="${escapeHtml(c.id)}" style="font-size: 10.5px; padding: 2px 6px;" title="Delete Clip">🗑️</button>
           </div>
         </div>
       </div>
     `).join('');
 
+    audioSavedList.querySelectorAll('.btn-show-audio-clip').forEach(b => {
+      b.addEventListener('click', async () => {
+        const shown = await ipcRenderer.invoke('audio-grabber:show-clip', b.getAttribute('data-id'));
+        if (!shown) showToast('That file is no longer there');
+      });
+    });
+
     audioSavedList.querySelectorAll('.btn-delete-audio-clip').forEach(b => {
       b.addEventListener('click', async () => {
         const id = b.getAttribute('data-id');
-        if (id) {
+        const yes = id && await askToConfirm(confirmDialog(), {
+          title: 'Delete this clip?',
+          message: 'The saved audio file is deleted from this computer. It cannot be undone.',
+          confirmLabel: 'Delete',
+          cancelLabel: 'Keep it'
+        });
+        if (yes) {
           await ipcRenderer.invoke('audio-grabber:delete-clip', id);
           loadSavedAudioClips();
           showToast('Audio clip deleted');
@@ -6039,7 +6058,7 @@ async function scanActivePageForAudio() {
           const href = a.href;
           if (href && /\\.(mp3|wav|ogg|m4a|aac|flac|opus)(\\?.*)?$/i.test(href) && !foundUrls.has(href)) {
             foundUrls.add(href);
-            results.push({ url: href, title: a.innerText.trim() || 'Linked Audio', mimeType: 'audio/mpeg' });
+            results.push({ url: href, title: a.innerText.trim() || 'Linked Audio' });
           }
         });
         return results;
@@ -6116,8 +6135,10 @@ if (toggleRailLivePreview) {
 if (toggleAudioAutoSniff) {
   toggleAudioAutoSniff.addEventListener('change', (e) => {
     localStorage.setItem('recon_audio_auto_sniff', String(e.target.checked));
+    ipcRenderer.invoke('audio-grabber:set-auto-detect', e.target.checked);
   });
 }
+ipcRenderer.invoke('audio-grabber:set-auto-detect', localStorage.getItem('recon_audio_auto_sniff') !== 'false');
 
 if (btnOpenAudioDrawerSettings) {
   btnOpenAudioDrawerSettings.addEventListener('click', () => {

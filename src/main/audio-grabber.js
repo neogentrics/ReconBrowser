@@ -64,8 +64,9 @@ class AudioGrabberManager {
   }
 
   // Live Detection Buffer (Per-Tab)
+  // True when this is an address the tab's list did not have yet
   recordDetectedMedia(tabId, mediaItem) {
-    if (!tabId || !mediaItem || !mediaItem.url) return;
+    if (!tabId || !mediaItem || !mediaItem.url) return false;
     if (!this.tabDetectedMedia.has(tabId)) {
       this.tabDetectedMedia.set(tabId, new Map());
     }
@@ -75,11 +76,14 @@ class AudioGrabberManager {
         id: `media_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
         url: mediaItem.url,
         title: mediaItem.title || 'Audio Stream',
-        mimeType: mediaItem.mimeType || this.inferMimeType(mediaItem.url),
+        // Left empty when the address does not say: the server does, when it is saved
+        mimeType: mediaItem.mimeType || (/\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)([?#]|$)/i.test(mediaItem.url) ? this.inferMimeType(mediaItem.url) : ''),
         duration: mediaItem.duration || 0,
         foundAt: Date.now()
       });
+      return true;
     }
+    return false;
   }
 
   getDetectedMedia(tabId) {
@@ -107,6 +111,8 @@ class AudioGrabberManager {
 
   inferExtension(mimeType, url) {
     if (mimeType.includes('wav')) return '.wav';
+    if (mimeType === 'video/mp4') return '.mp4';
+    if (mimeType === 'audio/mp4') return '.m4a';
     if (mimeType.includes('ogg')) return '.ogg';
     if (mimeType.includes('aac') || mimeType.includes('m4a')) return '.m4a';
     if (mimeType.includes('flac')) return '.flac';
@@ -132,11 +138,10 @@ class AudioGrabberManager {
 
     this.ensureDir();
     const id = `clip_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-    const mime = this.inferMimeType(url);
-    const ext = this.inferExtension(mime, url);
     const safeTitle = (title || 'Audio Sample').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
-    const filename = `${safeTitle}_${id}${ext}`;
-    const filePath = path.join(this.clipsDir, filename);
+    let mime;
+    let filename;
+    let filePath;
 
     const abort = new AbortController();
     let timer;
@@ -154,6 +159,11 @@ class AudioGrabberManager {
         response.body?.cancel().catch(() => {});
         throw new Error(`HTTP status ${response.status} downloading audio clip`);
       }
+      // What the server says it is, so an address with no ending is not saved as .mp3
+      const served = String(response.headers?.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      mime = /^(audio|video)\//.test(served) ? served : this.inferMimeType(url);
+      filename = `${safeTitle}_${id}${this.inferExtension(mime, url)}`;
+      filePath = path.join(this.clipsDir, filename);
       file = await fs.promises.open(filePath, 'w');
       for await (const chunk of response.body) {
         waitAgain();

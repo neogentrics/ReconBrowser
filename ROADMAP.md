@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.17.1](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.17.1).
+The latest release is [v1.17.2](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.17.2).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes
@@ -31,6 +31,7 @@ The latest release is [v1.17.1](https://github.com/neogentrics/ReconBrowser/rele
 - Every tab reachable, tabs that move between windows, and bookmarks to the publishing sites (1.15.0)
 - An optional button that fills in your details (1.16.0)
 - Open File, and CSV files shown as a table; pictures, PDF, sound, video and JSON already opened in a tab (1.17.0)
+- Audio Grabber fixes: previews and saved clips play, and the list keeps to the open page (1.17.2)
 
 ## In progress
 
@@ -44,7 +45,6 @@ The main job of Recon Browser is keeping your logins secure and coordinated for 
 - One settings store shared by every window
 - App Link parity with the other apps: an apps panel, app status, and handling the files an app sends back
 - Optional Claude and Gemini AI sign-in
-- Audio Grabber fixes: detect, preview and save audio from a page
 - The `gemini://` viewer, renamed Capsule Reader, and off unless you turn it on
 
 ## On hold

@@ -13,7 +13,7 @@ const INVOKE = [
   'app-link:send-clip', 'app-link:unlink', 'app-versions:check',
   'archive:delete', 'archive:get-all', 'archive:open', 'archive:save-active-tab', 'archive:search',
   'audio-grabber:can-preview', 'audio-grabber:delete-clip', 'audio-grabber:download-clip', 'audio-grabber:get-detected',
-  'audio-grabber:get-saved-clips', 'audio-grabber:record-detected',
+  'audio-grabber:get-saved-clips', 'audio-grabber:record-detected', 'audio-grabber:set-auto-detect', 'audio-grabber:show-clip',
   'companion:append-snippet', 'companion:delete-note', 'companion:export-note-md',
   'companion:get-notes', 'companion:save-note',
   'containers:clear-data', 'containers:delete', 'containers:get-all', 'containers:save', 'containers:test-proxy',

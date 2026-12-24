@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.2] - 2026-12-24
+
+### In short
+
+- **The Audio Grabber works.** Previews and saved clips play, and the list shows only what the open page played.
+
+### Fixed
+
+- Audio Grabber previews and saved clips did not play: the list redrew itself over and over until no more players could be made.
+- The list kept the sounds of pages you had already left, and of other tabs.
+- A sound at an address with no file ending was saved as .mp3 whatever it was.
+- A saved clip could not be got at outside the browser. It now has a "Show in folder" button.
+- Deleting a saved clip asks first.
+- Settings > Studio: turning "Auto-Sniff Media Streams" off now stops the detection.
+
 ## [1.17.1] - 2026-12-24
 
 ### In short

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.3] - 2026-12-24
+
+### In short
+
+- **Documents sent from your other Recon Towers apps now open.** Before, the browser said it had opened them and showed nothing.
+
+### Fixed
+
+- A text or Markdown document sent over App Link now opens in a new tab and the browser comes to the front. It is not saved unless you press **Save a copy**.
+
 ## [1.17.2] - 2026-12-24
 
 ### In short

@@ -47,6 +47,8 @@ const spotlightManager = new SpotlightManager();
 const workspaceManager = new WorkspaceManager();
 const { exportBookmarksToHtml, parseBookmarksHtml, exportVaultToCsv, parseVaultCsv } = require('./importer-exporter');
 const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link');
+const { ReceivedDocs, readSent } = require('./received-docs');
+const receivedDocs = new ReceivedDocs();
 const { recordInstalled } = require('./installed-file');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
@@ -156,7 +158,7 @@ function protectSession(ses) {
     protectedSessions.add(ses);
     // Each session serves the app's own pages itself. Only the window's gets all of them.
     const forWindow = ses === session.defaultSession;
-    ses.protocol.handle(SCHEME, pageHandler({ forWindow, clips: forWindow ? audioGrabberManager : null }));
+    ses.protocol.handle(SCHEME, pageHandler({ forWindow, clips: forWindow ? audioGrabberManager : null, received: receivedDocs }));
     ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
     ses.registerPreloadScript({ type: 'frame', filePath: typedTextPreload });
   }
@@ -839,6 +841,18 @@ function showTargets(win, urls, { fresh }) {
   };
   if (fresh || win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
   else send();
+}
+
+/** A tab with a document another app sent, in the window used last, which comes to the front. */
+function showReceived(id) {
+  const current = windows.active();
+  const win = current || openWindow();
+  if (current) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  showTargets(win, [`recon-app://app/received/${id}`], { fresh: !current });
 }
 
 /** A second launch that named something to open. False when it named nothing. */
@@ -1692,8 +1706,10 @@ async function initAppLink() {
       });
       return response === 0;
     },
-    open: async ({ from, name, text, kind }) => {
-      windows.send(null, 'app-link-received-document', { from, name, text, kind });
+    open: async ({ from, name, text, path: file }) => {
+      const doc = file ? readSent(file) : { name, text };
+      if (!doc) throw new LinkError('bad_request', 'Recon Browser can only open a text or Markdown file on this computer, up to 8 MB.');
+      showReceived(receivedDocs.add({ from, ...doc }));
     }
   });
 

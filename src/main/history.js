@@ -169,6 +169,8 @@ class HistoryManager {
       return null;
     }
     if (url.protocol === 'recon-app:') {
+      // A document another app sent is in memory only, so there is nothing to come back to
+      if (url.pathname.startsWith('/received/')) return null;
       const inner = url.searchParams.get('url');
       return inner && !this.keptAddress(inner) ? null : address;
     }

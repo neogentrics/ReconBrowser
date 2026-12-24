@@ -215,8 +215,6 @@ function showToast(message, duration = 3000) {
 // ==========================================================================
 // Tab Management (Independent Webview per Tab & Drag-and-Drop)
 // ==========================================================================
-let draggedTabEl = null;
-
 function reorderTabsFromDom() {
   const tabEls = tabsContainer.querySelectorAll('.tab');
   const newTabsMap = new Map();
@@ -288,8 +286,11 @@ function containerFor(url, containerId) {
   return window.containerRules.assignedContainer(activeContainers, url) || containerId;
 }
 
-/** `kept` is a tab from last time: it starts asleep and loads when it is first shown. */
-function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false, kept = null) {
+/**
+ * `kept` is a tab from last time: it starts asleep and loads when it is first shown.
+ * `movedPartition` is the storage of a tab that came from another window.
+ */
+function createTab(initialUrl = null, activate = true, containerId = 'default', isEphemeral = false, kept = null, movedPartition = null) {
   const id = nextTabId++;
   const url = upToDate(initialUrl || getStartPageURL(isEphemeral || containerId === 'ephemeral'), window.location.href);
   const isStart = url.includes('startpage.html');
@@ -324,6 +325,8 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
   let partitionKey;
   if (isClaude) {
     partitionKey = claudeLink.PARTITION;
+  } else if (isEphemeral && movedPartition?.startsWith('recon_ephemeral_')) {
+    partitionKey = movedPartition; // moved from another window: the same private storage
   } else if (isEphemeral) {
     const ephemRand = Math.random().toString(36).substring(2, 8);
     partitionKey = `recon_ephemeral_${Date.now()}_${ephemRand}`;
@@ -355,58 +358,6 @@ function createTab(initialUrl = null, activate = true, containerId = 'default', 
     <span class="tab-muted-mark" title="Muted" aria-label="Muted">🔇</span>
     <span class="tab-close" title="Close Tab (Ctrl+W)">×</span>
   `;
-
-  // Drag and drop tab reordering
-  tabEl.addEventListener('dragstart', (e) => {
-    draggedTabEl = tabEl;
-    tabEl.classList.add('tab-dragging');
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(id));
-  });
-
-  tabEl.addEventListener('dragend', () => {
-    tabEl.classList.remove('tab-dragging');
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('tab-drag-over-left', 'tab-drag-over-right'));
-    draggedTabEl = null;
-  });
-
-  // Going from the tab's title to its close button enters a new element, which has to accept the drag too
-  tabEl.addEventListener('dragenter', (e) => {
-    if (draggedTabEl) e.preventDefault();
-  });
-
-  tabEl.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    if (!draggedTabEl || draggedTabEl === tabEl) return;
-    const rect = tabEl.getBoundingClientRect();
-    const midX = rect.left + rect.width / 2;
-    if (e.clientX < midX) {
-      tabEl.classList.add('tab-drag-over-left');
-      tabEl.classList.remove('tab-drag-over-right');
-    } else {
-      tabEl.classList.add('tab-drag-over-right');
-      tabEl.classList.remove('tab-drag-over-left');
-    }
-  });
-
-  tabEl.addEventListener('dragleave', () => {
-    tabEl.classList.remove('tab-drag-over-left', 'tab-drag-over-right');
-  });
-
-  tabEl.addEventListener('drop', (e) => {
-    e.preventDefault();
-    tabEl.classList.remove('tab-drag-over-left', 'tab-drag-over-right');
-    if (!draggedTabEl || draggedTabEl === tabEl) return;
-    const rect = tabEl.getBoundingClientRect();
-    const midX = rect.left + rect.width / 2;
-    if (e.clientX < midX) {
-      tabsContainer.insertBefore(draggedTabEl, tabEl);
-    } else {
-      tabsContainer.insertBefore(draggedTabEl, tabEl.nextSibling);
-    }
-    keepPinnedTabsFirst();
-  });
 
   tabEl.addEventListener('click', (e) => {
     if (e.target.classList.contains('tab-close')) {
@@ -947,6 +898,7 @@ function switchTab(id) {
   });
 
   const activeTab = tabs.get(id);
+  if (typeof showTabInStrip === 'function') showTabInStrip(activeTab.tabEl);
   updateOmnibar(activeTab.warning?.url || activeTab.loadError?.url || activeTab.url);
   showLoadError(activeTab);
   showWarning(activeTab);
@@ -1178,8 +1130,8 @@ const forms = window.formGuard.createFormGuard({
   changed: (dirty) => ipcRenderer.send('close:form', dirty)
 });
 
-/** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. */
-function closeTab(id, { remember = true, sure = false } = {}) {
+/** `remember: false` is for a tab the browser replaces itself, which is not one to reopen. `moved` is for one another window now has. */
+function closeTab(id, { remember = true, moved = false, sure = false } = {}) {
   if (!tabs.has(id)) return;
   const tab = tabs.get(id);
   // `sure`: asked already, or a close nobody could answer for
@@ -1201,7 +1153,7 @@ function closeTab(id, { remember = true, sure = false } = {}) {
     });
   }
 
-  if (tab.isEphemeral && tab.partitionKey) {
+  if (tab.isEphemeral && tab.partitionKey && !moved) {
     ipcRenderer.invoke('containers:wipe-ephemeral', tab.partitionKey).catch(err => {
       console.error('[Containers] Ephemeral wipe error:', err);
     });
@@ -1215,7 +1167,8 @@ function closeTab(id, { remember = true, sure = false } = {}) {
 
   if (tabs.size === 0) {
     // A person closing the last tab ends the window (their choice, below); a tab closed by the browser itself never does
-    if (remember) lastTabClosed(); else createTab();
+    if (moved) keepClosedTabsForNextWindow().then(() => window.close());
+    else if (remember) lastTabClosed(); else createTab();
   } else if (activeTabId === id) {
     const remaining = Array.from(tabs.keys());
     switchTab(remaining[remaining.length - 1]);
@@ -6304,6 +6257,15 @@ ipcRenderer.send('toggle-shields', shieldsGlobalActive);
 updateShieldsPopoverDisplay();
 
 // Initial Bookmarks & Default Browser Check. App Link is read when its Settings section opens: that can need the key store.
+/** Once for each profile: the publishing sites, in their own folder. */
+function addPublishingBookmarks() {
+  if (localStorage.getItem('recon_publishing_bookmarks')) return;
+  const bookmarks = loadBookmarks();
+  const added = publishingBookmarks.toAdd(bookmarks);
+  if (added.length) saveBookmarks([...bookmarks, ...added]);
+  localStorage.setItem('recon_publishing_bookmarks', 'added');
+}
+addPublishingBookmarks();
 renderBookmarks();
 checkDefaultBrowserStatus();
 

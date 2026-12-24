@@ -28,6 +28,7 @@ The latest release is [v1.14.0](https://github.com/neogentrics/ReconBrowser/rele
 - A simpler Start page, clearer Containers page, shared read-aloud voices, readable text in every look, and fixes from testing, among them links, pop-ups, tab reordering and a start-up stall with a locked password store (1.12.0)
 - Windows and tabs come back next time, closing asks before unsent text, a form or a download is lost, notes save themselves, and a Fedora package (1.13.0)
 - A What’s new window after each update, and setup that stops on a Windows it does not support (1.14.0)
+- Every tab reachable, tabs that move between windows, and bookmarks to the publishing sites (1.15.0)
 
 ## In progress
 
@@ -37,12 +38,9 @@ The latest release is [v1.14.0](https://github.com/neogentrics/ReconBrowser/rele
 
 The main job of Recon Browser is keeping your logins secure and coordinated for publishing, in a browser that is also fine for everyday use. In this order:
 
-1. **Signing in to Google works.** Google currently refuses sign-in here ("This browser or app may not be secure"), because pages miss the `window.chrome` objects every Chrome page has. The fix is to supply them honestly, from the browser's own timing, without changing the user agent.
-2. **Bookmarks to the publishing sites** (Amazon KDP, Lulu and the like), shipped with the browser once Google sign-in works.
-3. **Autofill stays off by default**, and nothing is filled unless you turn it on.
-4. **A quick-autofill button**, optional, that fills only the information you chose, and only when you press it.
+1. **Autofill stays off by default**, and nothing is filled unless you turn it on.
+2. **A quick-autofill button**, optional, that fills only the information you chose, and only when you press it.
 
-- Smoother tab dragging
 - Edge-style workspaces and Chrome-style tab groups
 - One settings store shared by every window
 - Opening images, PDF, audio, video, JSON and CSV files in a tab

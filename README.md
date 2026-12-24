@@ -25,7 +25,7 @@
 
 ## Downloads
 
-The latest version is **v1.14.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
+The latest version is **v1.15.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
 
 | Platform | Download Package | Description |
 | :--- | :--- | :--- |
@@ -69,6 +69,8 @@ When it starts, and when you open the App Link panel in Settings, Recon Browser 
 To see the warning page, open `scam-test.invalid`. That name can never be a real site.
 
 **Filter lists.** Shields always use the list built into the app. EasyPrivacy, Fanboy's Annoyance List and lists you add yourself are off until you turn them on in Settings. A list that is on is downloaded from its publisher (`v.firebog.net`, `secure.fanboy.co.nz`, or your address) and again every few days, with no cookies. Domain rules, most Adblock-style rules that start with `||` and plain element-hiding rules are used; other kinds of rule are skipped.
+
+**Publishing bookmarks.** Amazon KDP, Lulu, IngramSpark, Draft2Digital, Barnes & Noble Press, Kobo Writing Life, Google Play Books and Apple Books are bookmarked for you in a Publishing folder. Delete any you do not use.
 
 **Claude link** lets Claude Code, Claude Desktop or your terminal read the tabs you choose to share. It is off until you turn it on, connecting needs Node.js, and what Claude reads goes to Claude. See [docs/CLAUDE-LINK.md](docs/CLAUDE-LINK.md).
 

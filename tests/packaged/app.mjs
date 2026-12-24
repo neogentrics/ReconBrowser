@@ -137,6 +137,10 @@ export function start(app, { userData, args = [], env = {} } = {}) {
 
   return {
     child, exited, gone, targets, windows, kill, linkDir,
+    /** Every browser window there is, each as something to run code in. */
+    async allWindows() {
+      return (await windows()).map(page => (code) => evaluate(page.webSocketDebuggerUrl, code));
+    },
     output: () => output,
     /** The first browser window, ready to use. */
     async window() {

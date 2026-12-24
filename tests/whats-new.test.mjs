@@ -41,7 +41,9 @@ test('a copy from before the window shows this version’s notes, once', () => {
 
 test('after an update every version since the last one seen is shown', () => {
   const dir = profile({ [SETTING]: JSON.stringify({ seenVersion: '1.12.0' }) });
-  assert.deepEqual(open(dir).ask({ onStart: true }).notes.versions, ['1.14.0', '1.13.0'].filter(v => v <= version));
+  const { versions } = open(dir).ask({ onStart: true }).notes;
+  assert.equal(versions[0], version);
+  assert.ok(versions.length > 1 && !versions.includes('1.12.0'), versions.join());
 });
 
 test('Help shows this version’s notes at any time and keeps nothing', () => {

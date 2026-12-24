@@ -410,8 +410,19 @@ await check('bookmarks and settings saved by an earlier version come across, onc
     return result;
   };
 
+  // What was there arrives as it was, followed by the publishing sites, which are added once
+  const arrived = (now, theme = 'sepia') => {
+    const [[, list], [, folders], ...rest] = now;
+    const all = JSON.parse(list);
+    assert.deepEqual(all.slice(0, bookmarks.length), bookmarks);
+    assert.ok(all.length > bookmarks.length && all.slice(bookmarks.length).every(b => b.folder === 'Publishing'), list);
+    assert.deepEqual(JSON.parse(folders), ['Work', 'Empty folder', 'Favorites', 'Publishing']);
+    assert.deepEqual(rest, [['recon_theme', theme], earlier[3]]);
+    return all.length;
+  };
+  let count;
   await once(async (run) => {
-    assert.deepEqual(await stored(run), earlier);
+    count = arrived(await stored(run));
     assert.equal(await run('document.documentElement.dataset.theme'), 'sepia', 'the theme was not applied');
     // The shared theme list is in the build: the picker is drawn from it
     // (the picker is loaded a moment after the window, so give it time)
@@ -425,13 +436,13 @@ await check('bookmarks and settings saved by an earlier version come across, onc
     assert.equal(drawn[2], 9, 'every look is offered');
     assert.ok(drawn[3] >= 9, 'the typefaces are offered');
     // As the bookmarks list reads them
-    assert.deepEqual(await run('loadBookmarks()'), bookmarks);
-    assert.deepEqual(await run('loadFolders()'), ['Work', 'Empty folder']);
+    assert.deepEqual((await run('loadBookmarks()')).slice(0, bookmarks.length), bookmarks);
+    assert.deepEqual(await run('loadFolders()'), ['Work', 'Empty folder', 'Favorites', 'Publishing']);
     assert.equal(await run(`document.body.textContent.includes('Second')`), true, 'the bookmarks are not shown');
   });
   assert.equal(fs.existsSync(marker), false);
   await once(async (run) => {
-    assert.deepEqual(await stored(run), earlier);
+    assert.equal(arrived(await stored(run)), count, 'the publishing sites were added a second time');
     await run(`localStorage.setItem('recon_theme', 'slate'), true`);
   });
   assert.equal(fs.existsSync(marker), true, 'the second start did not find the copy on disk');
@@ -1088,6 +1099,18 @@ await check('what’s new opens once after an update, not on a first run, and ag
   await until('Close to close it', async () => !(await isOpen(run)));
   assert.equal(await run(`document.getElementById('settings-modal').open`), true, 'Settings stays open');
   await browser.quit(run);
+});
+
+await check('a tab moves to a window of its own, and arrives once', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  await visit(run, `${origin}/moving?n=1`);
+  await run(`moveTabToNewWindow(offerTab(tabs.get(activeTabId)))`);
+  const holds = `[...tabs.values()].filter(t => currentTabAddress(t).includes('/moving')).length`;
+  await until('two windows, the tab in the new one only', async () => {
+    const counts = await Promise.all((await browser.allWindows()).map(one => one(holds).catch(() => -1)));
+    return counts.sort().join() === '0,1';
+  });
 });
 
 site.close();

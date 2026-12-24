@@ -5,6 +5,24 @@ All notable changes to **Recon Browser** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-23
+
+### In short
+- **Reach every tab.** With many tabs open the strip scrolls and an All tabs button lists them.
+- **Move tabs between windows.** Drag a tab out to its own window, or onto another one.
+- **Publishing sites are bookmarked.** KDP, Lulu, IngramSpark and others are in a Publishing folder.
+
+### Added
+
+- With more tabs than fit, an “All tabs” button lists them.
+- Bookmarks to Amazon KDP, Lulu, IngramSpark, Draft2Digital, Barnes & Noble Press, Kobo Writing Life, Google Play Books and Apple Books, in a Publishing folder. They are added once, to new and existing profiles; a site you already have bookmarked is not added again, and what you delete stays deleted.
+- A tab can be dragged out to a window of its own, or onto another window’s tabs, and its menu has “Move to new window”. The page loads again where it lands, so Back history is lost. A page with text typed and not sent asks before it moves.
+
+### Fixed
+
+- With many tabs, the mouse wheel now scrolls the tab strip, and the tab you switch to is brought into view.
+- A tab can be dragged to the empty space after the last tab, or past the edge of the strip, which scrolls.
+
 ## [Unreleased]
 
 ## [1.14.0] - 2026-12-23

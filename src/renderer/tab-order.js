@@ -35,7 +35,19 @@
     return null;
   }
 
-  const tabOrder = { pinnedFirst, tabsToClose, rememberClosed, lastClosedIn, MOST_CLOSED };
+  /**
+   * Where a dragged tab would land: the number of the tab it goes before, or the count
+   * for the end. `boxes` are the tabs left to right. A pinned tab lands among the
+   * pinned ones and any other after them.
+   */
+  function landingIndex(boxes, x, pinned, draggedPinned) {
+    let at = boxes.findIndex(box => x < box.left + box.width / 2);
+    if (at < 0) at = boxes.length;
+    const count = pinned.filter(Boolean).length;
+    return draggedPinned ? Math.min(at, count) : Math.max(at, count);
+  }
+
+  const tabOrder = { landingIndex, pinnedFirst, tabsToClose, rememberClosed, lastClosedIn, MOST_CLOSED };
   if (typeof module !== 'undefined' && module.exports) module.exports = tabOrder;
   root.tabOrder = tabOrder;
 })(globalThis);

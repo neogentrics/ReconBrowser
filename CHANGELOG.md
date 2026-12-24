@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-23
+
+### In short
+- **See what changed.** After an update the browser shows what is new, once. Help > What’s New opens it again.
+- **Older Windows is turned away.** Setting up the browser now needs Windows 10 version 22H2 or later. A copy already installed keeps working.
+
+### Added
+
+- A What’s new window. The first time the browser opens after an update it lists what changed, in a few plain points with every change one press away. It does not open on a first run. Help > What’s New and Settings > About open it again.
+
+### Changed
+
+- The Windows installer and the portable file stop on Windows older than 10 version 22H2 (build 19045), on 32-bit Windows and on Windows Server, and say why. Nothing is written there, and a copy already installed keeps working; it is no longer offered updates, and Check for Updates says why.
+
+### Not tried
+
+- The refusals have been tried on a Windows build server with made-up version numbers, not on an old or 32-bit Windows computer.
+
 ## [1.13.0] - 2026-12-23
 
 ### Added

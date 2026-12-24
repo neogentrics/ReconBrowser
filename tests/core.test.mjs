@@ -19,6 +19,9 @@ test('core: the shared code here is exactly what core.lock says, taken in at a t
   assert.deepEqual(Object.keys(lock.pieces['update-notice'].files), ['update-notice.css', 'update-notice.js']);
   assert.deepEqual(lock.pieces['update-notice'].dependencies, {});
   assert.deepEqual(Object.keys(lock.pieces.updater.files), ['safe-logger.js', 'updater.js', 'version.js']);
+  assert.deepEqual(Object.keys(lock.pieces['system-check'].files), ['system-check.js', 'system-check.nsh']);
+  assert.deepEqual(Object.keys(lock.pieces['whats-new'].files), ['whats-new.css', 'whats-new.js']);
+  assert.deepEqual(Object.keys(lock.pieces['whats-new-notes'].files), ['notes.js']);
   assert.deepEqual(lock.pieces.updater.dependencies, { 'electron-updater': '^6.8.11' });
 });
 

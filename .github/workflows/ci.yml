@@ -128,6 +128,9 @@ jobs:
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          # The runner is Windows Server, which the installer turns away: stand in for a supported Windows
+          RECON_TEST_WINDOWS_TYPE: Client
+          RECON_TEST_WINDOWS_BUILD: '19045'
         run: |
           $tag = gh release view --repo neogentrics/ReconBrowser --json tagName --jq .tagName
           gh release download $tag --repo neogentrics/ReconBrowser --pattern 'ReconBrowser-*-Setup.exe' --dir old-release

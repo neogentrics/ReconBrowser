@@ -33,10 +33,13 @@ const WINDOW_SHARED_SCRIPTS = ['/renderer/shared/theme/picker.js', '/renderer/sh
 const FONT_FILE = /^\/renderer\/shared\/theme\/fonts\/[a-z0-9-]+\/[A-Za-z0-9][\w.-]*\.(?:css|woff2)$/;
 
 // The shared update card (recon-core update-notice). Its code is plain DOM written as a Node module, so it is
-// served wrapped, and the window finds it as ReconUpdateNotice.
+// served wrapped, and the window finds it as ReconUpdateNotice. The What's new window (recon-core whats-new) is a
+// plain script that sets RTWhatsNew, served as it is.
 const CORE_FILES = {
   '/renderer/core/update-notice.js': ['src', 'main', 'core', 'update-notice', 'update-notice.js'],
-  '/renderer/core/update-notice.css': ['src', 'main', 'core', 'update-notice', 'update-notice.css']
+  '/renderer/core/update-notice.css': ['src', 'main', 'core', 'update-notice', 'update-notice.css'],
+  '/renderer/core/whats-new.js': ['src', 'main', 'core', 'whats-new', 'whats-new.js'],
+  '/renderer/core/whats-new.css': ['src', 'main', 'core', 'whats-new', 'whats-new.css']
 };
 const wrapCore = (text) => `(function () {\nvar module = { exports: {} };\n${text}\n;window.ReconUpdateNotice = module.exports;\n})();\n`;
 

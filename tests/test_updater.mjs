@@ -14,9 +14,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const { Updater, canSelfUpdate } = require('../src/main/core/updater/updater.js');
 
-const NSIS = { platform: 'win32', env: {} };
+// The system check is passed by: the tests run on Windows Server too, which it turns away
+const NSIS = { platform: 'win32', env: { RECON_SYSTEM_CHECK: 'skip' } };
 const APPIMAGE = { platform: 'linux', env: { APPIMAGE: '/x/ReconBrowser.AppImage' } };
-const PORTABLE = { platform: 'win32', env: { PORTABLE_EXECUTABLE_DIR: 'C:\\x' } };
+const PORTABLE = { platform: 'win32', env: { PORTABLE_EXECUTABLE_DIR: 'C:\\x', RECON_SYSTEM_CHECK: 'skip' } };
 const OPTIONS = { owner: 'neogentrics', repo: 'ReconBrowser', userAgent: 'ReconBrowser', disableEnv: 'RB_DISABLE_UPDATES' };
 
 function fakeAutoUpdater(latest) {
@@ -66,11 +67,26 @@ test('only the Windows installer and the Linux AppImage update themselves', () =
   for (const system of [PORTABLE, { platform: 'linux', env: {} }, { platform: 'darwin', env: {} }]) assert.equal(canSelfUpdate(system), false);
 });
 
+test('on a Windows that isn’t supported nothing is asked for, and a check says why', async () => {
+  const old = make({ platform: 'win32', env: { RECON_TEST_WINDOWS_BUILD: '19044', RECON_TEST_WINDOWS_TYPE: 'Client' } }, { autoUpdater: fakeAutoUpdater('1.11.0') });
+  old.updater.start();
+  const answer = await old.updater.check({ silent: false });
+  assert.equal(answer.state, 'unsupported');
+  assert.match(answer.message, /needs Windows 10 version 22H2/);
+  assert.equal(old.updater.autoUpdater ?? null, null);
+  assert.equal(old.fetched.length, 0);
+});
+
+test('the installer and the portable file turn away an unsupported computer', () => {
+  assert.match(read('build/installer.nsh'), /!macro preInit\s+!insertmacro reconSystemCheck/);
+  assert.match(read('src/main/index.js'), /if \(refusePortable\(\{ app, dialog, name: 'Recon Browser' \}\)\) return;/);
+});
+
 test('nothing is checked in a development run, or when RB_DISABLE_UPDATES is set', () => {
   const dev = make(NSIS, { autoUpdater: fakeAutoUpdater('1.11.0'), packaged: false });
   dev.updater.start();
   assert.equal(dev.updater.autoUpdater, null);
-  const off = make({ ...NSIS, env: { RB_DISABLE_UPDATES: '1' } }, { autoUpdater: fakeAutoUpdater('1.11.0') });
+  const off = make({ ...NSIS, env: { ...NSIS.env, RB_DISABLE_UPDATES: '1' } }, { autoUpdater: fakeAutoUpdater('1.11.0') });
   off.updater.start();
   assert.equal(off.updater.autoUpdater, null);
 });

@@ -347,6 +347,7 @@ const SCREENS = [
   { name: 'text dialog', roots: '#input-dlg', open: `void askForText(document.getElementById('input-dlg'), { title: 'Rename folder', label: 'Folder name', value: 'Reading' }); const field = document.getElementById('input-dlg-field'); field.setSelectionRange(0, 0); field.blur()`, close: `document.getElementById('input-dlg').close()` },
   { name: 'Claude link: new connection', roots: '#settings-modal', open: NEW_CONNECTION, close: DROP_CONNECTION },
   { name: 'spotlight', roots: '#recon-spotlight-modal', open: `openSpotlight()`, close: `closeSpotlight()` },
+  { name: 'what’s new', roots: '#whatsNew', open: `showWhatsNew(false).then(() => { document.getElementById('whatsNewMore').click(); document.activeElement.blur(); return null; })`, close: `document.getElementById('whatsNew').close()` },
   { name: 'toast', roots: '#toast', open: `toastEl.textContent = 'A short notice about something saved'; toastEl.classList.remove('toast-hidden')`, close: `document.getElementById('toast').classList.add('toast-hidden')` },
   { name: 'update notice', roots: '.rt-update-notice, #default-browser-banner', open: `updateNotice.update({ state: 'ready', version: '9.9.9' }); const e = document.getElementById('default-browser-banner'); e.hidden = false; e.style.display = 'flex';`, close: `updateNotice.update({ state: 'idle', version: '' }); const e = document.getElementById('default-browser-banner'); e.hidden = true; e.style.display = 'none';` }
 ];
@@ -415,6 +416,7 @@ async function worker(themes, origin, { failures, empty, counted }) {
           // A page measured before its list has arrived has none of the list's buttons
           if (screen.name === 'Settings: workspaces') await until('the workspaces to be listed', () => win.run(`Boolean(document.querySelector('.btn-del-workspace'))`), 15000);
           if (screen.name === 'Settings: containers') await until('the containers to be listed', () => win.run(`Boolean(document.querySelector('.btn-delete-container'))`), 15000);
+          if (screen.name.startsWith("what")) await until("the notes of this version", () => win.run(`document.getElementById('whatsNewNotes').dataset.view === 'all' && document.getElementById('whatsNew').open`), 15000);
           const found = await measureAll(win, screen.roots);
           empty.set(screen.name, empty.get(screen.name) + found.count);
           note(screen.name, found);

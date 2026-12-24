@@ -11,7 +11,7 @@
    ========================================================================== */
 
 /* --- 1. SOLID (Matte Architectural Finish) --- */
-body.aspect-solid header,
+body.aspect-solid header:where(:not(.wn-head)),
 body.aspect-solid #recon-navbar {
   background: var(--bg-secondary) !important;
   backdrop-filter: none !important;
@@ -4040,3 +4040,7 @@ textarea::placeholder {
 .containers-proxy-actions { align-items: center; }
 #proxy-test-result { font-size: 11.5px; color: var(--text-main); }
 .containers-form-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* The What's new window is the shared one (recon-core). The reset at the top of this file takes away a dialog's own
+   centring, so it is put back here. */
+dialog.wn { margin: auto; }

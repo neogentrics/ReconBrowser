@@ -3,6 +3,13 @@
 ; person at the computer can do that, in Windows.
 ; SHELL_CONTEXT is HKCU for a one-person install and HKLM for an all-users one.
 
+; Turns away a computer the browser doesn't support, before anything is written (recon-core system-check).
+; An install already there is left as it is.
+!include "${PROJECT_DIR}\src\main\core\system-check\system-check.nsh"
+!macro preInit
+  !insertmacro reconSystemCheck
+!macroend
+
 !define RB_ID "ReconBrowser"
 !define RB_CLIENT "Software\Clients\StartMenuInternet\${RB_ID}"
 !define RB_URL_TYPE "ReconBrowserURL"

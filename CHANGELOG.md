@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-24
+
+### In short
+
+- **Support us on Patreon.** A button in About opens our Patreon page in a new tab. Nothing in the browser depends on it, and it never pops up.
+
+### Added
+
+- A "Support us on Patreon" button under Settings, About.
+
 ## [1.19.0] - 2026-12-24
 
 ### In short

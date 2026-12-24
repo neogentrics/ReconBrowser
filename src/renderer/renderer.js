@@ -2788,6 +2788,12 @@ for (const [id, url] of Object.entries(externalLinks)) {
   }
 }
 
+// In a tab of this browser, not handed to the system's browser
+document.getElementById('settings-about-patreon')?.addEventListener('click', () => {
+  btnCloseSettingsModal.click();
+  createTab('https://www.patreon.com/ReconTowersSoftware', true);
+});
+
 // Menu IPC Events
 ipcRenderer.on('open-about-dialog', () => openSettingsModal('about'));
 // From the View > Themes menu: 'mode:dark' keeps the colours, 'family:plum' keeps light, dark or auto

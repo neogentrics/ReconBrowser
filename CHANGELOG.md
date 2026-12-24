@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.16.0] - 2026-12-23
+## [1.16.0] - 2026-12-24
 
 ### In short
 - **Fill in my details.** An optional button fills a form's empty boxes with the details you saved. It is off until you turn it on.

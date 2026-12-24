@@ -124,7 +124,7 @@ function soundAnswer(file, rangeHeader) {
  * The handler for one session. `forWindow` is true only for the session of the
  * browser window; `clips` is the audio library, which only the window may play.
  */
-function pageHandler({ forWindow = false, clips = null, root = APP_ROOT } = {}) {
+function pageHandler({ forWindow = false, clips = null, received = null, root = APP_ROOT } = {}) {
   return async (request) => {
     if (request.method !== 'GET') return answer(405);
     let url;
@@ -143,6 +143,20 @@ function pageHandler({ forWindow = false, clips = null, root = APP_ROOT } = {}) 
     if (clipId) {
       const file = clipFile(clipId, clips);
       return file ? soundAnswer(file, request.headers.get('range')) : answer(404);
+    }
+
+    // A document another app sent over App Link: the page, and the copy a person may save. Text only.
+    const sent = /^\/received\/([a-f0-9]+)(\/file)?$/.exec(url.pathname);
+    if (sent) {
+      if (!sent[2]) {
+        const { status, html } = received?.page(sent[1]) || { status: 404, html: '' };
+        return answer(status, html, { 'Content-Type': PAGE_TYPES['.html'], 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+      }
+      const doc = received?.get(sent[1]);
+      return doc ? answer(200, doc.text, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`
+      }) : answer(404);
     }
 
     // A CSV or TSV file from this computer, as a table. The page holds text only and may run nothing.

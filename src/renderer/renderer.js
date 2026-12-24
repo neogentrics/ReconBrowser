@@ -1236,6 +1236,11 @@ function updateOmnibar(url) {
     omnibar.value = new URL(url).searchParams.get('file') || '';
     btnReaderView.style.display = 'none';
     btnReadAloud.style.display = 'none';
+  } else if (appAddresses.isAppAddress(url) && url.includes('/received/')) {
+    // A document another app sent: it has no address a person could use
+    omnibar.value = 'recon://received';
+    btnReaderView.style.display = 'none';
+    btnReadAloud.style.display = 'none';
   } else if (url.includes('gemini-viewer.html')) {
     try {
       const u = new URL(url);

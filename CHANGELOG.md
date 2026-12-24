@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### In short
+
+- **Open File.** File > Open File (Ctrl+O) opens a page, document, picture, sound or video from your computer in a tab.
+- **CSV files open as a table.** A .csv or .tsv file on your computer is shown in a tab instead of being downloaded again.
+
 ## [1.16.0] - 2026-12-23
 
 ### In short

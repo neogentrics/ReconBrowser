@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-24
+
+### In short
+
+- **Open File.** File > Open File (Ctrl+O) opens a page, document, picture, sound or video from your computer in a tab.
+- **CSV files open as a table.** A .csv or .tsv file on your computer is shown in a tab instead of being downloaded again.
+
+### Added
+
+- File > Open File (Ctrl+O) opens one or more files from this computer, each in its own tab.
+- A .csv or .tsv file on this computer is shown as a table. Up to 4 MB, 5,000 rows and 200 columns are shown.
+
 ## [1.16.0] - 2026-12-24
 
 ### In short

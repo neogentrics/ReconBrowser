@@ -2,6 +2,7 @@
 //   npx electron-builder --dir --publish never && node tests/packaged/launch.mjs
 // On Linux without a screen, run it under xvfb-run.
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -1133,6 +1134,21 @@ await check('fill in my details: off until turned on, and fills only empty boxes
   const boxes = () => run(`tabs.get(activeTabId).webviewEl.executeJavaScript('[...document.querySelectorAll("input, select")].map(b => b.value)')`);
   await until('the boxes to be filled', async () => (await boxes())[0] === 'Sam');
   assert.deepEqual(await boxes(), ['Sam', 'sam@example.com', 'kept', '', '', '', 'US']);
+  await browser.quit(run);
+});
+
+await check('a CSV file on this computer opens as a table, and is not downloaded again', async () => {
+  const file = path.join(tempFolder('files'), 'sales.csv');
+  fs.writeFileSync(file, 'book,sold\n"Night, the",12\n');
+  const address = pathToFileURL(file).href;
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  await run(`createTab(${JSON.stringify(address)}, true), true`);
+  const cells = () => run(`tabs.get(activeTabId).webviewEl.executeJavaScript('[...document.querySelectorAll("th, td")].map(c => c.textContent)')`).catch(() => []);
+  await until('the table to be shown', async () => (await cells()).length === 4);
+  assert.deepEqual(await cells(), ['book', 'sold', 'Night, the', '12']);
+  assert.equal(await run(`document.getElementById('omnibar-input') ? document.getElementById('omnibar-input').value : omnibar.value`), address);
+  assert.equal(await run(`window.recon.invoke('downloads:list').then(l => (l.items || l).length)`), 0);
   await browser.quit(run);
 });
 

@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
+const { tablePage } = require('./table-page');
 
 const SCHEME = 'recon-app';
 const HOST = 'app';
@@ -141,6 +142,12 @@ function pageHandler({ forWindow = false, clips = null, root = APP_ROOT } = {}) 
     if (clipId) {
       const file = clipFile(clipId, clips);
       return file ? soundAnswer(file, request.headers.get('range')) : answer(404);
+    }
+
+    // A CSV or TSV file from this computer, as a table. The page holds text only and may run nothing.
+    if (url.pathname === '/table') {
+      const { status, html } = tablePage(url.searchParams.get('file'));
+      return answer(status, html, { 'Content-Type': PAGE_TYPES['.html'], 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
     }
 
     const file = pageFile(url.pathname, { forWindow, root });

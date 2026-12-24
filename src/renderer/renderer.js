@@ -1230,6 +1230,11 @@ function updateOmnibar(url) {
     omnibar.value = 'recon://history';
     btnReaderView.style.display = 'none';
     btnReadAloud.style.display = 'none';
+  } else if (appAddresses.isAppAddress(url) && url.includes('/table?')) {
+    // A table of a file on this computer: the address is the file's
+    omnibar.value = new URL(url).searchParams.get('file') || '';
+    btnReaderView.style.display = 'none';
+    btnReadAloud.style.display = 'none';
   } else if (url.includes('gemini-viewer.html')) {
     try {
       const u = new URL(url);
@@ -2784,6 +2789,7 @@ ipcRenderer.on('menu-set-aspect', (_, aspect) => {
   applyThemeAndAspect(null, aspect);
   showToast(`Theme finish switched to: ${aspect}`);
 });
+ipcRenderer.on('menu-open-files', (_event, addresses) => { for (const address of addresses) createTab(address, true); });
 ipcRenderer.on('menu-new-tab', () => createTab());
 ipcRenderer.on('menu-new-ephemeral-tab', () => createTab(null, true, 'ephemeral', true));
 ipcRenderer.on('menu-new-container-tab', () => toggleContainerPicker());

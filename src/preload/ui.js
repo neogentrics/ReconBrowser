@@ -61,7 +61,7 @@ const RECEIVE = [
   'copy-clip-as-markdown', 'dns-changed', 'local-control-changed', 'local-control-refused',
   'media-detected-update', 'menu-close-tab',
   'menu-new-claude-tab', 'menu-new-container-tab', 'menu-share-tab',
-  'menu-new-ephemeral-tab', 'menu-new-tab', 'menu-next-tab', 'menu-open-clip',
+  'menu-new-ephemeral-tab', 'menu-new-tab', 'menu-open-files', 'menu-next-tab', 'menu-open-clip',
   'menu-open-history', 'menu-open-settings', 'menu-open-spotlight', 'menu-prev-tab',
   'downloads-changed', 'menu-open-downloads', 'menu-read-aloud', 'menu-reload', 'menu-set-aspect', 'menu-set-theme', 'menu-shortcuts',
   'menu-stop-reading', 'menu-toggle-reader', 'menu-whats-new', 'open-about-dialog', 'open-clip-dialog',

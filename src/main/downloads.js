@@ -2,6 +2,8 @@
 
 const path = require('path');
 const fs = require('fs');
+const { tableFile } = require('./table-page');
+const { ORIGIN } = require('./app-pages');
 
 // Files that can run code when opened. They are saved like any other, and the
 // person says Keep before the browser will open one.
@@ -90,10 +92,18 @@ class DownloadManager {
   attach(ses) {
     if (this.attached.has(ses)) return;
     this.attached.add(ses);
-    ses.on('will-download', (_event, item, contents) => this.begin(ses, item, contents));
+    ses.on('will-download', (event, item, contents) => this.begin(ses, item, contents, event));
   }
 
-  begin(ses, item, contents) {
+  begin(ses, item, contents, event) {
+    // A table file on this computer is shown, not copied into the downloads folder
+    const shown = tableFile(item.getURL()) && contents && !contents.isDestroyed?.();
+    if (shown) {
+      const address = item.getURL();
+      event?.preventDefault();
+      setImmediate(() => { if (!contents.isDestroyed?.()) contents.loadURL(`${ORIGIN}/table?file=${encodeURIComponent(address)}`); });
+      return;
+    }
     const id = `dl_${this.now()}_${++this.last}`;
     const name = item.getFilename();
     if (this.settings.ask) {

@@ -161,6 +161,19 @@ function protectSession(ses) {
   }
 }
 
+/** File > Open File...: each file chosen opens in a tab of its own. */
+async function openFiles(win) {
+  const picked = await dialog.showOpenDialog(win, {
+    title: 'Open File',
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Pages, documents, pictures, sound and video', extensions: ['html', 'htm', 'pdf', 'txt', 'md', 'json', 'csv', 'tsv', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'mp3', 'm4a', 'wav', 'ogg', 'flac', 'opus', 'mp4', 'webm'] },
+      { name: 'All files', extensions: ['*'] }
+    ]
+  });
+  if (!picked.canceled) windows.send(win, 'menu-open-files', picked.filePaths.map(file => pathToFileURL(file).href));
+}
+
 // The browser's own pages are never altered, only tabs and the popups they open
 const isBrowserUi = (contents) => windows.all().some(w => w.webContents === contents);
 
@@ -387,6 +400,11 @@ function buildMenu() {
           label: 'New Container Tab...',
           accelerator: 'CmdOrCtrl+Alt+T',
           click: (_item, win) => windows.send(win, 'menu-new-container-tab')
+        },
+        {
+          label: 'Open File...',
+          accelerator: 'CmdOrCtrl+O',
+          click: (_item, win) => openFiles(win)
         },
         ...(localControl.enabled ? [
           { type: 'separator' },

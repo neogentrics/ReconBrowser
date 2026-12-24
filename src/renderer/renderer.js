@@ -1709,7 +1709,8 @@ function showUpdateAnswer(result) {
   else if (result.state === 'ready') {
     line(`Version ${result.version} is ready to install.`);
     button('Restart to update', () => ipcRenderer.send('install-update-now'));
-  } else line(`The check did not work: ${result.message || 'the update server did not answer'}. Check your internet connection and try again.`);
+  } else if (result.state === 'unsupported') line(result.message);
+  else line(`The check did not work: ${result.message || 'the update server did not answer'}. Check your internet connection and try again.`);
   const when = line(`Last checked at ${at}.`);
   when.style.opacity = '0.7';
 }
@@ -2879,6 +2880,28 @@ const updateNotice = window.ReconUpdateNotice.createUpdateNotice({
 const showUpdate = (status) => updateNotice.update(status);
 ipcRenderer.on('updater-status', (event, status) => showUpdate(status));
 ipcRenderer.invoke('update:get-status').then(showUpdate).catch(() => {});
+
+// ==========================================================================
+// What's New
+// ==========================================================================
+// The shared window (recon-core whats-new): once after an update, and again from
+// Help or Settings > About.
+const whatsNew = window.RTWhatsNew.create({
+  openOnline: () => ipcRenderer.send('open-external-url', 'https://github.com/neogentrics/ReconBrowser/releases'),
+  // The browser's own classes, so the looks and the button styles reach it
+  onBuilt: (dialog) => {
+    dialog.classList.add('shortcuts');
+    for (const button of dialog.querySelectorAll('#whatsNewMore, #whatsNewOnline')) button.classList.add('btn-secondary', 'tb-btn');
+    dialog.querySelector('#whatsNewClose').classList.add('btn-primary');
+  }
+});
+async function showWhatsNew(onStart) {
+  const { version, notes } = await ipcRenderer.invoke('whats-new:get', { onStart });
+  if (notes || !onStart) whatsNew.show({ heading: `What’s new in Recon Browser ${version}`, entries: notes?.entries ?? [] });
+}
+showWhatsNew(true).catch(() => {});
+ipcRenderer.on('menu-whats-new', () => showWhatsNew(false));
+document.getElementById('settings-about-whats-new')?.addEventListener('click', () => showWhatsNew(false));
 
 // Newer releases of the other Recon Towers apps. Asked for when the apps panel
 // opens (the main process also reads it at start); the answer is cached there.

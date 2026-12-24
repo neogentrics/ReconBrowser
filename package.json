@@ -1,7 +1,7 @@
 {
   "name": "recon-browser",
   "productName": "Recon Browser",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "A privacy-hardened, bloat-free browser for the Recon Apps ecosystem. Built with native shields, zero telemetry, and DuckDuckGo search.",
   "homepage": "https://github.com/neogentrics/ReconBrowser",
   "author": "Recon Towers Dev Department <author@neogentrics.com>",
@@ -50,6 +50,7 @@
       "build/**",
       "theme.lock",
       "core.lock",
+      "CHANGELOG.md",
       "!build/icon-1024.png",
       "package.json"
     ],

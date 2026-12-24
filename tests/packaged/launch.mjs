@@ -1056,6 +1056,40 @@ await check('a note survives the browser being ended with no warning, as at a Li
   assert.match(fs.readFileSync(path.join(profile, 'companion_notes.json'), 'utf8'), /typed just before the end/);
 });
 
+await check('what’s new opens once after an update, not on a first run, and again from About', async () => {
+  const isOpen = (run) => run(`Boolean(document.getElementById('whatsNew')?.open)`);
+  // Long enough for the window to have asked and been answered
+  const stays = async (run, words) => { await wait(1500); assert.equal(await isOpen(run), false, words); };
+
+  let browser = launch(app, { userData: tempFolder('profile') });
+  let run = await browser.window();
+  await stays(run, 'nothing on a first run');
+  await browser.quit(run);
+
+  const profile = tempFolder('profile');
+  fs.writeFileSync(path.join(profile, 'whats-new.json'), JSON.stringify({ seenVersion: '1.13.0' }));
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  await until('the window after an update', () => isOpen(run));
+  assert.match(await run(`document.getElementById('whatsNewTitle').textContent`), /^What’s new in Recon Browser \d/);
+  assert.ok(await run(`document.querySelectorAll('#whatsNewNotes .wn-points li').length`) > 0, 'the few plain points');
+  await settled(run);
+  await pressEscape(browser);
+  await until('Esc to close it', async () => !(await isOpen(run)));
+  await browser.quit(run);
+
+  browser = launch(app, { userData: profile });
+  run = await browser.window();
+  await stays(run, 'not a second time');
+  await run(`openSettingsModal('about'), true`);
+  await run(`document.getElementById('settings-about-whats-new').click(), true`);
+  await until('About to open it', () => isOpen(run));
+  await run(`document.getElementById('whatsNewClose').click(), true`);
+  await until('Close to close it', async () => !(await isOpen(run)));
+  assert.equal(await run(`document.getElementById('settings-modal').open`), true, 'Settings stays open');
+  await browser.quit(run);
+});
+
 site.close();
 site.closeAllConnections();
 fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });

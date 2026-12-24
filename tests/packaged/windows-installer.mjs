@@ -87,6 +87,20 @@ const typeKeys = () => ['HKCU', 'HKLM'].flatMap(h => ['.htm', '.html'].flatMap(e
   [`${h}\\Software\\Classes\\${e}`, `${h}\\Software\\Classes\\${e}\\OpenWithProgids`])).filter(keyExists);
 const typeKeysBefore = typeKeys();
 
+// GitHub's runners are Windows Server, which the installer turns away: stand in for a supported Windows
+delete process.env.RECON_SYSTEM_CHECK;
+process.env.RECON_TEST_WINDOWS_TYPE = 'Client';
+process.env.RECON_TEST_WINDOWS_BUILD = '19045';
+
+/** A silent install on a computer that isn't supported ends with 1633 and writes nothing. */
+function refuses(standIn) {
+  const out = spawnSync(installer, ['/S', allUsers ? '/allusers' : '/currentuser', `/D=${folder}`],
+    { windowsVerbatimArguments: true, timeout: 300000, env: { ...process.env, ...standIn } });
+  assert.equal(out.status, 1633, `the installer ended with ${out.status} ${out.error || ''}`);
+  assert.equal(fs.existsSync(exe), false, 'the app was installed all the same');
+  assert.equal(registered(HIVE), null, 'it was registered all the same');
+}
+
 function run(file, args) {
   // /D and _? must come last and unquoted, which is how NSIS reads them
   const out = spawnSync(file, args, { windowsVerbatimArguments: true, timeout: 300000 });
@@ -182,6 +196,8 @@ let browser = null;
 let installed = false;
 let failed = false;
 try {
+  await step('turns away Windows before 10 22H2', () => refuses({ RECON_TEST_WINDOWS_BUILD: '19044' }));
+  await step('turns away Windows Server', () => refuses({ RECON_TEST_WINDOWS_TYPE: 'Server' }));
   await step(`installs silently for ${allUsers ? 'all users' : 'this user'}`, () => {
     install();
     installed = true;

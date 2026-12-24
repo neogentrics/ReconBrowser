@@ -25,7 +25,7 @@
 
 ## Downloads
 
-The latest version is **v1.13.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
+The latest version is **v1.14.0**. Download it from [GitHub Releases](https://github.com/neogentrics/ReconBrowser/releases/latest). Each file name carries the version, shown here as `<version>`:
 
 | Platform | Download Package | Description |
 | :--- | :--- | :--- |
@@ -39,7 +39,7 @@ The latest version is **v1.13.0**. Download it from [GitHub Releases](https://gi
 
 **Before your first run**
 
-- **Windows:** the builds aren't code-signed yet, so SmartScreen may say "Windows protected your PC". Choose *More info*, then *Run anyway*.
+- **Windows:** needs Windows 10 version 22H2 (build 19045) or later, 64-bit. Windows Server editions are not supported. The builds aren't code-signed yet, so SmartScreen may say "Windows protected your PC". Choose *More info*, then *Run anyway*.
 - **macOS:** the first time you open it, macOS blocks it. Go to *System Settings → Privacy & Security* and choose *Open Anyway*.
 - **Linux:** on Ubuntu and Debian, install the package with `sudo apt install ./ReconBrowser-<version>-linux-amd64.deb`. On Fedora, use `sudo dnf install ./ReconBrowser-<version>-linux-x86_64.rpm`. For the AppImage, make it executable first.
 
@@ -90,6 +90,8 @@ An Android companion is planned but not built yet. See the [roadmap](#roadmap).
 ---
 
 ## What's New
+
+The browser shows what changed the first time it opens after an update; **Help > What’s New** shows it again. Every version is in the [changelog](CHANGELOG.md).
 
 ### v1.10.0: Unified Recon Spotlight & Project Workspaces
 

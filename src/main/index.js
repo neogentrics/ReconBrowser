@@ -8,12 +8,18 @@ if (!app.requestSingleInstanceLock()) {
   return;
 }
 
+// A portable copy on a computer the browser doesn't support says so and closes, having written nothing.
+// An installed copy is never stopped here.
+const { refusePortable } = require('./core/system-check/system-check');
+if (refusePortable({ app, dialog, name: 'Recon Browser' })) return;
+
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
+const { createWhatsNew } = require('./whats-new');
 const { LICENCES, lockTag, bundledNoticeFiles } = require('./licences');
 const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
@@ -74,6 +80,8 @@ const { cleanUserAgent, followHost } = require('./user-agent');
 app.userAgentFallback = cleanUserAgent(app.userAgentFallback);
 
 const windows = new WindowManager();
+// What's new after an update. Made here, before anything writes into the profile.
+const whatsNew = createWhatsNew({ userData: app.getPath('userData'), appRoot: path.join(__dirname, '..', '..'), version: app.getVersion() });
 let blockedCount = 0;
 let shieldsEnabled = true;
 const pausedHosts = new Set();
@@ -569,6 +577,10 @@ function buildMenu() {
         },
         { type: 'separator' },
         {
+          label: 'What’s New',
+          click: (_item, win) => windows.send(win, 'menu-whats-new')
+        },
+        {
           label: `About Recon Browser ${app.getVersion()}`,
           click: (_item, win) => windows.send(win, 'open-about-dialog')
         }
@@ -600,6 +612,7 @@ function startUpdater() {
   }, {
     owner: 'neogentrics', repo: 'ReconBrowser',
     userAgent: 'ReconBrowser',
+    appName: 'Recon Browser',
     disableEnv: 'RB_DISABLE_UPDATES'
   });
   updater.start();
@@ -1101,6 +1114,8 @@ ipcMain.handle('update:check', async () => {
   return { ...status, current: app.getVersion(), url: status.url || updater.status?.url || updater.releasesUrl, checkedAt: Date.now() };
 });
 
+ipcMain.handle('whats-new:get', (_event, { onStart } = {}) => whatsNew.ask({ onStart }));
+
 ipcMain.handle('about:open-notices', async () => {
   const files = bundledNoticeFiles();
   if (!files.length) return { error: 'The full notices come with the installed program. They are not in this development copy.' };
@@ -1148,6 +1163,8 @@ async function checkForUpdatesInteractive(win) {
       cancelId: 1
     });
     if (response === 0) updater.installNow();
+  } else if (res.state === 'unsupported') {
+    dialog.showMessageBox(parent, { ...opts, message: 'No updates for this computer', detail: res.message });
   } else if (res.state === 'downloading') {
     dialog.showMessageBox(parent, { ...opts, message: `Version ${res.version} is downloading`, detail: 'You’ll be asked to restart when it’s ready.' });
   } else {

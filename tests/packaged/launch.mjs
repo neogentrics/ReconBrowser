@@ -54,6 +54,10 @@ const site = http.createServer((req, res) => {
     return;
   }
   res.setHeader('Content-Type', 'text/html');
+  if (url.pathname === '/details') {
+    res.end('<title>Details</title><label>First name <input name="fname"></label><input autocomplete="email"><input name="city" value="kept"><input name="username"><input type="password" name="name"><input name="name" style="opacity:0"><label>Country <select><option value="">Choose</option><option value="US">United States</option></select></label>');
+    return;
+  }
   if (url.pathname === '/form') {
     res.end('<title>Form</title><textarea id="t"></textarea><form onsubmit="event.preventDefault()"><input id="i"><button>Send</button></form><input type="search" id="s">');
     return;
@@ -1111,6 +1115,25 @@ await check('a tab moves to a window of its own, and arrives once', async () => 
     const counts = await Promise.all((await browser.allWindows()).map(one => one(holds).catch(() => -1)));
     return counts.sort().join() === '0,1';
   });
+});
+
+await check('fill in my details: off until turned on, and fills only empty boxes a person can see', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  assert.equal(await run(`getComputedStyle(document.getElementById('btn-quick-fill')).display`), 'none', 'off at first');
+  await run(`openSettingsModal('vault'), true`);
+  await run(`(() => { for (const [key, value] of [['givenName', 'Sam'], ['email', 'sam@example.com'], ['city', 'Springfield'], ['name', 'Sam Lee'], ['country', 'united states']]) {
+    const box = document.getElementById('my-details-' + key); box.value = value; box.dispatchEvent(new Event('change')); }
+    document.getElementById('settings-quick-fill').click(); return true; })()`);
+  await until('the details to be saved', () => run(`window.recon.invoke('details:get').then(a => Object.keys(a.details).length === 5)`));
+  await run(`closeSettingsModal(), true`);
+  await visit(run, `${origin}/details?n=1`);
+  await wait(1000);
+  await run(`document.getElementById('btn-quick-fill').click(), true`);
+  const boxes = () => run(`tabs.get(activeTabId).webviewEl.executeJavaScript('[...document.querySelectorAll("input, select")].map(b => b.value)')`);
+  await until('the boxes to be filled', async () => (await boxes())[0] === 'Sam');
+  assert.deepEqual(await boxes(), ['Sam', 'sam@example.com', 'kept', '', '', '', 'US']);
+  await browser.quit(run);
 });
 
 site.close();

@@ -4068,3 +4068,5 @@ textarea::placeholder {
 /* The What's new window is the shared one (recon-core). The reset at the top of this file takes away a dialog's own
    centring, so it is put back here. */
 dialog.wn { margin: auto; }
+
+.nav-icon-btn[hidden] { display: none; }

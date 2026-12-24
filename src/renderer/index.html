@@ -186,6 +186,8 @@
     <!-- Browsing History Quick Button -->
     <button id="btn-history-toggle" class="nav-icon-btn" title="Browsing History (Ctrl+H)">🕒</button>
 
+    <button id="btn-quick-fill" class="nav-icon-btn" title="Fill in my details" aria-label="Fill in my details" hidden>✍️</button>
+
     <!-- Password Vault & Autofill Button -->
     <div class="vault-menu-container" style="position: relative;">
       <button id="btn-vault-toggle" class="nav-icon-btn" title="Password Vault & Autofill (Ctrl+Shift+L)">🔑</button>
@@ -871,6 +873,19 @@
                 <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;"><input type="checkbox" id="gen-opt-num" checked class="recon-checkbox" /> 0-9</label>
                 <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;"><input type="checkbox" id="gen-opt-sym" checked class="recon-checkbox" /> !@#$%</label>
               </div>
+            </div>
+
+            <!-- Fill in my details: the button is off until turned on here -->
+            <div class="vault-generator-card" id="my-details-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; margin-bottom: 14px;">
+              <div class="setting-toggle-row">
+                <div class="setting-label-group">
+                  <strong><label for="settings-quick-fill">Show the “Fill in my details” button</label></strong>
+                  <small>Press it on a page to fill the empty boxes with what is below. Passwords and card numbers are never filled.</small>
+                </div>
+                <input type="checkbox" id="settings-quick-fill" class="recon-checkbox" />
+              </div>
+              <div id="my-details-fields" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 10px 0 8px;"></div>
+              <small id="my-details-note" style="color: var(--text-muted);">Kept on this computer, encrypted as your passwords are. Not part of sync or backups.</small>
             </div>
 
             <!-- Credentials List Search & Container -->
@@ -1838,6 +1853,7 @@
   <script src="containers-page.js"></script>
   <script src="bookmark-folders.js"></script>
   <script src="publishing-bookmarks.js"></script>
+  <script src="quick-fill.js"></script>
   <script src="folder-history.js"></script>
   <script src="bookmark-edits.js"></script>
   <script src="tab-order.js"></script>

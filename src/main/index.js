@@ -64,6 +64,7 @@ const { createLookalike, loadTopSites } = require('./lookalike');
 const { BadSites } = require('./bad-sites');
 const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
 const { moveWindowStorage, electronStorage } = require('./storage-move');
+const { createMyDetails } = require('./my-details');
 const { TabMoves, mayLeave } = require('./tab-move');
 const { themeMenuItems } = require('./theme-menu');
 // The shared theme list. The Themes menu and the window's picker are built from it.
@@ -1220,6 +1221,28 @@ ipcMain.handle('app-versions:check', async (event, { force } = {}) => {
 ipcMain.handle('vault:get-all', () => withoutPasswords(vault.getAll()));
 ipcMain.handle('vault:get-for-domain', (event, domain) => withoutPasswords(vault.getForDomain(domain)));
 ipcMain.handle('vault:get-password', (event, id) => vault.passwordFor(id));
+
+// The details "Fill in my details" uses. Only the browser's own window may ask.
+let myDetails = null;
+const details = () => (myDetails ||= createMyDetails({
+  userData: app.getPath('userData'),
+  safe: {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (text) => safeStorage.encryptString(text),
+    decrypt: (data) => safeStorage.decryptString(data)
+  }
+}));
+ipcMain.handle('details:get', (event) => (isBrowserUi(event.sender) ? details().get() : { details: {}, problem: '' }));
+ipcMain.handle('details:save', (event, values) => {
+  if (!isBrowserUi(event.sender)) return false;
+  try {
+    details().set(values);
+    return true;
+  } catch (err) {
+    console.error('[My details] Not saved:', err.message);
+    return false;
+  }
+});
 ipcMain.handle('vault:copy-password', (event, id) => {
   const password = vault.passwordFor(id);
   if (password === null) return false;

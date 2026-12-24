@@ -8,6 +8,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const INVOKE = [
+  'details:get', 'details:save',
   'app-link:clean-html', 'app-link:format-clip', 'app-link:get-status', 'app-link:pair-with',
   'app-link:send-clip', 'app-link:unlink', 'app-versions:check',
   'archive:delete', 'archive:get-all', 'archive:open', 'archive:save-active-tab', 'archive:search',

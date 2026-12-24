@@ -1435,6 +1435,7 @@ btnSettingsToggle.addEventListener('click', (e) => {
 });
 
 function openSettingsModal(tabId = 'appearance') {
+  showMyDetails().catch(() => {});
   shieldsPopover.classList.add('popover-hidden');
   ecosystemDropdown.style.display = 'none';
   const bDrop = document.getElementById('bookmarks-dropdown');
@@ -4339,6 +4340,75 @@ if (btnVaultModalSave) {
   });
 }
 
+// ---- Fill in my details: off until turned on, and nothing is filled until the button is pressed ----
+const btnQuickFill = document.getElementById('btn-quick-fill');
+const settingsQuickFill = document.getElementById('settings-quick-fill');
+const myDetailsFields = document.getElementById('my-details-fields');
+const myDetailsNote = document.getElementById('my-details-note');
+const myDetailsInputs = new Map();
+let myDetailsSave = null;
+
+for (const field of window.quickFill.FIELDS) {
+  const label = document.createElement('label');
+  label.style.cssText = 'display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-muted);';
+  label.textContent = field.label;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'settings-input';
+  input.id = `my-details-${field.key}`;
+  input.maxLength = 200;
+  input.autocomplete = 'off';
+  label.append(input);
+  myDetailsFields.append(label);
+  myDetailsInputs.set(field.key, input);
+  input.addEventListener('input', () => {
+    clearTimeout(myDetailsSave);
+    myDetailsSave = setTimeout(saveMyDetails, 400);
+  });
+  input.addEventListener('change', saveMyDetails);
+}
+
+async function saveMyDetails() {
+  clearTimeout(myDetailsSave);
+  const values = Object.fromEntries([...myDetailsInputs].map(([key, input]) => [key, input.value]));
+  if (!await ipcRenderer.invoke('details:save', values)) showToast('Your details could not be saved');
+}
+
+async function showMyDetails() {
+  const { details, problem } = await ipcRenderer.invoke('details:get');
+  for (const [key, input] of myDetailsInputs) {
+    if (input !== document.activeElement) input.value = details[key] || '';
+  }
+  if (problem) myDetailsNote.textContent = problem;
+}
+
+function setQuickFill(on, { persist = true } = {}) {
+  if (persist) localStorage.setItem('recon_quick_fill', String(on));
+  btnQuickFill.hidden = !on;
+  settingsQuickFill.checked = on;
+}
+settingsQuickFill.addEventListener('change', () => setQuickFill(settingsQuickFill.checked));
+setQuickFill(localStorage.getItem('recon_quick_fill') === 'true', { persist: false });
+
+btnQuickFill.addEventListener('click', async () => {
+  const tab = tabs.get(activeTabId);
+  const host = tab && tabHost(tab);
+  const { details, problem } = await ipcRenderer.invoke('details:get');
+  if (problem) return showToast(problem);
+  if (!Object.keys(details).length) {
+    openSettingsModal('vault');
+    return showToast('Add your details first');
+  }
+  // Not if the tab changed, or its page moved to another site, in between
+  if (!host || tab.id !== activeTabId || tabHost(tab) !== host) return showToast('Open a web page to fill in');
+  try {
+    const filled = await tab.webviewEl.executeJavaScript(window.quickFill.script(details));
+    showToast(filled ? `✍️ Filled ${filled === 1 ? '1 box' : `${filled} boxes`}` : 'Nothing empty here to fill');
+  } catch {
+    showToast('This page could not be filled in');
+  }
+});
+
 // Opt-In Autofill Dropdown in Top Bar
 async function renderVaultDropdown() {
   if (!vaultDropdown) return;
@@ -6891,6 +6961,7 @@ const sharedSettingAppliers = {
   recon_bookmark_folders: () => renderBookmarks(),
   recon_bookmark_folder_order: () => renderBookmarks(),
   recon_show_bookmarks_bar: (value) => setBookmarksBarVisibility(value === 'true', showOnly),
+  recon_quick_fill: (value) => setQuickFill(value === 'true', showOnly),
   recon_show_startpage_apps: (value) => setStartpageAppsVisibility(value !== 'false', showOnly),
   recon_show_navbar_apps: (value) => {
     toggleNavbarApps.checked = value !== 'false';

@@ -2,11 +2,18 @@
 <html lang="en" data-theme="cyber" data-tone="dark">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FUKQQGmXaPZUm1j5kv3Txxwf56yzG/CgJA26NWZzqTo='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H6/LAsmugYXGytYJPjVivrQL16qWsngoKZulz7SuPOE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Recon Start</title>
   <link rel="stylesheet" href="shared/theme/theme.css">
   <link rel="stylesheet" href="theme-map.css">
   <link rel="stylesheet" href="startpage.css">
+  <!-- The newer looks: each dresses the cards, which are .popover, when the root wears its name -->
+  <link rel="stylesheet" href="shared/theme/crystal.css">
+  <link rel="stylesheet" href="shared/theme/neon.css">
+  <link rel="stylesheet" href="shared/theme/matte.css">
+  <link rel="stylesheet" href="shared/theme/retro.css">
+  <link rel="stylesheet" href="shared/theme/holographic.css">
+  <link rel="stylesheet" href="shared/theme/carbon.css">
 </head>
 <body class="aspect-solid">
   <div class="start-container">
@@ -41,20 +48,20 @@
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
       </div>
-      <input type="text" id="start-search" placeholder="Search with DuckDuckGo or type a URL..." autofocus />
+      <input type="text" id="start-search" class="popover" placeholder="Search with DuckDuckGo or type a URL..." autofocus />
       <div class="bang-hint"><code>!g</code> Google &nbsp;•&nbsp; <code>!b</code> Bing</div>
     </div>
 
     <!-- What is true right now about the shields and secure DNS. Each opens the privacy settings. -->
     <div class="stats-card" role="group" aria-label="Privacy status">
-      <div class="stat-item clickable" id="btn-stat-shields" role="button" tabindex="0" title="Open the privacy settings">
+      <div class="stat-item clickable popover" id="btn-stat-shields" role="button" tabindex="0" title="Open the privacy settings">
         <span class="stat-icon" aria-hidden="true">🛡️</span>
         <div class="stat-info">
           <strong id="stat-shield-state">Shields are on</strong>
           <small id="stat-shield-note">Blocking trackers and ads</small>
         </div>
       </div>
-      <div class="stat-item clickable" id="btn-stat-doh" role="button" tabindex="0" title="Open the privacy settings">
+      <div class="stat-item clickable popover" id="btn-stat-doh" role="button" tabindex="0" title="Open the privacy settings">
         <span class="stat-icon" aria-hidden="true">🔒</span>
         <div class="stat-info">
           <strong id="stat-doh">Secure DNS is on</strong>
@@ -81,17 +88,17 @@
     <div class="apps-section">
       <h2>Recon Apps Hub</h2>
       <div class="apps-grid">
-        <a href="https://recontowers.com" class="app-card">
+        <a href="https://recontowers.com" class="app-card popover">
           <span class="app-icon">🌐</span>
           <span class="app-title">Recon Towers</span>
           <span class="app-desc">Ecosystem Home</span>
         </a>
-        <a href="https://recontowers.com/apps/rt-markdown-reader/" data-app="rt-markdown-reader" class="app-card">
+        <a href="https://recontowers.com/apps/rt-markdown-reader/" data-app="rt-markdown-reader" class="app-card popover">
           <span class="app-icon">📝</span>
           <span class="app-title">RT Markdown Reader</span>
           <span class="app-desc">Distraction-Free Docs</span>
         </a>
-        <a href="https://recontowers.com/apps/rt-story-tracker/" data-app="rt-story-tracker" class="app-card">
+        <a href="https://recontowers.com/apps/rt-story-tracker/" data-app="rt-story-tracker" class="app-card popover">
           <span class="app-icon">📚</span>
           <span class="app-title">RT Story Tracker</span>
           <span class="app-desc">Author & Lore Workspace</span>
@@ -136,6 +143,7 @@
       const root = document.documentElement;
       root.dataset.theme = theme;
       root.dataset.tone = tone;
+      root.dataset.surface = surface;
       document.body.className = `aspect-${surface}`;
     };
 
@@ -159,7 +167,7 @@
     // Tiles are built from plain data with textContent, and only for http and https addresses
     function tile(site) {
       const link = document.createElement('a');
-      link.className = 'app-card site-tile';
+      link.className = 'app-card site-tile popover';
       link.href = site.url;
       const letter = document.createElement('span');
       letter.className = 'app-icon';

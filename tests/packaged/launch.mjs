@@ -354,6 +354,24 @@ await check('containers: a kept site moves into its container, a proxy is really
   await browser.quit(run);
 });
 
+await check('a page can be zoomed and searched', async () => {
+  const browser = launch(app, { userData: tempFolder('profile') });
+  const run = await browser.window();
+  await visit(run, `${origin}/find?n=1`);
+  const view = 'tabs.get(activeTabId).webviewEl';
+  await until('the page', () => run(`${view}.executeJavaScript("document.readyState === 'complete'")`).catch(() => false));
+  await run(`${view}.executeJavaScript("document.body.textContent = 'needle one needle two needle'")`);
+  await run('pageControls.zoom(1), true');
+  await until('the zoom', () => run(`document.getElementById('btn-zoom').textContent === '110%'`));
+  await run('pageControls.zoom(0), true');
+  await until('actual size', () => run(`document.getElementById('btn-zoom').hidden`));
+  await run('pageControls.openFind(), true');
+  await run(`document.getElementById('find-input').value = 'needle', document.getElementById('find-input').dispatchEvent(new Event('input')), true`);
+  await until('three matches', () => run(`/of 3$/.test(document.getElementById('find-count').textContent)`));
+  await run('pageControls.closeFind(), true');
+  await browser.quit(run);
+});
+
 await check('the app’s pages come from their own address, and work', async () => {
   const browser = launch(app, { userData: tempFolder('profile') });
   const run = await browser.window();

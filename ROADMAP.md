@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.17.3](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.17.3).
+The latest release is [v1.18.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.18.0).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes
@@ -33,6 +33,7 @@ The latest release is [v1.17.3](https://github.com/neogentrics/ReconBrowser/rele
 - Open File, and CSV files shown as a table; pictures, PDF, sound, video and JSON already opened in a tab (1.17.0)
 - Audio Grabber fixes: previews and saved clips play, and the list keeps to the open page (1.17.2)
 - Documents other Recon Towers apps send over App Link now open (1.17.3)
+- Find in page, zoom and print; shortcuts that work while a page has the keyboard (1.18.0)
 
 ## In progress
 

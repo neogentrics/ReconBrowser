@@ -3818,6 +3818,41 @@ textarea::placeholder {
 
 #btn-spotlight { right: 164px; }
 #omnibar { padding-right: 196px; }
+#btn-zoom { right: 192px; font-size: 11px; font-weight: 700; }
+#btn-zoom[hidden] { display: none; }
+.zoomed #omnibar { padding-right: 240px; }
+
+.find-bar {
+  position: fixed;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--popover-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.find-bar[hidden] { display: none; }
+.find-bar input {
+  width: 200px;
+  padding: 4px 8px;
+  background: var(--input-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+.find-count { min-width: 72px; font-size: 12px; color: var(--text-muted); }
+.find-bar button {
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 7px;
+  cursor: pointer;
+  color: var(--text-main);
+}
+.find-bar button:hover { background: var(--bg-hover); }
 
 .settings-nav-heading {
   margin: 12px 10px 2px;

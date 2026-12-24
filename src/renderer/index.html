@@ -95,6 +95,7 @@
         </div>
       </div>
       <input type="text" id="omnibar" placeholder="Search with DuckDuckGo or enter address (!g for Google, !b for Bing)..." />
+      <button id="btn-zoom" class="omnibar-action-btn" title="This page is zoomed. Click for actual size (Ctrl+0)" hidden></button>
       <button id="btn-reader-view" class="omnibar-action-btn" title="Reader View: a clean version of this page, without the clutter (Ctrl+Alt+R)" aria-label="Reader View: a clean version of this page, without the clutter">📖</button>
       <button id="btn-read-aloud" class="omnibar-action-btn" title="Read this page aloud (Ctrl+Shift+A)" aria-label="Read this page aloud">🔊</button>
       <button id="btn-archive-page" class="omnibar-action-btn" title="Save this page to your offline archive (Ctrl+S)" aria-label="Save this page to your offline archive">📦</button>
@@ -337,6 +338,14 @@
         </div>
       </div>
     </aside>
+  </div>
+
+  <div id="find-bar" class="find-bar" role="search" hidden>
+    <input type="text" id="find-input" placeholder="Find in page" aria-label="Find in page" spellcheck="false" />
+    <span id="find-count" class="find-count" aria-live="polite"></span>
+    <button id="find-previous" title="Previous match (Shift+Enter)" aria-label="Previous match">▲</button>
+    <button id="find-next" title="Next match (Enter)" aria-label="Next match">▼</button>
+    <button id="find-close" title="Close (Esc)" aria-label="Close find">✕</button>
   </div>
 
   <!-- Dedicated Reader View Overlay -->
@@ -1859,6 +1868,7 @@
   <script src="tab-order.js"></script>
   <script src="right-click.js"></script>
   <script src="local-control.js"></script>
+  <script src="page-tools.js"></script>
   <script src="renderer.js"></script>
   <script src="tab-strip.js"></script>
 </body>

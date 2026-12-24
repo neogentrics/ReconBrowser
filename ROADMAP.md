@@ -29,6 +29,7 @@ The latest release is [v1.14.0](https://github.com/neogentrics/ReconBrowser/rele
 - Windows and tabs come back next time, closing asks before unsent text, a form or a download is lost, notes save themselves, and a Fedora package (1.13.0)
 - A What’s new window after each update, and setup that stops on a Windows it does not support (1.14.0)
 - Every tab reachable, tabs that move between windows, and bookmarks to the publishing sites (1.15.0)
+- An optional button that fills in your details (1.16.0)
 
 ## In progress
 
@@ -36,10 +37,7 @@ The latest release is [v1.14.0](https://github.com/neogentrics/ReconBrowser/rele
 
 ## Planned
 
-The main job of Recon Browser is keeping your logins secure and coordinated for publishing, in a browser that is also fine for everyday use. In this order:
-
-1. **Autofill stays off by default**, and nothing is filled unless you turn it on.
-2. **A quick-autofill button**, optional, that fills only the information you chose, and only when you press it.
+The main job of Recon Browser is keeping your logins secure and coordinated for publishing, in a browser that is also fine for everyday use.
 
 - Edge-style workspaces and Chrome-style tab groups
 - One settings store shared by every window

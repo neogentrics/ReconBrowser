@@ -136,9 +136,14 @@ body {
 /* ==========================================================================
    Tab Strip
    ========================================================================== */
+/* No weight, so that a look (carbon, neon and the rest) paints the whole bar. Its words
+   are chosen for its own surface, and were white on the app's light strip. */
+:where(#tab-strip) {
+  background-color: var(--bg-primary);
+}
+
 #tab-strip {
   height: 38px;
-  background-color: var(--bg-primary);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: flex-end;
@@ -590,9 +595,12 @@ body {
 /* ==========================================================================
    Navbar & Controls
    ========================================================================== */
+:where(#recon-navbar) {
+  background-color: var(--bg-secondary);
+}
+
 #recon-navbar {
   height: 48px;
-  background-color: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
@@ -2133,7 +2141,7 @@ textarea::placeholder {
 
 .app-link-status-pill.offline {
   background: rgba(148, 163, 184, 0.15);
-  color: var(--text-muted);
+  color: var(--text-soft);
   border: 1px solid rgba(148, 163, 184, 0.25);
 }
 

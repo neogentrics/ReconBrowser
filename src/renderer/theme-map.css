@@ -18,7 +18,7 @@
      themes have no names for these yet */
   --accent-green: light-dark(#14532d, #86efac);
   --accent-red: light-dark(#8a0f0f, #ffa8a8);
-  --accent-info: light-dark(#123a86, #93c9ff);
+  --accent-info: light-dark(#123a86, #a9d4ff);
   --accent-warn: light-dark(#5f3a06, #fcd34d);
   /* Shading for headers, footers and side lists. Black greys a light surface
      fast, so it takes much less */
@@ -48,10 +48,10 @@
   --text-main: var(--text);
   --text-muted: var(--muted);
   --accent-purple: var(--accent);
-  /* The accent for words: a little nearer the text, to read on a tinted box */
-  --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--text));
-  /* Dark surfaces keep the second accent, lifted a little toward the text */
-  --accent-cyan: light-dark(var(--link), color-mix(in srgb, var(--accent-2) 82%, var(--text)));
+  /* The accent for words: nearer the text, to read on a tinted box */
+  --accent-ink: light-dark(color-mix(in srgb, var(--accent) 55%, var(--text)), color-mix(in srgb, var(--accent) 60%, var(--text)));
+  /* Dark surfaces keep the second accent, lifted toward the text */
+  --accent-cyan: light-dark(var(--link), color-mix(in srgb, var(--accent-2) 70%, var(--text)));
 }
 
 /* The top bar, tab strip and bookmarks bar */
@@ -139,6 +139,6 @@
 }
 
 :root[data-tone="light"] {
-  --start-bg: radial-gradient(circle at 50% 25%, var(--page) 0%, rgb(from var(--chrome) r g b / 1) 75%);
+  --start-bg: radial-gradient(circle at 50% 25%, var(--page) 0%, var(--bg-secondary) 75%);
   --app-card-bg: var(--page);
 }

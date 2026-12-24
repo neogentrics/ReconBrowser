@@ -5,6 +5,17 @@ All notable changes to **Recon Browser** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.16.0] - 2026-12-23
+
+### In short
+- **Fill in my details.** An optional button fills a form's empty boxes with the details you saved. It is off until you turn it on.
+
+### Added
+
+- Settings > Vault has your details (name, email, address and the like) and a switch for a toolbar button that fills them into the page when you press it. Only empty boxes you can see are filled, never passwords or card numbers. They are kept on this computer, encrypted as your passwords are, and are not part of sync or backups.
+
 ## [1.15.0] - 2026-12-23
 
 ### In short
@@ -22,17 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - With many tabs, the mouse wheel now scrolls the tab strip, and the tab you switch to is brought into view.
 - A tab can be dragged to the empty space after the last tab, or past the edge of the strip, which scrolls.
-
-## [1.16.0] - 2026-12-23
-
-### In short
-- **Fill in my details.** An optional button fills a form's empty boxes with the details you saved. It is off until you turn it on.
-
-### Added
-
-- Settings > Vault has your details (name, email, address and the like) and a switch for a toolbar button that fills them into the page when you press it. Only empty boxes you can see are filled, never passwords or card numbers. They are kept on this computer, encrypted as your passwords are, and are not part of sync or backups.
-
-## [Unreleased]
 
 ## [1.14.0] - 2026-12-23
 

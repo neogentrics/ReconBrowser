@@ -54,7 +54,20 @@ const site = http.createServer((req, res) => {
     res.write('x'.repeat(4096));
     return;
   }
+  // A second of quiet, at an address with no ending
+  if (url.pathname === '/tune') {
+    const sound = Buffer.alloc(44 + 8000, 128);
+    sound.write('RIFF', 0); sound.writeUInt32LE(36 + 8000, 4); sound.write('WAVEfmt ', 8); sound.writeUInt32LE(16, 16);
+    sound.writeUInt16LE(1, 20); sound.writeUInt16LE(1, 22); sound.writeUInt32LE(8000, 24); sound.writeUInt32LE(8000, 28);
+    sound.writeUInt16LE(1, 32); sound.writeUInt16LE(8, 34); sound.write('data', 36); sound.writeUInt32LE(8000, 40);
+    res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': sound.length });
+    return res.end(sound);
+  }
   res.setHeader('Content-Type', 'text/html');
+  if (url.pathname === '/sound') {
+    res.end('<title>Sound</title><audio controls preload="auto" src="/tune"></audio>');
+    return;
+  }
   if (url.pathname === '/details') {
     res.end('<title>Details</title><label>First name <input name="fname"></label><input autocomplete="email"><input name="city" value="kept"><input name="username"><input type="password" name="name"><input name="name" style="opacity:0"><label>Country <select><option value="">Choose</option><option value="US">United States</option></select></label>');
     return;
@@ -1149,6 +1162,29 @@ await check('a CSV file on this computer opens as a table, and is not downloaded
   assert.deepEqual(await cells(), ['book', 'sold', 'Night, the', '12']);
   assert.equal(await run(`document.getElementById('omnibar-input') ? document.getElementById('omnibar-input').value : omnibar.value`), address);
   assert.equal(await run(`window.recon.invoke('downloads:list').then(l => (l.items || l).length)`), 0);
+  await browser.quit(run);
+});
+
+await check('the Audio Grabber finds a sound, previews it, saves it, and drops it when the tab moves on', async () => {
+  const userData = tempFolder('profile');
+  const browser = launch(app, { userData });
+  const run = await browser.window();
+  await visit(run, `${origin}/sound?n=1`);
+  await run(`document.getElementById('btn-audio-grabber').click(), true`);
+  const listed = () => run(`document.querySelectorAll('#audio-streams-list .audio-stream-card').length`);
+  await until('the sound to be listed', async () => (await listed()) === 1);
+  await run(`window.firstPlayer = document.querySelector('#audio-streams-list audio'), firstPlayer.preload = 'auto', firstPlayer.load(), true`);
+  await until('the preview to load', () => run('firstPlayer.readyState > 0'));
+  await wait(2000);
+  assert.equal(await run(`document.querySelector('#audio-streams-list audio') === firstPlayer`), true, 'the list was redrawn though nothing changed');
+  await run(`document.querySelector('#audio-streams-list .btn-save-audio').click(), true`);
+  const saved = () => run(`window.recon.invoke('audio-grabber:get-saved-clips')`);
+  await until('the saved clip', async () => (await saved()).length === 1);
+  assert.match((await saved())[0].filename, /\.wav$/);
+  await run(`document.getElementById('btn-audio-tab-saved').click(), true`);
+  await until('the saved clip to play', () => run(`(document.querySelector('#audio-saved-list audio')?.readyState || 0) > 0`));
+  await run(`tabs.get(activeTabId).webviewEl.loadURL(${JSON.stringify(`${origin}/quiet`)}), true`);
+  await until('the list to empty', async () => (await listed()) === 0);
   await browser.quit(run);
 });
 

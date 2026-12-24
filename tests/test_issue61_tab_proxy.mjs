@@ -121,7 +121,7 @@ describe('#61: Gemini and audio previews', () => {
       context.renderDetectedAudioStreams([{ url: 'https://a.example/x.mp3', title: 'x' }], from);
       return list.innerHTML;
     };
-    assert.match(draw({ contentsId: 3, canPreview: true }), /<audio controls src=/);
+    assert.match(draw({ contentsId: 3, canPreview: true }), /<audio controls preload="none" src=/);
     for (const from of [{ contentsId: 3, canPreview: false }, undefined]) {
       assert.doesNotMatch(draw(from), /<audio/);
       assert.match(draw(from), /No preview for this tab/);

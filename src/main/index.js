@@ -62,7 +62,7 @@ const { launchTargets } = require('./launch-targets');
 const { showContextMenu } = require('./context-menus');
 const { createLookalike, loadTopSites } = require('./lookalike');
 const { BadSites } = require('./bad-sites');
-const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, pageHandler, guardAppPages } = require('./app-pages');
+const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, clipFile, pageHandler, guardAppPages } = require('./app-pages');
 const { moveWindowStorage, electronStorage } = require('./storage-move');
 const { createMyDetails } = require('./my-details');
 const { TabMoves, mayLeave } = require('./tab-move');
@@ -108,6 +108,7 @@ const filterLists = new FilterSubscriptions({
 });
 const companionRailManager = new CompanionRailManager();
 const audioGrabberManager = new AudioGrabberManager();
+let detectAudio = true; // the "Auto-Sniff Media Streams" setting, sent by the window
 const containerManager = new ContainerManager();
 spotlightManager.setManagers({ historyManager, archiveManager });
 
@@ -281,8 +282,12 @@ const shieldsGuard = createShieldsGuard({
     });
   },
   onMedia: (details) => {
-    audioGrabberManager.recordDetectedMedia(details.webContentsId, { url: details.url });
-    sendToRequestWindow(details, 'media-detected-update', { url: details.url });
+    // Only what a tab loads. The window's own preview players ask for the same
+    // addresses, and counting those redrew the list, and its players, without end.
+    const contents = details.webContentsId ? electronWebContents.fromId(details.webContentsId) : null;
+    if (!detectAudio || !contents || contents.isDestroyed() || contents.getType() !== 'webview') return;
+    const added = audioGrabberManager.recordDetectedMedia(details.webContentsId, { url: details.url, title: contents.getTitle() });
+    if (added) sendToRequestWindow(details, 'media-detected-update', { url: details.url });
   },
   knownBad: (host) => badSites.match(host),
   onKnownBad: (details, host, listed) => {
@@ -1560,6 +1565,13 @@ ipcMain.handle('companion:export-note-md', async (event, { title, content }) => 
   }
 });
 
+ipcMain.handle('audio-grabber:set-auto-detect', (_event, on) => { detectAudio = on !== false; });
+ipcMain.handle('audio-grabber:show-clip', (_event, id) => {
+  const file = clipFile(String(id), audioGrabberManager);
+  if (!file || !fs.existsSync(file)) return false;
+  shell.showItemInFolder(file);
+  return true;
+});
 ipcMain.handle('audio-grabber:get-detected', (event, tabId) => audioGrabberManager.getDetectedMedia(tabId));
 ipcMain.handle('audio-grabber:record-detected', (event, { tabId, mediaItem }) => {
   audioGrabberManager.recordDetectedMedia(tabId, mediaItem);
@@ -1915,6 +1927,13 @@ app.on('web-contents-created', (event, contents) => {
       return windows.send(windows.windowFor(contents), 'open-link-new-tab', { url, contentsId, background });
     });
     contents.once('destroyed', () => downloads.forget(contentsId));
+
+    // The sounds found belong to the page that played them, not to the next one
+    contents.on('did-navigate', () => {
+      audioGrabberManager.clearDetectedMedia(contentsId);
+      windows.send(windows.windowFor(contents), 'media-detected-update', {});
+    });
+    contents.once('destroyed', () => audioGrabberManager.clearDetectedMedia(contentsId));
 
     // A site kept for one container opens there when a tab outside it goes to it
     contents.on('will-navigate', (event, url) => {

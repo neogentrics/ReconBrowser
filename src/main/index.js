@@ -48,6 +48,7 @@ const workspaceManager = new WorkspaceManager();
 const { exportBookmarksToHtml, parseBookmarksHtml, exportVaultToCsv, parseVaultCsv } = require('./importer-exporter');
 const { AppLink, LinkError, sharedFolder, toPlainWords } = require('./app-link');
 const { ReceivedDocs, readSent } = require('./received-docs');
+const { nextZoom } = require('../renderer/page-tools.js');
 const receivedDocs = new ReceivedDocs();
 const { recordInstalled } = require('./installed-file');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
@@ -383,6 +384,12 @@ const themeMenu = () => themeMenuItems(THEMES, (id, win) => windows.send(win, 'm
 
 function buildMenu() {
   const isMac = process.platform === 'darwin';
+  // For the showing page only: a pop-up window has no toolbar to do these with
+  const toBrowser = (channel) => windows.onPage(channel, () => {});
+  const zoomItem = (label, accelerator, channel, direction, shown = true) => ({
+    label, accelerator, visible: shown,
+    click: windows.onPage(channel, (popup) => popup.webContents.setZoomFactor(nextZoom(popup.webContents.getZoomFactor(), direction)))
+  });
   const template = [
     ...(isMac ? [{ role: 'appMenu' }] : []),
     {
@@ -430,6 +437,11 @@ function buildMenu() {
           click: (_item, win) => windows.send(win, 'menu-open-downloads')
         },
         {
+          label: 'Print…',
+          accelerator: 'CmdOrCtrl+P',
+          click: windows.onPage('menu-print', (popup) => popup.webContents.print())
+        },
+        {
           label: 'Close Tab',
           accelerator: 'CmdOrCtrl+W',
           click: windows.onPage('menu-close-tab', (popup) => popup.close())
@@ -449,6 +461,11 @@ function buildMenu() {
         { role: 'copy' },
         { role: 'paste' },
         { role: 'selectAll' },
+        { type: 'separator' },
+        { label: 'Find in Page…', accelerator: 'CmdOrCtrl+F', click: toBrowser('menu-find') },
+        { label: 'Find Next', accelerator: 'CmdOrCtrl+G', click: toBrowser('menu-find-next') },
+        { label: 'Find Next', accelerator: 'F3', visible: false, click: toBrowser('menu-find-next') },
+        { label: 'Find Previous', accelerator: 'Shift+F3', click: toBrowser('menu-find-previous') },
         { type: 'separator' },
         {
           label: 'Recon Spotlight...',
@@ -475,6 +492,20 @@ function buildMenu() {
           accelerator: 'CmdOrCtrl+Shift+R',
           click: windows.onPage('menu-reload', (popup) => popup.webContents.reloadIgnoringCache())
         },
+        { type: 'separator' },
+        zoomItem('Zoom In', 'CmdOrCtrl+Plus', 'menu-zoom-in', 1),
+        zoomItem('Zoom In', 'CmdOrCtrl+=', 'menu-zoom-in', 1, false),
+        zoomItem('Zoom In', 'CmdOrCtrl+numadd', 'menu-zoom-in', 1, false),
+        zoomItem('Zoom Out', 'CmdOrCtrl+-', 'menu-zoom-out', -1),
+        zoomItem('Zoom Out', 'CmdOrCtrl+numsub', 'menu-zoom-out', -1, false),
+        zoomItem('Actual Size', 'CmdOrCtrl+0', 'menu-zoom-reset', 0),
+        zoomItem('Actual Size', 'CmdOrCtrl+num0', 'menu-zoom-reset', 0, false),
+        { type: 'separator' },
+        { label: 'Address Bar', accelerator: 'CmdOrCtrl+L', click: toBrowser('menu-address-bar') },
+        { label: 'Bookmark This Page', accelerator: 'CmdOrCtrl+D', click: toBrowser('menu-bookmark-page') },
+        { label: 'Bookmarks', accelerator: 'CmdOrCtrl+B', click: toBrowser('menu-toggle-bookmarks') },
+        { label: 'Bookmarks Bar', accelerator: 'CmdOrCtrl+Shift+B', click: toBrowser('menu-toggle-bookmarks-bar') },
+        { label: 'Password Vault', accelerator: 'CmdOrCtrl+Shift+L', click: toBrowser('menu-toggle-vault') },
         { type: 'separator' },
         {
           label: 'Toggle Reader View',
@@ -1943,6 +1974,10 @@ app.on('web-contents-created', (event, contents) => {
       return windows.send(windows.windowFor(contents), 'open-link-new-tab', { url, contentsId, background });
     });
     contents.once('destroyed', () => downloads.forget(contentsId));
+    // Ctrl and the mouse wheel over a page
+    contents.on('zoom-changed', (_e, way) => {
+      windows.send(windows.windowFor(contents), 'page-zoom', { contentsId, direction: way === 'in' ? 1 : -1 });
+    });
 
     // The sounds found belong to the page that played them, not to the next one
     contents.on('did-navigate', () => {

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-24
+
+### In short
+
+- **Find in page.** Press Ctrl+F (Command+F on a Mac) to search the page you are on.
+- **Zoom.** Ctrl and plus, minus or 0, or Ctrl and the mouse wheel. The address bar shows the size.
+- **Print.** Ctrl+P prints the page, or saves it as a PDF where your system offers that.
+- **Shortcuts work while you are reading.** Ctrl+L, Ctrl+D, Ctrl+B and the other bookmark and vault keys did nothing when the page had been clicked.
+
+### Added
+
+- Find in page, zoom and print, in the Edit, View and File menus too. Zoom is kept for each site.
+- A pop-up window can be zoomed and printed.
+
+### Fixed
+
+- Shortcuts for the address bar, bookmarking, the bookmarks panel and bar, and the password vault work while the page has the keyboard. They are in the View menu too.
+
 ## [1.17.3] - 2026-12-24
 
 ### In short

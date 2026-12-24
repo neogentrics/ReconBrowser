@@ -124,6 +124,7 @@ const btnClipCancel = document.getElementById('btn-clip-cancel');
 const btnClipSend = document.getElementById('btn-clip-send');
 
 // State
+let pageControls = null; // find, zoom and print (page-tools.js)
 const tabs = new Map(); // tabId -> { id, title, url, tabEl, webviewEl, blockedCount, shieldsPaused, readerActive }
 let activeTabId = null;
 let nextTabId = 1;
@@ -878,6 +879,7 @@ function switchTab(id) {
   activeTabId = id;
 
   const targetTab = tabs.get(id);
+  queueMicrotask(() => pageControls?.pageChanged());
   if (targetTab.isSleeping) {
     wakeTab(id);
   }
@@ -1183,6 +1185,7 @@ function onTabNavigated(id, newUrl) {
   noteSession();
   tab.readerActive = false;
   if (id === activeTabId) {
+    pageControls?.pageChanged();
     readerOverlay.classList.add('reader-overlay-hidden');
     btnReaderView.classList.remove('active');
   }
@@ -2822,9 +2825,38 @@ ipcRenderer.on('menu-prev-tab', () => {
   }
 });
 ipcRenderer.on('menu-shortcuts', () => {
-  showToast('Shortcuts: Ctrl+N (New Window), Ctrl+T (New Tab), Ctrl+W (Close Tab), Ctrl+L (Address), Ctrl+R (Reload), Ctrl+Alt+R (Reader), Ctrl+Shift+A (Read Aloud)');
+  showToast('Shortcuts: Ctrl+N (New Window), Ctrl+T (New Tab), Ctrl+W (Close Tab), Ctrl+L (Address), Ctrl+F (Find), Ctrl +/−/0 (Zoom), Ctrl+P (Print), Ctrl+D (Bookmark), Ctrl+R (Reload), Ctrl+Alt+R (Reader), Ctrl+Shift+A (Read Aloud)');
 });
 ipcRenderer.on('menu-toggle-reader', () => toggleReaderView());
+
+// ---- Find, zoom, print, and the shortcuts a page would otherwise keep to itself ----
+pageControls = window.pageTools.attach({ document, activeTab: () => tabs.get(activeTabId), toast: showToast });
+ipcRenderer.on('menu-find', () => pageControls.openFind());
+ipcRenderer.on('menu-find-next', () => pageControls.findAgain(true));
+ipcRenderer.on('menu-find-previous', () => pageControls.findAgain(false));
+ipcRenderer.on('menu-zoom-in', () => pageControls.zoom(1));
+ipcRenderer.on('menu-zoom-out', () => pageControls.zoom(-1));
+ipcRenderer.on('menu-zoom-reset', () => pageControls.zoom(0));
+ipcRenderer.on('menu-print', () => pageControls.print());
+// Ctrl and the mouse wheel over a page
+ipcRenderer.on('page-zoom', (_event, { contentsId, direction }) => {
+  if (tabByWebContentsId(contentsId) === tabs.get(activeTabId)) pageControls.zoom(direction);
+});
+ipcRenderer.on('menu-address-bar', () => {
+  tabs.get(activeTabId)?.webviewEl?.blur();
+  omnibar.focus();
+  omnibar.select();
+});
+ipcRenderer.on('menu-toggle-bookmarks', () => document.getElementById('btn-bookmarks-toggle')?.click());
+ipcRenderer.on('menu-toggle-bookmarks-bar', () => {
+  const shown = localStorage.getItem('recon_show_bookmarks_bar') === 'true';
+  setBookmarksBarVisibility(!shown);
+});
+ipcRenderer.on('menu-bookmark-page', () => {
+  const tab = tabs.get(activeTabId);
+  if (tab) addBookmark(tab.url, tab.title);
+});
+ipcRenderer.on('menu-toggle-vault', () => document.getElementById('btn-vault-toggle')?.click());
 ipcRenderer.on('menu-read-aloud', () => startReadAloud());
 ipcRenderer.on('menu-stop-reading', () => stopReadAloud());
 ipcRenderer.on('menu-open-settings', () => {

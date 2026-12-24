@@ -1137,6 +1137,17 @@ textarea::placeholder {
   transition: width 0.2s ease, height 0.2s ease;
 }
 
+/* Not inline on the element, so the shared looks can dress it */
+.vault-modal {
+  background-color: var(--card-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  width: 440px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+  padding: 0;
+}
+
 .settings-modal::backdrop {
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(4px);

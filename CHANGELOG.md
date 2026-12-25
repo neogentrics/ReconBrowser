@@ -12,10 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### In short
 
 - **Support us on Patreon.** A button in About opens our Patreon page in a new tab. Nothing in the browser depends on it, and it never pops up.
+- **Settings fills more of the window.** It takes its size from the browser window, as in the other Recon Towers apps.
 
 ### Added
 
 - A "Support us on Patreon" button under Settings, About.
+
+### Changed
+
+- The shared Recon Towers theme is now v0.13.0. Settings has its window size, long text in it keeps to a readable column, and a computer set to ask for more contrast gets plain buttons under Neon Glow and Retro CRT.
 
 ## [1.19.0] - 2026-12-24
 

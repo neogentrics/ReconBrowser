@@ -24,6 +24,8 @@
   <link rel="stylesheet" href="shared/theme/picker.css">
   <link rel="stylesheet" href="core/update-notice.css">
   <link rel="stylesheet" href="core/whats-new.css">
+  <!-- The shared parts, for one size of window: Preferences is <dialog class="rt-window"> (recon-theme 0.13.0) -->
+  <link rel="stylesheet" href="shared/theme/shell.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
 <body class="aspect-solid">
@@ -435,7 +437,7 @@
   </div>
 
   <!-- Centered Settings Modal (Tabbed Pop-up Window) -->
-  <dialog id="settings-modal" class="settings-modal shortcuts">
+  <dialog id="settings-modal" class="settings-modal shortcuts rt-window">
     <div class="settings-modal-wrapper screen">
       <div class="settings-modal-header">
         <div class="settings-modal-title">

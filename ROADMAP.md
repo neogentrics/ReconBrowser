@@ -35,7 +35,7 @@ The latest release is [v1.20.0](https://github.com/neogentrics/ReconBrowser/rele
 - Documents other Recon Towers apps send over App Link now open (1.17.3)
 - Find in page, zoom and print; shortcuts that work while a page has the keyboard (1.18.0)
 - Light, Dark or Auto, colour families and the redrawn looks of the shared theme (1.19.0)
-- A Support us on Patreon button in About (1.20.0)
+- A Support us on Patreon button in About, and Settings at the shared window size (1.20.0)
 
 ## In progress
 

@@ -134,7 +134,10 @@ describe('#46, #47, #48: layout and badge', () => {
   });
 
   it('lets Settings grow with the window and keeps the list entries whole', () => {
-    assert.match(rule('.settings-modal'), /width: min\(1360px, 92vw\);[\s\S]*height: min\(960px, 92vh\);/);
+    // Its size is the shared one (recon-theme 0.13.0), so style.css gives it none of its own
+    assert.match(read('src/renderer/index.html'), /<dialog id="settings-modal" class="[^"]*\brt-window\b[^"]*">/);
+    assert.doesNotMatch(rule('.settings-modal'), /(width|height):/);
+    assert.match(read('src/renderer/shared/theme/shell.css'), /dialog:is\(\.rt-window, \.rt-prefs\) \{[^}]*width: var\(--rt-window-width\)/);
     assert.match(rule('.settings-nav-btn'), /flex-shrink: 0;[\s\S]*white-space: nowrap;/);
     assert.match(renderer, /addEventListener\('resize', \(\) => \{\s*for \(const property of \['position', 'margin', 'left', 'top'\]\)/);
   });

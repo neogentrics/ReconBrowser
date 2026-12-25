@@ -37,6 +37,7 @@ The latest release is [v1.20.1](https://github.com/neogentrics/ReconBrowser/rele
 - Light, Dark or Auto, colour families and the redrawn looks of the shared theme (1.19.0)
 - A Support us on Patreon button in About, and Settings at the shared window size (1.20.0)
 - On Windows, Make Default opens Windows Settings and reports the real default browser (1.20.1)
+- A right-click menu with Cut, Copy and Paste in the address bar and other text boxes (1.20.1)
 
 ## In progress
 

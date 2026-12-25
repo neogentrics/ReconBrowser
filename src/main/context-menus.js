@@ -103,4 +103,37 @@ function showContextMenu({ Menu, window, kind, state, at = null, zoom = 1 }) {
   });
 }
 
-module.exports = { menuTemplate, showContextMenu };
+/** The menu of a text box. A password can be pasted in, but not cut or copied out. */
+function textTemplate({ editFlags = {}, formControlType } = {}) {
+  const secret = formControlType === 'input-password';
+  const item = (role, can) => ({ role, enabled: Boolean(can) });
+  return [
+    item('undo', editFlags.canUndo),
+    item('redo', editFlags.canRedo),
+    SEPARATOR,
+    item('cut', editFlags.canCut && !secret),
+    item('copy', editFlags.canCopy && !secret),
+    item('paste', editFlags.canPaste),
+    item('selectAll', editFlags.canSelectAll)
+  ];
+}
+
+/**
+ * Right-click, the Menu key and Shift+F10 in the text boxes of a window: the address
+ * bar, Find, Spotlight, Settings. Electron shows no menu of its own (#127). Web pages in
+ * tabs have their own, and a window's menus on tabs and bookmarks cancel the event first.
+ */
+function offerTextMenu({ Menu, contents, windowOf }) {
+  contents.on('context-menu', (_event, params) => {
+    if (!params.isEditable) return;
+    const window = windowOf(contents);
+    Menu.buildFromTemplate(textTemplate(params)).popup({
+      ...(window ? { window } : {}),
+      ...(params.frame ? { frame: params.frame } : {}),
+      // Without a place it opens at the mouse pointer, which a key press leaves elsewhere
+      ...(params.menuSourceType === 'keyboard' ? { x: params.x, y: params.y, sourceType: 'keyboard' } : {})
+    });
+  });
+}
+
+module.exports = { menuTemplate, showContextMenu, textTemplate, offerTextMenu };

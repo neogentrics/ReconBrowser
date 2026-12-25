@@ -26,9 +26,11 @@ const APP_ROOT = path.join(__dirname, '..', '..');
 const TAB_PAGES = ['startpage.html', 'ephemeral-startpage.html', 'startpage.css', 'theme-map.css', 'history.html', 'gemini-viewer.html', 'downloads.html'];
 // The shared theme files a tab's pages load: the theme itself, and the newer looks that dress the start page's cards
 const SHARED_STYLES = '/renderer/shared/theme/theme.css';
-const TAB_LOOK_STYLES = ['crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon'].map(name => `/renderer/shared/theme/${name}.css`);
+const TAB_LOOK_STYLES = ['crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon', 'shape'].map(name => `/renderer/shared/theme/${name}.css`);
+// The tin foil Holographic is drawn on (recon-theme 0.12.0)
+const TAB_LOOK_PICTURES = ['/renderer/shared/theme/foil.svg'];
 // The browser window also loads the shared Crystal look and buttons (recon-theme 0.5.0).
-const WINDOW_SHARED_STYLES = ['/renderer/shared/theme/metallic.css', '/renderer/shared/theme/glass.css', '/renderer/shared/theme/crystal.css', '/renderer/shared/theme/neon.css', '/renderer/shared/theme/matte.css', '/renderer/shared/theme/retro.css', '/renderer/shared/theme/holographic.css', '/renderer/shared/theme/carbon.css', '/renderer/shared/theme/buttons.css', '/renderer/shared/theme/backdrop.css', '/renderer/shared/theme/picker.css', '/renderer/shared/theme/fonts.css'];
+const WINDOW_SHARED_STYLES = ['/renderer/shared/theme/metallic.css', '/renderer/shared/theme/glass.css', '/renderer/shared/theme/crystal.css', '/renderer/shared/theme/neon.css', '/renderer/shared/theme/matte.css', '/renderer/shared/theme/retro.css', '/renderer/shared/theme/holographic.css', '/renderer/shared/theme/carbon.css', '/renderer/shared/theme/buttons.css', '/renderer/shared/theme/backdrop.css', '/renderer/shared/theme/shape.css', '/renderer/shared/theme/picker.css', '/renderer/shared/theme/fonts.css'];
 // The picker and the code that keeps the fonts a person adds (recon-theme 0.7.0): the window only
 const WINDOW_SHARED_SCRIPTS = ['/renderer/shared/theme/picker.js', '/renderer/shared/theme/fonts-user.js'];
 // A family's own folder: its stylesheet and its font files, by plain names; the licence text stays in the folder and is not served
@@ -50,7 +52,8 @@ const PAGE_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.png': 'image/png',
-  '.woff2': 'font/woff2'
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml'
 };
 const SOUND_TYPES = {
   '.aac': 'audio/aac', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg',
@@ -64,7 +67,7 @@ function pageFile(pathname, { forWindow, root = APP_ROOT }) {
   if (forWindow && pathname === '/build/icon.png') return path.join(root, 'build', 'icon.png');
   if (forWindow && CORE_FILES[pathname]) return path.join(root, ...CORE_FILES[pathname]);
   if (forWindow && FONT_FILE.test(pathname) && !pathname.includes('..')) return path.join(root, 'src', ...pathname.slice(1).split('/'));
-  if (pathname === SHARED_STYLES || TAB_LOOK_STYLES.includes(pathname) || (forWindow && (WINDOW_SHARED_STYLES.includes(pathname) || WINDOW_SHARED_SCRIPTS.includes(pathname)))) return path.join(root, 'src', ...pathname.slice(1).split('/'));
+  if (pathname === SHARED_STYLES || TAB_LOOK_STYLES.includes(pathname) || TAB_LOOK_PICTURES.includes(pathname) || (forWindow && (WINDOW_SHARED_STYLES.includes(pathname) || WINDOW_SHARED_SCRIPTS.includes(pathname)))) return path.join(root, 'src', ...pathname.slice(1).split('/'));
   const name = /^\/renderer\/([a-z0-9-]+\.(?:html|js|css))$/.exec(pathname)?.[1];
   if (!name || (!forWindow && !TAB_PAGES.includes(name))) return null;
   return path.join(root, 'src', 'renderer', name);

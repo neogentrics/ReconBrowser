@@ -464,11 +464,11 @@ await check('bookmarks and settings saved by an earlier version come across, onc
     // (the picker is loaded a moment after the window, so give it time)
     let drawn = [];
     for (let tries = 0; tries < 20; tries++) {
-      drawn = await run(`[document.querySelectorAll('#theme-picker [data-sec="colours"] .rt-colour').length, window.reconThemes.themes.length, document.querySelectorAll('#theme-picker [data-sec="looks"] .rt-look').length, document.querySelectorAll('#theme-picker [data-sec="fonts"] .rt-font').length]`);
+      drawn = await run(`[document.querySelectorAll('#theme-picker [data-sec="colours"] .rt-colour').length, window.reconThemes.families.length, document.querySelectorAll('#theme-picker [data-sec="looks"] .rt-look').length, document.querySelectorAll('#theme-picker [data-sec="fonts"] .rt-font').length]`);
       if (drawn[0]) break;
       await wait(250);
     }
-    assert.deepEqual(drawn.slice(0, 2), [26, 26]);
+    assert.deepEqual(drawn.slice(0, 2), [14, 14]);
     assert.equal(drawn[2], 9, 'every look is offered');
     assert.ok(drawn[3] >= 9, 'the typefaces are offered');
     // As the bookmarks list reads them
@@ -479,7 +479,8 @@ await check('bookmarks and settings saved by an earlier version come across, onc
   assert.equal(fs.existsSync(marker), false);
   await once(async (run) => {
     assert.equal(arrived(await stored(run)), count, 'the publishing sites were added a second time');
-    await run(`localStorage.setItem('recon_theme', 'slate'), true`);
+    // Since 1.19 the choice is two entries: the theme, and light, dark or auto
+    await run(`localStorage.setItem('recon_theme', 'slate'), localStorage.setItem('recon_theme_mode', 'dark'), true`);
   });
   assert.equal(fs.existsSync(marker), true, 'the second start did not find the copy on disk');
   const theme = await once((run) => run(`localStorage.getItem('recon_theme')`));

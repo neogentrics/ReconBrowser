@@ -71,11 +71,11 @@ body.aspect-solid .settings-modal {
 
 /* Small grey words fall short on a brushed, frosted or cut panel, so panels and menus take the
    theme's softer text instead, as the shared themes advise */
-:root:is([data-surface="metallic"], [data-surface="glass"], [data-surface="crystal"], [data-surface="neon"], [data-surface="matte"], [data-surface="retro"], [data-surface="holographic"], [data-surface="carbon"]):not([data-theme="contrast"]) :is(.popover, dialog.shortcuts, .palette, .sidebar) {
+:root:is([data-surface="metallic"], [data-surface="glass"], [data-surface="crystal"], [data-surface="neon"], [data-surface="matte"], [data-surface="retro"], [data-surface="holographic"], [data-surface="carbon"]):not([data-theme|="contrast"]) :is(.popover, dialog.shortcuts, .palette, .sidebar) {
   --text-muted: var(--text-soft);
 }
 /* the search box is the strip around it, so the look's well under the words made them too faint; and two small badges */
-:root:is([data-surface="metallic"], [data-surface="glass"]):not([data-theme="contrast"]) {
+:root:is([data-surface="metallic"], [data-surface="glass"]):not([data-theme|="contrast"]) {
   & #spotlight-input { background: transparent; border: none; box-shadow: none; }
   & .bookmark-folder-badge { background: transparent; color: var(--text); }
 }
@@ -87,7 +87,7 @@ body.aspect-solid .settings-modal {
    pass down to what they hold). The two bars' ID selectors out-rank its class selectors, so they restate the colour
    it ends on. Over every theme except High Contrast, which stays flat. */
 @media screen and (forced-colors: none) and (prefers-contrast: no-preference) {
-  :root[data-surface="crystal"]:not([data-theme="contrast"]) {
+  :root[data-surface="crystal"]:not([data-theme|="contrast"]) {
     & #tab-strip { background-color: var(--tabstrip-fill); }
     & #recon-navbar { background-color: var(--toolbar-fill); }
 
@@ -136,9 +136,14 @@ body {
 /* ==========================================================================
    Tab Strip
    ========================================================================== */
+/* No weight, so that a look (carbon, neon and the rest) paints the whole bar. Its words
+   are chosen for its own surface, and were white on the app's light strip. */
+:where(#tab-strip) {
+  background-color: var(--bg-primary);
+}
+
 #tab-strip {
   height: 38px;
-  background-color: var(--bg-primary);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: flex-end;
@@ -590,9 +595,12 @@ body {
 /* ==========================================================================
    Navbar & Controls
    ========================================================================== */
+:where(#recon-navbar) {
+  background-color: var(--bg-secondary);
+}
+
 #recon-navbar {
   height: 48px;
-  background-color: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
@@ -2133,7 +2141,7 @@ textarea::placeholder {
 
 .app-link-status-pill.offline {
   background: rgba(148, 163, 184, 0.15);
-  color: var(--text-muted);
+  color: var(--text-soft);
   border: 1px solid rgba(148, 163, 184, 0.25);
 }
 

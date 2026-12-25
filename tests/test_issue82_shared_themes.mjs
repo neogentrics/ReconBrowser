@@ -143,27 +143,28 @@ test('every theme in the list has colours, and the window needs no theme named i
       assert.ok(!new RegExp(`['"\`]${id}['"\`]`).test(code), `${name} names ${id}`);
     }
   }
-  const mapped = [...read('src/renderer/theme-map.css').matchAll(/\[data-theme="([\w-]+)"\]/g)].map(m => m[1]);
+  const mapped = [...read('src/renderer/theme-map.css').matchAll(/\[data-theme\^="([\w-]+)"\]/g)].map(m => m[1]);
   assert.deepEqual(mapped, ['colour-blind-blue-orange', 'colour-blind-cyan-magenta']);
 });
 
-test('the View menu lists every theme in the list’s order, a line between groups', () => {
+test('the View menu offers Light, Dark and Auto, then every colour family in the list’s order', () => {
   const picked = [];
-  const items = themeMenuItems(list, (id, win) => picked.push([id, win]));
-  assert.equal(items.filter(i => i.type === 'separator').length, list.groups.length - 1);
-  assert.equal(items[0].label, 'Auto');
-  const themes = items.filter(i => !i.type).slice(1);
-  assert.equal(themes.length, ids.length);
-  assert.ok(themes.some(i => i.label === 'Cyber (Default)'));
-  for (const item of themes) item.click(null, 'the window');
-  assert.deepEqual(picked, list.groups.flatMap(g => list.themes.filter(t => t.group === g.id)).map(t => [t.id, 'the window']));
+  const items = themeMenuItems(list, (value, win) => picked.push([value, win]));
+  assert.deepEqual(items.slice(0, 3).map(i => i.label), ['Light', 'Dark', 'Auto (as the computer is)']);
+  assert.equal(items.filter(i => i.type === 'separator').length, list.groups.length);
+  const families = items.filter(i => !i.type).slice(3);
+  assert.equal(families.length, list.families.length);
+  assert.ok(families.some(i => i.label === 'Cyber (Default)'));
+  for (const item of items.filter(i => !i.type)) item.click(null, 'the window');
+  assert.deepEqual(picked.slice(0, 3).map(p => p[0]), ['mode:light', 'mode:dark', 'mode:auto']);
+  assert.deepEqual(picked.slice(3), list.groups.flatMap(g => list.families.filter(f => f.group === g.id)).map(f => [`family:${f.id}`, 'the window']));
 });
 
 // Every name an earlier version could save, and the theme it must still mean
 const EARLIER = {
-  cyber: 'cyber', obsidian: 'obsidian', slate: 'slate', ocean: 'ocean', azure: 'azure', scarlet: 'scarlet', solar: 'solar', evergreen: 'evergreen',
-  dark: 'dark', sepia: 'sepia', mist: 'mist', forest: 'forest', dusk: 'dusk', contrast: 'contrast', yellow: 'yellow',
-  red: 'crimson', aero: 'aero-sky', 'colorblind-blue-orange': 'colour-blind-blue-orange', 'colorblind-cyan-magenta': 'colour-blind-cyan-magenta'
+  cyber: 'cyber', obsidian: 'cyber', slate: 'slate', ocean: 'ocean', azure: 'aurora-dark', scarlet: 'crimson', solar: 'blue-orange', evergreen: 'forest',
+  dark: 'dark', sepia: 'sepia', mist: 'mist', forest: 'forest', dusk: 'plum', contrast: 'contrast', yellow: 'yellow',
+  red: 'crimson', aero: 'blue', 'colorblind-blue-orange': 'colour-blind-blue-orange', 'colorblind-cyan-magenta': 'colour-blind-cyan-magenta'
 };
 
 const storage = (values = {}) => ({
@@ -186,7 +187,7 @@ test('the renaming happens once, so the new Red and Aero can be chosen and stay'
   const kept = storage({ recon_theme: 'red' });
   choice.migrate(kept, list);
   assert.equal(kept.values.recon_theme, 'crimson');
-  for (const picked of ['red', 'aero']) {
+  for (const picked of ['red', 'mist']) {
     kept.setItem('recon_theme', picked);
     choice.migrate(kept, list);
     assert.equal(kept.values.recon_theme, picked);
@@ -217,7 +218,7 @@ test('backups and folder sync read both namings, and write both', () => {
   assert.deepEqual(choice.toSettings(list, 'colour-blind-blue-orange'), { theme: 'colorblind-blue-orange', themeId: 'colour-blind-blue-orange' });
   assert.deepEqual(choice.toSettings(list, null), { theme: null, themeId: undefined });
   const renderer = read('src/renderer/renderer.js');
-  assert.equal(renderer.match(/\.\.\.themeChoice\.toSettings\(themeList, localStorage\.getItem\('recon_theme'\)\),/g).length, 2, 'sync and backup');
+  assert.equal(renderer.match(/\.\.\.themeChoice\.toSettings\(themeList, localStorage\.getItem\('recon_theme'\), localStorage\.getItem\('recon_theme_mode'\)\),/g).length, 2, 'sync and backup');
 });
 
 test('a flat theme takes no finish, and the saved finish is kept for the others', () => {
@@ -246,7 +247,8 @@ test('every theme’s words reach 4.7:1 on its page, its bars and their buttons'
   };
   for (const id of ids) {
     const { page, bar } = themeColours(id);
-    for (const ground of ['--page', '--chrome']) {
+    // The page's words are never laid on the bar colour: a bar has words of its own, checked below
+    for (const ground of ['--page']) {
       need(id, `text on ${ground}`, page['--text'], page[ground]);
       need(id, `quiet text on ${ground}`, page['--muted'], page[ground]);
     }
@@ -261,11 +263,28 @@ test('every theme’s words reach 4.7:1 on its page, its bars and their buttons'
   assert.deepEqual(short, []);
 });
 
-test('Auto is kept as Auto, and is Paper or Night when drawn', () => {
-  const list = require('../src/renderer/shared/theme/themes.json');
-  assert.equal(choice.findTheme(list, choice.resolve(choice.AUTO, false)).label, 'Paper');
-  assert.equal(choice.findTheme(list, choice.resolve(choice.AUTO, true)).label, 'Night');
-  assert.equal(choice.resolve('sepia', true), 'sepia');
+test('Auto follows the computer within the chosen colours, and Light and Dark stay put', () => {
+  const at = (saved, mode, dark) => { const now = choice.shown(list, saved, mode, dark); return [now.entry.id, now.mode]; };
+  // What a version before 1.19 saved to follow the computer
+  assert.deepEqual(at('system', null, false), ['light', 'auto']);
+  assert.deepEqual(at('system', null, true), ['dark', 'auto']);
+  assert.deepEqual(at('plum', 'auto', false), ['plum-light', 'auto']);
+  assert.deepEqual(at('plum-light', 'auto', true), ['plum', 'auto']);
+  assert.deepEqual(at('forest', 'light', true), ['forest-light', 'light']);
+  // A theme saved without a mode keeps the version it had
+  assert.deepEqual(at('sepia', null, true), ['sepia', 'light']);
+  assert.deepEqual(at('dusk', null, false), ['plum', 'dark']);
+  assert.deepEqual(at('nonsense', 'odd', false), ['cyber', 'dark']);
   assert.deepEqual(choice.toSettings(list, choice.AUTO), { theme: 'system', themeId: 'system' });
   assert.equal(choice.fromSettings(list, { themeId: 'system' }), 'system');
+  assert.deepEqual(choice.toSettings(list, 'plum', 'auto'), { theme: 'system', themeId: 'plum', themeMode: 'auto' });
+  assert.deepEqual(choice.toSettings(list, 'plum', 'dark'), { theme: 'plum', themeId: 'plum', themeMode: 'dark' });
+  assert.deepEqual(choice.toSettings(list, 'cyber'), { theme: 'cyber', themeId: 'cyber' });
+});
+
+test('a theme that was taken out is named once, with what replaces it', () => {
+  assert.match(choice.replacedNotice(list, 'dusk'), /^Dusk is now Plum\./);
+  assert.match(choice.replacedNotice(list, 'solar'), /^Solar has new colours\./);
+  assert.equal(choice.replacedNotice(list, 'plum'), null);
+  assert.equal(choice.replacedNotice(list, null), null);
 });

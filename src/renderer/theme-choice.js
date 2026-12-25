@@ -4,9 +4,10 @@
 (function (root) {
   const DEFAULT_THEME = 'cyber';
 
-  // Saved instead of a theme's id when the theme follows the computer's light or dark mode
+  // Colours come in families, each with a light and a dark theme, and Light, Dark or Auto is a choice of its own.
+  // AUTO is what versions before 1.19 saved instead of a theme to follow the computer. It is still understood.
   const AUTO = 'system';
-  const resolve = (saved, dark) => (saved === AUTO ? (dark ? 'dark' : 'light') : saved);
+  const MODES = ['light', 'dark', 'auto'];
   const ASPECTS = ['solid', 'metallic', 'glass', 'crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon'];
 
   // Names this browser saved before the shared themes that now mean another
@@ -18,11 +19,39 @@
   const NAMING_KEY = 'recon_theme_names';
   const NAMING = '2';
 
+  // The names versions before 1.19 know, so that a backup or a synced folder they read keeps the theme
+  const KNEW = new Set(['light', 'sepia', 'mist', 'dark', 'forest', 'dusk', 'blue', 'red', 'yellow', 'contrast', 'cyber', 'obsidian', 'slate', 'plum', 'ocean', 'azure', 'evergreen', 'evergreen-soft', 'crimson', 'scarlet', 'solar', 'aero', 'aero-sky', 'blue-orange', 'colour-blind-blue-orange', 'colour-blind-cyan-magenta']);
+
   /** The list's entry for a saved name; the default theme's for an unknown one. */
   function findTheme(list, saved, { earlier = false } = {}) {
     const name = earlier && Object.hasOwn(RENAMED, saved) ? RENAMED[saved] : saved;
     return list.themes.find(t => t.id === name || t.aliases.includes(name))
       || list.themes.find(t => t.id === DEFAULT_THEME);
+  }
+
+  const familyOf = (list, entry) => list.families.find(f => f.id === entry.family);
+
+  /**
+   * The theme to draw for a saved name and mode, `{ entry, mode }`. On auto it is
+   * the light or dark theme of the saved one's family, as the computer is now.
+   * A name saved without a mode keeps the version it had.
+   */
+  function shown(list, saved, mode, dark) {
+    const base = saved === AUTO ? findTheme(list, 'dark') : findTheme(list, saved);
+    const now = saved === AUTO ? 'auto' : (MODES.includes(mode) ? mode : base.tone);
+    const version = now === 'auto' ? (dark ? 'dark' : 'light') : now;
+    return { entry: findTheme(list, familyOf(list, base)[version]), mode: now };
+  }
+
+  /** For a saved theme that the shared list took out: what to tell the person, once. Otherwise null. */
+  function replacedNotice(list, saved) {
+    const now = list.themes.find(t => t.replaces?.includes(saved));
+    if (!now) return null;
+    const old = saved.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    const family = familyOf(list, now).label;
+    return old === family
+      ? `${family} has new colours. You can change them under Settings, Appearance.`
+      : `${old} is now ${family}. You can change it under Settings, Appearance.`;
   }
 
   const validAspect = (aspect) => (ASPECTS.includes(aspect) ? aspect : ASPECTS[0]);
@@ -42,13 +71,17 @@
    * What a backup or folder sync carries. `theme` is the name an earlier version
    * knows, where it has one. `themeId` is the shared id.
    */
-  function toSettings(list, saved) {
+  function toSettings(list, saved, mode) {
     if (!saved) return { theme: saved, themeId: undefined };
     if (saved === AUTO) return { theme: AUTO, themeId: AUTO };
-    const id = findTheme(list, saved).id;
-    const renamed = Object.keys(RENAMED).find(name => RENAMED[name] === id);
-    const alias = findTheme(list, id).aliases[0];
-    return { theme: renamed || alias || id, themeId: id };
+    const entry = findTheme(list, saved);
+    const { id, aliases } = entry;
+    const extra = MODES.includes(mode) ? { themeMode: mode } : {};
+    if (mode === 'auto') return { theme: AUTO, themeId: id, ...extra };
+    const renamed = Object.keys(RENAMED).find(name => RENAMED[name] === id || aliases.includes(RENAMED[name]));
+    const spelt = aliases.find(a => a.startsWith('colorblind-'));
+    const theme = renamed || spelt || (KNEW.has(id) ? id : aliases.find(a => KNEW.has(a)) || id);
+    return { theme, themeId: id, ...extra };
   }
 
   /** The theme in a backup or in synced settings, or null if they name none. */
@@ -58,7 +91,7 @@
     return settings.theme ? findTheme(list, settings.theme, { earlier: true }).id : null;
   }
 
-  const api = { DEFAULT_THEME, AUTO, resolve, ASPECTS, findTheme, validAspect, surfaceFor, migrate, toSettings, fromSettings };
+  const api = { DEFAULT_THEME, AUTO, MODES, ASPECTS, findTheme, shown, replacedNotice, validAspect, surfaceFor, migrate, toSettings, fromSettings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.themeChoice = api;
 })(globalThis);

@@ -41,7 +41,7 @@ describe('#65: the build turns the extra file privileges off', () => {
   });
 });
 
-const TAB_LOOKS = ['crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon'].map(name => `shared/theme/${name}.css`);
+const TAB_LOOKS = ['crystal', 'neon', 'matte', 'retro', 'holographic', 'carbon', 'shape'].map(name => `shared/theme/${name}.css`);
 
 describe('#65: only the app’s own files are served', () => {
   const forWindow = pageHandler({ forWindow: true });
@@ -56,6 +56,14 @@ describe('#65: only the app’s own files are served', () => {
     assert.ok(wanted.length >= 12, `found ${wanted.length}`);
     for (const reference of wanted) {
       assert.equal((await get(forWindow, new URL(reference, WINDOW_PAGE).href)).status, 200, reference);
+    }
+  });
+
+  it('serves the tin foil Holographic is drawn on, to the window and to a tab', async () => {
+    for (const handler of [forWindow, forTab]) {
+      const foil = await get(handler, `${ORIGIN}/renderer/shared/theme/foil.svg`);
+      assert.equal(foil.status, 200);
+      assert.equal(foil.headers.get('content-type'), 'image/svg+xml');
     }
   });
 

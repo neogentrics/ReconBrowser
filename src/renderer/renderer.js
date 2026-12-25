@@ -2322,6 +2322,7 @@ function showClickGuard({ on, allowed }) {
     row.className = 'setting-toggle-row';
     const name = document.createElement('span');
     name.textContent = `Always allowed: ${site}`;
+    name.style.fontSize = '12px';
     const remove = document.createElement('button');
     remove.className = 'btn-secondary tb-btn';
     remove.textContent = 'Remove';

@@ -74,7 +74,8 @@ try {
   const inPage = (expression) => until('an answer from the page', async () => {
     const socket = (await page()).webSocketDebuggerUrl;
     const answer = await cdp(socket, 'Runtime.evaluate', { expression, returnByValue: true }).catch(() => null);
-    return answer && { value: answer.result.value };
+    // A question the page could not answer (its button is not there yet) is asked again too
+    return answer && !answer.exceptionDetails && { value: answer.result.value };
   }).then(a => a.value);
   async function click(id, modifiers = 0) {
     const socket = (await page()).webSocketDebuggerUrl;

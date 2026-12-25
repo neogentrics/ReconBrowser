@@ -21,6 +21,7 @@ const { pathToFileURL } = require('url');
 const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
 const { createWhatsNew } = require('./whats-new');
 const { createDefaultBrowser } = require('./default-browser');
+const { createClickGuard } = require('./click-guard');
 const { LICENCES, lockTag, bundledNoticeFiles } = require('./licences');
 const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
@@ -54,7 +55,7 @@ const receivedDocs = new ReceivedDocs();
 const { recordInstalled } = require('./installed-file');
 const { buildClipDocument, htmlToCleanMarkdown, safeDocumentName } = require('./clip-builder');
 const { WindowManager, cascadeBounds } = require('./window-manager');
-const { createShieldsGuard, createPageHeadings, parseFilterList, isPaused } = require('./shields-guard');
+const { createShieldsGuard, createPageHeadings, parseFilterList, isPaused, hostOf } = require('./shields-guard');
 const { DnsSettings, resolverConfig, unreachableMessage, labelOf, CHOICES, checkChoice, checkReport } = require('./doh');
 const { createPrivacy } = require('./privacy');
 const { createLocalControl } = require('./local-control');
@@ -151,6 +152,34 @@ try {
 const privacy = createPrivacy({ isShieldsEnabled: () => shieldsEnabled, pausedHosts });
 const fingerprintPreload = path.join(__dirname, '../preload/fingerprint.js');
 const typedTextPreload = path.join(__dirname, '../preload/typed-text.js');
+const clickIntentPreload = path.join(__dirname, '../preload/click-intent.js');
+
+// Tabs and moves a click did not ask for (#128). It follows the Shields switch and a paused site.
+const clickGuard = createClickGuard({
+  file: path.join(app.getPath('userData'), 'recon_click_guard.json'),
+  shieldsOn: () => shieldsEnabled,
+  isPaused: (host) => isPaused(pausedHosts, [host]),
+  isListed: (address, from) => {
+    const url = new URL(address);
+    const host = url.hostname.toLowerCase();
+    return trackerRules.some(r => (host === r.domain || host.endsWith('.' + r.domain)) && url.pathname.startsWith(r.path)) ||
+      shieldsManager.isDomainBlocked(host) ||
+      filterLists.engine.blocks({ url, resourceType: 'popup', pageHost: hostOf(from) });
+  }
+});
+ipcMain.on('click:note', (event, told) => {
+  clickGuard.note(event.sender.id, told || {});
+  event.returnValue = true;
+});
+ipcMain.handle('click:get', () => clickGuard.state());
+ipcMain.handle('click:save', (_event, { on }) => { clickGuard.setOn(on); return clickGuard.state(); });
+ipcMain.handle('click:remove', (_event, { site }) => { clickGuard.remove(site); return clickGuard.state(); });
+// The site is read from the tab itself, not taken from the message
+ipcMain.handle('click:allow', (_event, { contentsId }) => {
+  const contents = electronWebContents.fromId(contentsId);
+  if (contents && !contents.isDestroyed()) clickGuard.allow(contents.getURL());
+  return clickGuard.state();
+});
 const protectedSessions = new WeakSet();
 
 function protectSession(ses) {
@@ -163,6 +192,7 @@ function protectSession(ses) {
     ses.protocol.handle(SCHEME, pageHandler({ forWindow, clips: forWindow ? audioGrabberManager : null, received: receivedDocs }));
     ses.registerPreloadScript({ type: 'frame', filePath: fingerprintPreload });
     ses.registerPreloadScript({ type: 'frame', filePath: typedTextPreload });
+    ses.registerPreloadScript({ type: 'frame', filePath: clickIntentPreload });
   }
 }
 
@@ -1961,6 +1991,23 @@ app.on('web-contents-created', (event, contents) => {
       // Once the tab is closed there is nothing to open beside, and no container to take
       if (contents.isDestroyed()) return false;
       return windows.send(windows.windowFor(contents), 'open-link-new-tab', { url, contentsId, background });
+    }, (details, opener) => {
+      if (opener.isDestroyed() || clickGuard.mayOpen({ id: opener.id, from: opener.getURL(), url: details.url, sendsForm: Boolean(details.postBody) })) return true;
+      held(details.url, 'tab');
+      return false;
+    });
+    // The window says what was stopped, over the tab it happened in
+    const held = (url, how) => {
+      if (contents.isDestroyed()) return;
+      windows.send(windows.windowFor(contents), 'click-held', { contentsId, url, how, keep: contents.session.isPersistent() });
+    };
+    contents.on('did-navigate', () => clickGuard.loaded(contentsId));
+    contents.once('destroyed', () => clickGuard.forget(contentsId));
+    contents.on('will-navigate', (event, url) => {
+      const visited = contents.navigationHistory.getAllEntries().map(entry => entry.url);
+      if (clickGuard.mayMove({ id: contentsId, from: contents.getURL(), url, visited })) return;
+      event.preventDefault();
+      held(url, 'move');
     });
     contents.once('destroyed', () => downloads.forget(contentsId));
     // Ctrl and the mouse wheel over a page
@@ -1977,7 +2024,7 @@ app.on('web-contents-created', (event, contents) => {
 
     // A site kept for one container opens there when a tab outside it goes to it
     contents.on('will-navigate', (event, url) => {
-      const target = containerManager.assignedElsewhere(contents.session, url);
+      const target = !event.defaultPrevented && containerManager.assignedElsewhere(contents.session, url);
       if (!target) return;
       event.preventDefault();
       contents.hostWebContents?.send('open-in-assigned-container', { url, containerId: target, contentsId });

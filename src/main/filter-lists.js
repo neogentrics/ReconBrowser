@@ -17,7 +17,7 @@ const HOSTNAME = /^(?=.{4,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z][
 const TYPES = {
   script: 'script', image: 'image', stylesheet: 'stylesheet', object: 'object', font: 'font',
   media: 'media', ping: 'ping', websocket: 'webSocket', xmlhttprequest: 'xhr',
-  subdocument: 'subFrame', other: 'other'
+  subdocument: 'subFrame', popup: 'popup', other: 'other'
 };
 
 const isWithin = (host, domain) => host === domain || host.endsWith('.' + domain);

@@ -49,7 +49,7 @@
   --text-muted: var(--muted);
   --accent-purple: var(--accent);
   /* The accent for words: nearer the text, to read on a tinted box */
-  --accent-ink: light-dark(color-mix(in srgb, var(--accent) 55%, var(--text)), color-mix(in srgb, var(--accent) 60%, var(--text)));
+  --accent-ink: light-dark(color-mix(in srgb, var(--accent) 50%, var(--text)), color-mix(in srgb, var(--accent) 60%, var(--text)));
   /* Dark surfaces keep the second accent, lifted toward the text */
   --accent-cyan: light-dark(var(--link), color-mix(in srgb, var(--accent-2) 70%, var(--text)));
 }

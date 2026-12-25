@@ -479,7 +479,8 @@ await check('bookmarks and settings saved by an earlier version come across, onc
   assert.equal(fs.existsSync(marker), false);
   await once(async (run) => {
     assert.equal(arrived(await stored(run)), count, 'the publishing sites were added a second time');
-    await run(`localStorage.setItem('recon_theme', 'slate'), true`);
+    // Since 1.19 the choice is two entries: the theme, and light, dark or auto
+    await run(`localStorage.setItem('recon_theme', 'slate'), localStorage.setItem('recon_theme_mode', 'dark'), true`);
   });
   assert.equal(fs.existsSync(marker), true, 'the second start did not find the copy on disk');
   const theme = await once((run) => run(`localStorage.getItem('recon_theme')`));

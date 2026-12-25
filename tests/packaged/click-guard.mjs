@@ -70,7 +70,12 @@ try {
   const notice = () => run(`getComputedStyle(document.getElementById('held-banner')).display === 'none' ? '' : document.getElementById('held-text').textContent`);
 
   const page = () => until('the test page', async () => (await browser.targets()).find(t => t.url === `${origin}/site`));
-  const inPage = async (expression) => (await cdp((await page()).webSocketDebuggerUrl, 'Runtime.evaluate', { expression, returnByValue: true })).result.value;
+  // A page that has only just arrived may not be ready to answer yet, so it is asked again
+  const inPage = (expression) => until('an answer from the page', async () => {
+    const socket = (await page()).webSocketDebuggerUrl;
+    const answer = await cdp(socket, 'Runtime.evaluate', { expression, returnByValue: true }).catch(() => null);
+    return answer && { value: answer.result.value };
+  }).then(a => a.value);
   async function click(id, modifiers = 0) {
     const socket = (await page()).webSocketDebuggerUrl;
     const [x, y] = await inPage(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()`);

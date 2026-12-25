@@ -1132,17 +1132,10 @@ textarea::placeholder {
   background-color: var(--card-bg);
   color: var(--text-main);
   padding: 0;
-  /* Grows with the window up to a size that still reads well */
-  width: min(1360px, 92vw);
-  max-width: 96vw;
-  min-width: min(680px, 96vw);
-  height: min(960px, 92vh);
-  max-height: 96vh;
-  min-height: min(540px, 96vh);
+  /* Its size is the shared one, from the window (class rt-window, recon-theme shell.css) */
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
   outline: none;
   overflow: hidden;
-  transition: width 0.2s ease, height 0.2s ease;
 }
 
 /* Not inline on the element, so the shared looks can dress it */
@@ -1324,6 +1317,13 @@ textarea::placeholder {
 .settings-panel {
   display: none;
 }
+/* The window is as large as the app's, so words keep a line that can be read (recon-theme 0.13.0) */
+.settings-panel p,
+.settings-panel .setting-hint,
+.settings-panel .setting-label-group > *,
+.settings-panel .sync-banner > div {
+  max-width: 75ch;
+}
 
 .settings-panel.active {
   display: block;
@@ -1443,10 +1443,6 @@ textarea::placeholder {
 }
 
 @media (max-height: 720px) {
-  .settings-modal:not(.input-dialog) {
-    height: 96vh;
-  }
-
   .settings-modal .settings-modal-header,
   .settings-modal .settings-modal-footer {
     padding-top: 8px;

@@ -24,6 +24,8 @@
   <link rel="stylesheet" href="shared/theme/picker.css">
   <link rel="stylesheet" href="core/update-notice.css">
   <link rel="stylesheet" href="core/whats-new.css">
+  <!-- The shared parts, for one size of window: Preferences is <dialog class="rt-window"> (recon-theme 0.13.0) -->
+  <link rel="stylesheet" href="shared/theme/shell.css">
   <link rel="stylesheet" href="shared/theme/buttons.css">
 </head>
 <body class="aspect-solid">
@@ -435,7 +437,7 @@
   </div>
 
   <!-- Centered Settings Modal (Tabbed Pop-up Window) -->
-  <dialog id="settings-modal" class="settings-modal shortcuts">
+  <dialog id="settings-modal" class="settings-modal shortcuts rt-window">
     <div class="settings-modal-wrapper screen">
       <div class="settings-modal-header">
         <div class="settings-modal-title">
@@ -1459,7 +1461,7 @@
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">🔍 Recon Spotlight Shortcuts</h5>
             <div style="font-size: 12px; line-height: 1.6; color: var(--text-muted);">
-              <div><strong style="color: var(--text-main);">Global Palette:</strong> Press <kbd style="background: var(--shade-strong); padding: 1px 5px; border-radius: 3px;">Ctrl+K</kbd> or click 🔍 to open Spotlight anywhere.</div>
+              <div><strong style="color: var(--text-main);">Global Palette:</strong> Press <kbd style="background: var(--shade-strong); color: var(--text-main); padding: 1px 5px; border-radius: 3px;">Ctrl+K</kbd> or click 🔍 to open Spotlight anywhere.</div>
               <div style="margin-top: 4px;"><strong style="color: var(--text-main);">Filter Prefixes:</strong></div>
               <ul style="margin: 4px 0 0 20px; padding: 0;">
                 <li><code>@</code> — Search only across active and sleeping tabs</li>
@@ -1484,6 +1486,7 @@
             </p>
             <div style="margin-bottom: 16px;">
               <button id="btn-settings-check-updates" class="btn-primary big-btn" style="font-size: 12px;">Check for Updates...</button>
+              <button id="settings-about-patreon" class="btn-secondary tb-btn" style="font-size: 12px; margin-left: 8px;">Support us on Patreon</button>
               <div id="settings-about-update" class="about-update" role="status" aria-live="polite" style="margin-top: 8px; font-size: 12px; line-height: 1.5;"></div>
             </div>
             <div class="about-links" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; margin-bottom: 14px;">

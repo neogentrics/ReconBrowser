@@ -33,8 +33,8 @@ const indexHtml = fs.readFileSync(path.join(rootDir, 'src/renderer/index.html'),
 assert.ok(indexHtml.includes('id="audio-grabber-drawer" class="popover inspector-drawer-hidden" style="display: none;"'), 'audio-grabber-drawer must start with display:none in index.html');
 
 // 3. Settings Modal responsiveness
-assert.ok(styleCss.includes('width: min(1360px, 92vw);'), 'style.css must have responsive width for .settings-modal');
-assert.ok(styleCss.includes('height: min(960px, 92vh);'), 'style.css must have responsive height for .settings-modal');
+// Its size is the shared one, taken from the window (recon-theme 0.13.0)
+assert.ok(/id="settings-modal" class="[^"]*\brt-window\b/.test(indexHtml), 'Settings must be a shared window');
 
 // 4. Multi-app detection
 const mainIndexJs = fs.readFileSync(path.join(rootDir, 'src/main/index.js'), 'utf8');

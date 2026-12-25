@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.19.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.19.0).
+The latest release is [v1.20.0](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.20.0).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes
@@ -35,6 +35,7 @@ The latest release is [v1.19.0](https://github.com/neogentrics/ReconBrowser/rele
 - Documents other Recon Towers apps send over App Link now open (1.17.3)
 - Find in page, zoom and print; shortcuts that work while a page has the keyboard (1.18.0)
 - Light, Dark or Auto, colour families and the redrawn looks of the shared theme (1.19.0)
+- A Support us on Patreon button in About, and Settings at the shared window size (1.20.0)
 
 ## In progress
 

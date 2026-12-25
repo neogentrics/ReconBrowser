@@ -129,6 +129,18 @@ function checkRegistered() {
   assert.equal(value(`${HIVE}\\Software\\Classes\\ReconBrowserURL`, 'URL Protocol'), '');
 }
 
+// What "Make Default" wrote up to 1.20.0, for someone who pressed it then
+const OLD = ['http', 'https'].map(p => ({ protocol: p, key: `HKCU\\Software\\Classes\\${p}` }));
+function oldDefaultKeys() {
+  for (const { protocol, key } of OLD) {
+    assert.equal(keyExists(`${key}\\shell`), false, `${key}\\shell is already there. Stopping.`);
+    for (const args of [[key, '/ve', '/d', `URL:${protocol}`], [key, '/v', 'URL Protocol', '/d', ''],
+      [`${key}\\shell\\open\\command`, '/ve', '/d', `"${exe}" "%1"`]]) {
+      assert.equal(reg('add', ...args, '/f').status, 0, `could not write ${args[0]}`);
+    }
+  }
+}
+
 function checkRemoved() {
   assert.equal(fs.existsSync(linkFile), false, 'the installed file is still there');
   for (const hive of ['HKCU', 'HKLM']) {
@@ -256,6 +268,16 @@ try {
     await until('the file', async () => (await urls(window)).includes(pathToFileURL(file).href));
   });
 
+  await step('"Make Default" leaves the choice to Windows Settings and writes nothing', async () => {
+    const window = await browser.window();
+    assert.equal(await window(`ipcRenderer.invoke('default-browser:status')`), false, 'it says it is the default already');
+    const result = await window(`ipcRenderer.invoke('default-browser:set')`);
+    console.log(`     the button answered: ${result}`);
+    assert.ok(['settings', 'failed'].includes(result), result);
+    await wait(2000);
+    assert.equal(defaults(), before);
+  });
+
   await step('reads nothing after "--" as an option', async () => {
     const free = await new Promise(resolve => {
       const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
@@ -321,6 +343,7 @@ try {
   });
 
   await step('removes everything it registered on uninstall, and changes no default', () => {
+    oldDefaultKeys();
     uninstall();
     installed = false;
     checkRemoved();

@@ -238,6 +238,33 @@
   System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
 !macroend
 
+; Up to 1.20.0 "Make Default" wrote these for whoever pressed it, and Windows ignored them.
+; Removed only while they still start this install. Uses SHELL_CONTEXT, set to the current user.
+!macro rbForgetOldDefault PROTOCOL
+  Push $0
+  Push $1
+  Push $2
+  ClearErrors
+  ReadRegStr $0 SHELL_CONTEXT "Software\Classes\${PROTOCOL}\shell\open\command" ""
+  StrCpy $1 '"${RB_EXE}"'
+  StrLen $2 $1
+  StrCpy $0 $0 $2
+  ${if} $0 == $1
+    DeleteRegKey SHELL_CONTEXT "Software\Classes\${PROTOCOL}\shell\open\command"
+    !insertmacro rbDeleteIfBare "Software\Classes\${PROTOCOL}\shell\open"
+    !insertmacro rbDeleteIfBare "Software\Classes\${PROTOCOL}\shell"
+    ReadRegStr $0 SHELL_CONTEXT "Software\Classes\${PROTOCOL}" ""
+    ${if} $0 == "URL:${PROTOCOL}"
+      DeleteRegValue SHELL_CONTEXT "Software\Classes\${PROTOCOL}" ""
+      DeleteRegValue SHELL_CONTEXT "Software\Classes\${PROTOCOL}" "URL Protocol"
+      !insertmacro rbDeleteIfBare "Software\Classes\${PROTOCOL}"
+    ${endIf}
+  ${endIf}
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
 !macro customUnInstall
   ; An update runs the old uninstaller first. Keeping the entries means Windows
   ; does not forget that someone chose Recon Browser.
@@ -257,6 +284,8 @@
     ; the other apps would list this one as not installed
     SetShellVarContext current
     Delete "$APPDATA\${RB_LINK_FILE}"
+    !insertmacro rbForgetOldDefault "http"
+    !insertmacro rbForgetOldDefault "https"
     ${if} $installMode == "all"
       SetShellVarContext all
     ${endIf}

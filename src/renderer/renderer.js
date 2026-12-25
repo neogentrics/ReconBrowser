@@ -4647,18 +4647,24 @@ function updateDefaultBrowserUI(isDefault) {
 
 async function setAsDefaultBrowser() {
   try {
-    const success = await ipcRenderer.invoke('default-browser:set');
-    if (success) {
+    const result = await ipcRenderer.invoke('default-browser:set');
+    if (result === 'done') {
       showToast('Recon Browser set as default web browser');
       if (defaultBrowserBanner) defaultBrowserBanner.style.display = 'none';
       updateDefaultBrowserUI(true);
+    } else if (result === 'settings') {
+      showToast('In Windows Settings, choose Recon Browser for web links.');
+    } else if (result === 'portable') {
+      showToast('Install the Setup version to make Recon Browser your default.');
     } else {
-      showToast('Please confirm default browser prompt in Windows settings');
+      showToast('Choose your default browser in your system settings.');
     }
   } catch (err) {
     showToast('Failed to set default browser');
   }
 }
+// The choice can be made outside the browser, so it is asked again on coming back
+window.addEventListener('focus', checkDefaultBrowserStatus);
 
 if (btnBannerSetDefault) btnBannerSetDefault.addEventListener('click', setAsDefaultBrowser);
 if (btnSetDefaultBrowser) btnSetDefaultBrowser.addEventListener('click', setAsDefaultBrowser);

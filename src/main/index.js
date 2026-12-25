@@ -20,6 +20,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
 const { createWhatsNew } = require('./whats-new');
+const { createDefaultBrowser } = require('./default-browser');
 const { LICENCES, lockTag, bundledNoticeFiles } = require('./licences');
 const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
@@ -1367,23 +1368,9 @@ ipcMain.handle('history:set-clear-on-quit', (event, val) => {
 // ==========================================================================
 // Default Browser Integration IPC (v1.4.0)
 // ==========================================================================
-ipcMain.handle('default-browser:status', () => {
-  try {
-    return app.isDefaultProtocolClient('http');
-  } catch {
-    return false;
-  }
-});
-ipcMain.handle('default-browser:set', () => {
-  try {
-    const r1 = app.setAsDefaultProtocolClient('http');
-    const r2 = app.setAsDefaultProtocolClient('https');
-    return Boolean(r1 && r2);
-  } catch (err) {
-    console.error('[Recon System] Failed to set default protocol client:', err);
-    return false;
-  }
-});
+const defaultBrowser = createDefaultBrowser({ app, shell });
+ipcMain.handle('default-browser:status', () => defaultBrowser.status());
+ipcMain.handle('default-browser:set', () => defaultBrowser.set());
 
 // ==========================================================================
 // Zero-Knowledge Sync & Encrypted Backup IPC (v1.5.0)

@@ -20,6 +20,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { Updater } = require('./core/updater/updater'); // the shared updater (recon-core)
 const { createWhatsNew } = require('./whats-new');
+const { createDefaultBrowser } = require('./default-browser');
 const { LICENCES, lockTag, bundledNoticeFiles } = require('./licences');
 const { vaultProtection } = require('./vault-protection');
 const { Versions, updatesFor } = require('./versions');
@@ -62,7 +63,7 @@ const { readerPictures } = require('./reader-pictures');
 const { lockBrowserWindow, lockWebviewPreferences, controlPopups } = require('./web-security');
 const { tabOfWindow, geminiRefusal, previewAllowed, fetchAsTab } = require('./tab-route');
 const { launchTargets } = require('./launch-targets');
-const { showContextMenu } = require('./context-menus');
+const { showContextMenu, offerTextMenu } = require('./context-menus');
 const { createLookalike, loadTopSites } = require('./lookalike');
 const { BadSites } = require('./bad-sites');
 const { SCHEME, WINDOW_PAGE, BLANK_PAGE, SCHEME_PRIVILEGES, isAppAddress, clipFile, pageHandler, guardAppPages } = require('./app-pages');
@@ -245,6 +246,8 @@ app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') coverPopupFrames(contents);
   pageHeadings.watch(contents);
   guardAppPages(contents);
+  // The text boxes of the browser's own windows (#127)
+  if (contents.getType() === 'window') offerTextMenu({ Menu, contents, windowOf: c => BrowserWindow.fromWebContents(c) });
   const { id } = contents;
   contents.once('destroyed', () => localControl.forget(id));
   contents.once('destroyed', () => closeGuard.forget(id));
@@ -1367,23 +1370,9 @@ ipcMain.handle('history:set-clear-on-quit', (event, val) => {
 // ==========================================================================
 // Default Browser Integration IPC (v1.4.0)
 // ==========================================================================
-ipcMain.handle('default-browser:status', () => {
-  try {
-    return app.isDefaultProtocolClient('http');
-  } catch {
-    return false;
-  }
-});
-ipcMain.handle('default-browser:set', () => {
-  try {
-    const r1 = app.setAsDefaultProtocolClient('http');
-    const r2 = app.setAsDefaultProtocolClient('https');
-    return Boolean(r1 && r2);
-  } catch (err) {
-    console.error('[Recon System] Failed to set default protocol client:', err);
-    return false;
-  }
-});
+const defaultBrowser = createDefaultBrowser({ app, shell });
+ipcMain.handle('default-browser:status', () => defaultBrowser.status());
+ipcMain.handle('default-browser:set', () => defaultBrowser.set());
 
 // ==========================================================================
 // Zero-Knowledge Sync & Encrypted Backup IPC (v1.5.0)

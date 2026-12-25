@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.1] - 2026-12-24
+### In short
+- **Right-click works in the address bar.** It and the browser's other text boxes now have Cut, Copy and Paste.
+- **Make Default tells the truth on Windows.** It opens Windows Settings for you to choose, and Recon Browser only says it is your default when it is.
+
+### Fixed
+- Right-clicking the address bar, Find in page or any other text box of the browser's own window did nothing (#127). It now opens Undo, Redo, Cut, Copy, Paste and Select All, also from the Menu key and Shift+F10. Password boxes don't offer Cut or Copy.
+- On Windows, **Make Default** said it had worked when the default browser had not changed (#56). Windows lets only you change it, so the button now opens Default apps at Recon Browser. The portable copy isn't listed there and asks you to install the Setup version.
+- Uninstalling removes the unused entries the old button left behind.
+
 ## [1.20.0] - 2026-12-24
 
 ### In short

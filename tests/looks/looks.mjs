@@ -238,6 +238,8 @@ async function measure(page, roots, inside = null, camera = page) {
 }
 
 async function measureOnce(page, roots, inside, camera) {
+  // A test computer has a pointer too, and a button it rests on is drawn in its hover colour
+  await camera.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
   const count = await page.run(`(${mark})(${JSON.stringify(roots)})`);
   if (!count) return { count, short: [] };
   await page.run(`(${hideWords})()`);

@@ -26,6 +26,7 @@ const INVOKE = [
   'local-control:activity', 'local-control:add-connection', 'local-control:clear-activity',
   'local-control:get', 'local-control:revoke', 'local-control:set-enabled', 'local-control:share',
   'local-control:stop-all', 'local-control:unshare',
+  'click:allow', 'click:get', 'click:remove', 'click:save',
   'menu:show', 'migration:audit', 'network-inspector:clear-logs', 'network-inspector:get-logs',
   'protection:allow', 'protection:check-typed', 'protection:get', 'protection:save',
   'reader:load-pictures',
@@ -56,7 +57,7 @@ const SEND = [
 const RECEIVE = [
   'adopt-tab', 'ask-before-closing', 'tab-moved-away',
   'container-removed', 'containers-changed', 'open-in-assigned-container',
-  'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link',
+  'archive-active-page', 'audio-grabber-open', 'bad-site-blocked', 'bookmark-active-tab', 'bookmark-link', 'click-held',
   'companion-append-active-selection', 'companion-append-selection', 'companion-toggle-rail',
   'copy-clip-as-markdown', 'dns-changed', 'local-control-changed', 'local-control-refused',
   'media-detected-update', 'menu-close-tab',

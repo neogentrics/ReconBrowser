@@ -83,17 +83,27 @@ function nameTheSite(win) {
 /**
  * For a tab or popup, and every window it goes on to open. `openInTab(url, background)`
  * answers false when there is no tab to open it beside, and it then stays a window.
+ * `mayOpen(details, opener)` answers false for a tab or window nobody asked for.
  */
-function controlPopups(contents, openInTab) {
+function controlPopups(contents, openInTab, mayOpen) {
   contents.setWindowOpenHandler((details) => {
+    if (mayOpen && isWebLink(details.url) && !mayOpen(details, contents)) return { action: 'deny' };
     if (openInTab && wantsTab(details) && openInTab(details.url, details.disposition === 'background-tab')) {
       return { action: 'deny' };
     }
     return popupDecision(details, contents.getURL());
   });
-  contents.on('did-create-window', (child) => {
+  contents.on('did-create-window', (child, details) => {
     nameTheSite(child);
-    controlPopups(child.webContents, openInTab);
+    // A window opened empty and sent on afterwards is judged when it is sent
+    if (mayOpen && !isWebLink(details?.url)) {
+      child.webContents.once('will-navigate', (event, url) => {
+        if (!isWebLink(url) || mayOpen({ url }, contents)) return;
+        event.preventDefault();
+        setImmediate(() => child.close());
+      });
+    }
+    controlPopups(child.webContents, openInTab, mayOpen);
   });
 }
 

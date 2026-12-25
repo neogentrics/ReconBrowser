@@ -228,6 +228,16 @@
     </div>
   </div>
 
+  <!-- A tab or a move to another site that no click asked for -->
+  <div id="held-banner" class="toolbar" role="status" style="display: none;">
+    <span id="held-text"></span>
+    <div style="display: flex; gap: 8px; flex-shrink: 0;">
+      <button id="btn-held-open" class="tb-btn tb-primary">Open it</button>
+      <button id="btn-held-allow" class="tb-btn">Always allow on this site</button>
+      <button id="btn-held-close" class="tb-btn" title="Close this notice" aria-label="Close this notice">✕</button>
+    </div>
+  </div>
+
   <!-- Optional Bookmarks Bar Below Navbar -->
   <div id="bookmarks-bar" class="bookmarks-bar toolbar" tabindex="0" aria-label="Bookmarks bar" style="display: none; height: 32px; align-items: center; padding: 0 10px; gap: 6px; overflow-x: auto; font-size: 12px;">
     <!-- Rendered bookmarks buttons go here -->
@@ -645,6 +655,16 @@
               <button id="btn-verify-doh" class="btn-subtle tb-btn" style="font-size: 12px;">🔍 Test DoH</button>
               <div id="doh-test-result" class="doh-test-result" role="status" hidden></div>
             </div>
+
+            <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Pop-ups and Redirects</h5>
+            <div class="setting-toggle-row">
+              <div class="setting-label-group">
+                <strong><label for="toggle-click-guard">Stop pages opening tabs or sending you away</label></strong>
+                <small>Holds a new tab, or a move to another site, that isn’t where your click or form said it would go, and offers to open it. Sign-in and payment services are let through. Turning Shields off, or pausing them for a site, turns this off too.</small>
+              </div>
+              <input type="checkbox" id="toggle-click-guard" class="recon-checkbox" checked />
+            </div>
+            <div id="click-allowed-list"></div>
 
             <h5 class="subpanel-heading" style="margin-top: 14px; margin-bottom: 8px;">Scam &amp; Malware Protection</h5>
             <div class="setting-toggle-row">

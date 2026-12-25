@@ -50,7 +50,7 @@ describe('Issue #34: network rules', () => {
   });
 
   it('skips a rule it cannot follow exactly', () => {
-    const list = parseList(['[Adblock Plus 2.0]', '||a.example^$redirect=noop', '||b.example^$popup', '||c.example^$domain=google.*',
+    const list = parseList(['[Adblock Plus 2.0]', '||a.example^$redirect=noop', '||b.example^$popunder', '||c.example^$domain=google.*',
       '||www.d.*/x.js', '||e.example*/y.js', '||f.example:8080^', '/banner-ad.', '@@||g.example^$csp'].join('\n'));
     assert.equal(list.used, 0);
     assert.equal(list.skipped, 8);

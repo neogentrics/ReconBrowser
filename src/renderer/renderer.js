@@ -905,6 +905,7 @@ function switchTab(id) {
   updateOmnibar(activeTab.warning?.url || activeTab.loadError?.url || activeTab.url);
   showLoadError(activeTab);
   showWarning(activeTab);
+  showHeld(activeTab);
   updateNavButtons();
   updateShieldsPopoverDisplay();
   updateOmnibarContainerBadge(activeTab.containerObj);
@@ -1182,6 +1183,7 @@ function onTabNavigated(id, newUrl) {
   if (!tabs.has(id)) return;
   const tab = tabs.get(id);
   tab.url = newUrl;
+  if (tab.held) { tab.held = null; if (id === activeTabId) showHeld(tab); } // the person has moved on
   noteSession();
   tab.readerActive = false;
   if (id === activeTabId) {
@@ -2261,6 +2263,77 @@ toggleBadSites.addEventListener('change', async (e) => {
 });
 toggleListUpdates.addEventListener('change', async (e) => {
   showProtectionState(await ipcRenderer.invoke('protection:save', { updateLists: e.target.checked }));
+});
+
+// ==========================================================================
+// Tabs and moves no click asked for (#128): held by the main process, told here
+// ==========================================================================
+const heldBanner = document.getElementById('held-banner');
+
+/** The notice belongs to a tab and shows with it. */
+function showHeld(tab) {
+  const held = tab?.held;
+  heldBanner.style.display = held ? 'flex' : 'none';
+  if (!held) return;
+  let host = held.url;
+  try { host = new URL(held.url).host; } catch {}
+  document.getElementById('held-text').textContent = held.how === 'tab'
+    ? `Recon Shields stopped a new tab to ${host}.`
+    : `Recon Shields stopped this page from going to ${host}.`;
+  document.getElementById('btn-held-allow').hidden = !held.keep;
+}
+
+function openHeld(tab) {
+  const { url, how } = tab.held;
+  tab.held = null;
+  showHeld(tab);
+  if (how === 'tab') openLinkLike(tab, url);
+  else goInTab(tab, url);
+}
+
+ipcRenderer.on('click-held', (_event, { contentsId, url, how, keep }) => {
+  const tab = tabByWebContentsId(contentsId);
+  if (!tab) return;
+  tab.held = { url, how, keep, contentsId };
+  if (tab.id === activeTabId) showHeld(tab);
+});
+
+document.getElementById('btn-held-open').addEventListener('click', () => {
+  const tab = tabs.get(activeTabId);
+  if (tab?.held) openHeld(tab);
+});
+document.getElementById('btn-held-allow').addEventListener('click', async () => {
+  const tab = tabs.get(activeTabId);
+  if (!tab?.held) return;
+  showClickGuard(await ipcRenderer.invoke('click:allow', { contentsId: tab.held.contentsId }));
+  openHeld(tab);
+});
+document.getElementById('btn-held-close').addEventListener('click', () => {
+  const tab = tabs.get(activeTabId);
+  if (tab) tab.held = null;
+  showHeld(tab);
+});
+
+const toggleClickGuard = document.getElementById('toggle-click-guard');
+function showClickGuard({ on, allowed }) {
+  toggleClickGuard.checked = on;
+  document.getElementById('click-allowed-list').replaceChildren(...allowed.map((site) => {
+    const row = document.createElement('div');
+    row.className = 'setting-toggle-row';
+    const name = document.createElement('span');
+    name.textContent = `Always allowed: ${site}`;
+    const remove = document.createElement('button');
+    remove.className = 'btn-secondary tb-btn';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', `Stop always allowing ${site}`);
+    remove.addEventListener('click', async () => showClickGuard(await ipcRenderer.invoke('click:remove', { site })));
+    row.append(name, remove);
+    return row;
+  }));
+}
+ipcRenderer.invoke('click:get').then(showClickGuard);
+toggleClickGuard.addEventListener('change', async (e) => {
+  showClickGuard(await ipcRenderer.invoke('click:save', { on: e.target.checked }));
 });
 
 // Initial DoH sync to main process

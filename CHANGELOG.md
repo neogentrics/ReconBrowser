@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.2] - 2026-12-24
+### In short
+- **Advert tabs and redirects are held.** A page can no longer open a tab or take you to another site when that isn’t where your click said it would go.
+- **You stay on your page.** A notice says what was stopped, with Open it and Always allow on this site.
+
+### Fixed
+- With Shields on, sites could open advert tabs on a click and send your own tab to an advert (#128). New tabs and moves to another site are now held unless they match the link you clicked or the form you sent. Sign-in and payment services, Ctrl+click and “open in new tab” work as before. Turn it off under Settings > Privacy.
+- Filter list rules marked `$popup` are now used.
+
 ## [1.20.1] - 2026-12-24
 ### In short
 - **Right-click works in the address bar.** It and the browser's other text boxes now have Cut, Copy and Paste.

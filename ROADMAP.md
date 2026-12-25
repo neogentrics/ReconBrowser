@@ -6,7 +6,7 @@ Anything that sends data off your computer, or connects to an account, is meant 
 
 ## Released
 
-The latest release is [v1.20.1](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.20.1).
+The latest release is [v1.20.2](https://github.com/neogentrics/ReconBrowser/releases/tag/v1.20.2).
 
 - Tabs with isolated sessions, native Shields and DNS-over-HTTPS, DuckDuckGo search
 - Recon themes with Solid, Metallic, Glass and Crystal finishes
@@ -38,6 +38,7 @@ The latest release is [v1.20.1](https://github.com/neogentrics/ReconBrowser/rele
 - A Support us on Patreon button in About, and Settings at the shared window size (1.20.0)
 - On Windows, Make Default opens Windows Settings and reports the real default browser (1.20.1)
 - A right-click menu with Cut, Copy and Paste in the address bar and other text boxes (1.20.1)
+- Tabs and moves to other sites that no click asked for are held, with a notice (1.20.2)
 
 ## In progress
 

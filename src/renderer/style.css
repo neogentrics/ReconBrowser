@@ -3762,12 +3762,15 @@ textarea::placeholder {
 
 /* The strips under the address bar. Their fill is here and not inline, so a look can paint them. */
 #default-browser-banner,
+#held-banner,
 .bookmarks-bar {
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-color);
 }
 
-#default-browser-banner {
+#default-browser-banner,
+#held-banner {
+  gap: 12px;
   padding: 8px 16px;
   font-size: 12px;
   color: var(--text-main);
@@ -3775,7 +3778,8 @@ textarea::placeholder {
   justify-content: space-between;
 }
 
-#default-browser-banner .tb-btn {
+#default-browser-banner .tb-btn,
+#held-banner .tb-btn {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
   border-radius: 6px;
@@ -3785,7 +3789,8 @@ textarea::placeholder {
   cursor: pointer;
 }
 
-#default-browser-banner .tb-btn.tb-primary {
+#default-browser-banner .tb-btn.tb-primary,
+#held-banner .tb-btn.tb-primary {
   border: 2px solid var(--accent-purple);
   font-weight: 700;
 }

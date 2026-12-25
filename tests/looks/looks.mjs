@@ -351,6 +351,7 @@ const SCREENS = [
   { name: 'spotlight', roots: '#recon-spotlight-modal', open: `openSpotlight()`, close: `closeSpotlight()` },
   { name: 'what’s new', roots: '#whatsNew', open: `showWhatsNew(false).then(() => { document.getElementById('whatsNewMore').click(); document.activeElement.blur(); return null; })`, close: `document.getElementById('whatsNew').close()` },
   { name: 'toast', roots: '#toast', open: `toastEl.textContent = 'A short notice about something saved'; toastEl.classList.remove('toast-hidden')`, close: `document.getElementById('toast').classList.add('toast-hidden')` },
+  { name: 'held notice', roots: '#held-banner', open: `showHeld({ held: { url: 'https://adverts.example/x', how: 'tab', keep: true } })`, close: `showHeld(null)` },
   { name: 'update notice', roots: '.rt-update-notice, #default-browser-banner', open: `updateNotice.update({ state: 'ready', version: '9.9.9' }); const e = document.getElementById('default-browser-banner'); e.hidden = false; e.style.display = 'flex';`, close: `updateNotice.update({ state: 'idle', version: '' }); const e = document.getElementById('default-browser-banner'); e.hidden = true; e.style.display = 'none';` }
 ];
 

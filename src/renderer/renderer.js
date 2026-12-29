@@ -5607,15 +5607,15 @@ function toggleCompanionRail(forceOpen = null) {
   }
 }
 
-function setCompanionRailDockPosition(pos) {
+function setCompanionRailDockPosition(pos, { persist = true } = {}) {
   if (!companionRail) return;
   if (pos === 'left') {
     companionRail.classList.add('companion-rail-left');
-    localStorage.setItem('recon_rail_dock_pos', 'left');
+    if (persist) localStorage.setItem('recon_rail_dock_pos', 'left');
     if (btnRailDockPos) btnRailDockPos.title = 'Switch Dock to Right';
   } else {
     companionRail.classList.remove('companion-rail-left');
-    localStorage.setItem('recon_rail_dock_pos', 'right');
+    if (persist) localStorage.setItem('recon_rail_dock_pos', 'right');
     if (btnRailDockPos) btnRailDockPos.title = 'Switch Dock to Left';
   }
   if (selectRailDockPosition) selectRailDockPosition.value = pos;
@@ -7134,8 +7134,29 @@ const sharedSettingAppliers = {
   recon_dismiss_default_browser: (value) => {
     const banner = document.getElementById('default-browser-banner');
     if (value === 'true' && banner) banner.style.display = 'none';
-  }
+  },
+  // These are read when they are used; only the Settings controls here are stale
+  recon_home_dest: (value) => {
+    selectHomeDest.value = value || 'recontowers';
+    customHomeGroup.style.display = value === 'custom' ? 'block' : 'none';
+  },
+  recon_home_custom_url: (value) => { inputCustomHome.value = value || 'https://recontowers.com'; },
+  recon_tab_sleep_timeout: (value) => setControl('select-tab-sleep-timeout', 'value', value || '1800000'),
+  recon_ipfs_gateway: (value) => setControl('select-ipfs-gateway', 'value', value || 'auto'),
+  recon_gemini_home: () => setControl('input-gemini-home', 'value', geminiHome()),
+  recon_rail_live_preview: (value) => {
+    if (toggleRailLivePreview) toggleRailLivePreview.checked = value !== 'false';
+  },
+  recon_audio_auto_sniff: (value) => {
+    if (toggleAudioAutoSniff) toggleAudioAutoSniff.checked = value !== 'false';
+  },
+  recon_rail_dock_pos: (value) => setCompanionRailDockPosition(value || 'right', showOnly)
 };
+
+function setControl(id, property, value) {
+  const control = document.getElementById(id);
+  if (control) control[property] = value;
+}
 
 window.addEventListener('storage', (e) => {
   if (Object.hasOwn(sharedSettingAppliers, e.key)) sharedSettingAppliers[e.key](e.newValue);

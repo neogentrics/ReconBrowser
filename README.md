@@ -125,7 +125,7 @@ The browser shows what changed the first time it opens after an update; **Help >
 
 ### v1.8.0: Recon AI
 
-Removed for now in v1.12.0. The code is kept on the `recon-ai-parked` branch.
+On hold: removed in v1.12.0. The code is kept on the `recon-ai-parked` branch.
 
 ### v1.7.1: Universal High-Contrast Theme & Text Legibility Overhaul
 

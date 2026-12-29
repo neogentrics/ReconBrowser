@@ -33,6 +33,20 @@ function twoWindows() {
   return { manager, first, second };
 }
 
+describe('Settings changed in one window show in the others', () => {
+  // Keys a window keeps to itself, or that no control on another window shows
+  const OWN = ['recon_active_workspace', 'recon_opt_adblock', 'recon_bookmark_folders_synced',
+    'recon_bookmark_folder_changes', 'recon_bookmarks_hint', 'recon_last_tab', 'recon_publishing_bookmarks'];
+
+  it('every setting a window saves is shown by the others, or is listed as its own', () => {
+    const appliers = renderer.slice(renderer.indexOf('const sharedSettingAppliers'), renderer.indexOf("window.addEventListener('storage'"));
+    const saved = new Set([...renderer.matchAll(/localStorage\.setItem\('(recon_[a-z_]+)'/g)].map((m) => m[1]));
+    assert.ok(saved.size > 20, 'the saved settings were found');
+    const missed = [...saved].filter((key) => !OWN.includes(key) && !new RegExp(`\\b${key}:`).test(appliers));
+    assert.deepEqual(missed, []);
+  });
+});
+
 describe('Issue #18: window manager', () => {
   it('treats the newest, then the most recently focused, window as active', () => {
     const { manager, first, second } = twoWindows();

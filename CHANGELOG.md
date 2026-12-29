@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-28
+### In short
+- **One colour on the bars.** Each theme now keeps to its own colour across the top bars, and Storm (dark) is a plain grey.
+- **A second window keeps up.** A Settings change made in one window now shows in the others.
+
+### Changed
+- Shared theme 0.14.1: one colour per theme on the bars, the Theme window sized like the other windows, and clearer hint text in empty boxes.
+
+### Fixed
+- With two windows open, the other window’s Settings still showed the old home page, tab sleep time, gateway, Capsule Reader home and companion rail choices.
+- The update check says it could not check just now when GitHub is busy.
+- The closed What’s New window could show over the app (shared code 0.11.2).
+
 ## [1.20.2] - 2026-12-24
 ### In short
 - **Advert tabs and redirects are held.** A page can no longer open a tab or take you to another site when that isn’t where your click said it would go.
